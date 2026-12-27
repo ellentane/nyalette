@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What the model may do to the hidden copy. It says which object and what should happen; finding the exact
+pixels and changing them is done here. Coordinates are fractions of the picture."""
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import ndimage as ndi
+
+from . import find
+from .drawing import Drawing, Layer, Rect
+from .pixels import lay, light, placed
+
+NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
+
+
+def several(of, exactly=None):
+    return {"type": "array", "items": of, **({"minItems": exactly, "maxItems": exactly} if exactly else {})}
+
+
+def fields(need, **properties):
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(need),
+        "additionalProperties": False,
+    }
+
+
+BOX = {**several(NUMBER, 4), "description": "tight box around the object: left, top, right, bottom"}
+
+# The words here are read by the model. They are the ones that were tried on the 22 requests.
+SPEC = {
+    "copy": (
+        "Put exact copies of an object on a new layer.",
+        fields(
+            ["what", "box", "places"],
+            what=TEXT,
+            box=BOX,
+            places=several(
+                fields(
+                    ["by"],
+                    by={**several(NUMBER, 2), "description": "how far from the original: right, down"},
+                    scale=NUMBER,
+                    rotate={**NUMBER, "description": "degrees clockwise"},
+                    mirror=YES_OR_NO,
+                )
+            ),
+        ),
+    ),
+}
+
+KINDS = {"number": (int, float), "string": str, "boolean": bool, "array": list, "object": dict}
+
+
+def check(value, schema, name="args"):
+    """raises ValueError, in words that help the model, unless the value is what the description asks for"""
+    kind = schema["type"]
+    right = isinstance(value, KINDS[kind])
+    if kind == "number":
+        right = right and not isinstance(value, bool) and abs(value) < 1e6
+    if not right:
+        raise ValueError(f"{name} has to be a {kind}, not {value!r:.60}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{name} has to be one of {schema['enum']}, not {value!r:.60}")
+    if kind == "array":
+        if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", len(value)):
+            raise ValueError(f"{name} needs {schema['minItems']} values, not {len(value)}")
+        for i, x in enumerate(value):
+            check(x, schema["items"], f"{name}[{i}]")
+    if kind == "object":
+        for x in schema["required"]:
+            if x not in value:
+                raise ValueError(f"{name} needs {x!r}")
+        for x, v in value.items():
+            if x not in schema["properties"]:
+                raise ValueError(f"{name} has no {x!r}, only {list(schema['properties'])}")
+            check(v, schema["properties"][x], x if name == "args" else f"{name}.{x}")
+
+
+def short(what, most=40):
+    """a name for a layer from the model's description of an object"""
+    what = what.split(",")[0].split("(")[0].strip()
+    for start in ("the ", "a ", "an ", "entire ", "complete ", "whole "):
+        if what.lower().startswith(start):
+            what = what[len(start) :]
+    return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
+
+
+@dataclass
+class Found:
+    """the exact pixels of an object, as masks of the smaller version of the drawing"""
+
+    outline: np.ndarray
+    masks: dict[Layer, np.ndarray]
+    painted: set[Layer]  # here the object is a part of a painted surface, so its edge has to be soft
+
+    def rect(self, layer):
+        r = Rect.of(self.masks[layer])
+        return r.grown(3) if layer in self.painted else r
+
+
+class Tools:
+    def __init__(self, drawing: Drawing, eye):
+        self.d, self.eye = drawing, eye
+        self.area = np.zeros(drawing.shape, bool)  # where this edit was allowed to change something
+        side = max(drawing.w, drawing.h) // 2
+        self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
+        self.seen = None, None
+
+    def run(self, name, args):
+        """one step; returns what it did, in a sentence for the model. A step that fails changes nothing"""
+        if name not in SPEC:
+            raise ValueError(f"there is no tool {name!r}, only {list(SPEC)}")
+        check(args, SPEC[name][1])
+        area = self.area.copy()
+        self.d.mark()
+        try:
+            return getattr(self, name)(**args)
+        except Exception:
+            self.d.back()
+            self.area = area
+            raise
+
+    # ---- finding
+    @property
+    def rgb(self):
+        """the finished picture on white, at the smaller size"""
+        now = self.d.small()
+        if self.seen[0] is not now:
+            alpha = now[..., 3:].astype(np.float32) / 255
+            self.seen = now, (now[..., :3] * alpha + 255 * (1 - alpha)).round().astype(np.uint8)
+        return self.seen[1]
+
+    def box(self, box):
+        """from fractions to pixels of the smaller version"""
+        h, w = self.d.shape
+        corners = np.clip(np.reshape(box, (2, 2)).astype(float), -0.5, 1.5) * [w, h]
+        return np.sort(corners, 0).reshape(4)
+
+    def outline(self, box):
+        h, w = self.d.shape
+        return self.eye.outline(self.rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
+
+    def find(self, box, layer=None) -> Found:
+        """what belongs to the object in the box, on every visible layer or on one"""
+        only = self.d.named(layer) if layer else None
+        found = Found(self.outline(box), {}, set())
+        for x in self.d.layers:
+            if not x.plain or not x.visible or (only and x is not only):
+                continue
+            pixels = self.d.small(x)
+            painted = find.painted_into(pixels, found.outline)
+            if painted:
+                found.masks[x] = find.wider(found.outline, 1)
+                found.painted.add(x)
+            elif painted is False:
+                mask = find.strokes_of(pixels[..., 3], found.outline, self.box(box))
+                if mask.any():
+                    found.masks[x] = mask
+        if not found.masks:
+            raise ValueError("nothing drawn was found in that box")
+        return found
+
+    # ---- taking and putting
+    def weight(self, found, layer, rect):
+        """how much of each pixel belongs to the object, 0 to 1, for a part of the full size"""
+        mask = found.masks[layer]
+        if layer not in found.painted:
+            return self.d.enlarge(mask, rect).astype(np.float32)
+        k = self.d.k
+        wide = rect.grown(3 * k).both(self.d.all)
+        soft = ndi.gaussian_filter(self.d.enlarge(mask, wide).astype(np.float32), 0.7 * k)
+        return soft[rect.moved(-wide.x0, -wide.y0).cut]
+
+    def pieces(self, found):
+        """the object in full size: {layer: (its place, light)}, and its middle"""
+        out, around = {}, Rect(0, 0, 0, 0)
+        for x in found.masks:
+            rect = self.d.full(found.rect(x))
+            out[x] = rect, light(self.d.crop(x, rect), self.weight(found, x, rect))
+            around = around.around(rect)
+        return out, np.array([(around.x0 + around.x1) / 2, (around.y0 + around.y1) / 2])
+
+    def lay(self, layer, rect, piece):
+        """puts a piece over what is on a layer"""
+        if rect.empty:
+            return
+        self.d.put(layer, rect, lay(piece, self.d.crop(layer, rect)))
+        self.touch(rect, piece[..., 3] > 0)
+
+    def touch(self, rect, mask):
+        """remembers where this edit may have changed something"""
+        inside = rect.both(self.d.all)
+        ys, xs = np.nonzero(mask[inside.moved(-rect.x0, -rect.y0).cut])
+        self.area[(ys + inside.y0) // self.d.k, (xs + inside.x0) // self.d.k] = True
+
+    # ---- the tools
+    def copy(self, what, box, places):
+        found = self.find(box)
+        pieces, middle = self.pieces(found)
+        new = self.d.add(f"Copy of {short(what)}")
+        for p in places:
+            to = middle + np.array(p["by"]) * [self.d.w, self.d.h]
+            how = {k: p[k] for k in ("scale", "rotate", "mirror") if p.get(k)}
+            for x, (rect, piece) in pieces.items():
+                piece = piece * (x.opacity / 255) if x.opacity < 255 else piece
+                self.lay(new, *placed(piece, rect, middle, to, self.room, **how))
+        return f"{len(places)} copies of {what} on layer {new.name!r}"
