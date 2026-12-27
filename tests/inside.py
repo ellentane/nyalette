@@ -15,10 +15,11 @@ import traceback
 from pathlib import Path
 
 from PyQt6 import sip
-from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtCore import QObject, QPointF, QTimer
+from PyQt6.QtGui import QColor, QPainterPath
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox
 
-from krita import Krita
+from krita import Krita, ManagedColor
 
 OUT = Path(os.environ["KRITER_OUT"])
 app = Krita.instance()
@@ -33,13 +34,16 @@ class until:
     """waits for a condition; the job gets back whether it came true in time"""
 
     def __init__(self, test, seconds=20, every=10):
-        self.test, self.seconds, self.every = test, seconds, every
+        self.test, self.end, self.every = test, time.monotonic() + seconds, every
+
+    def done(self):
+        return True if self.test() else False if time.monotonic() > self.end else None
 
 
 class Runner(QObject):
     def __init__(self, steps):
         super().__init__()
-        self.steps, self.answer, self.waiting, self.deadline = steps, None, None, 0
+        self.steps, self.waiting = steps, None
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.step)
@@ -49,23 +53,22 @@ class Runner(QObject):
         self.timer.start(1000)
 
     def step(self):
+        answer = None
         if self.waiting:
-            true = bool(self.waiting.test())
-            if not true and time.monotonic() < self.deadline:
+            answer = self.waiting.done()
+            if answer is None:
                 self.timer.start(self.waiting.every)
                 return
-            self.answer, self.waiting = true, None
+            self.waiting = None
         try:
-            r = self.steps.send(self.answer)
+            r = self.steps.send(answer)
         except StopIteration:
             end(0)
         except BaseException:
             log(error=traceback.format_exc()[-3000:])
             end(1)
-        self.answer = None
-        if isinstance(r, until):
-            self.waiting, self.deadline = r, time.monotonic() + r.seconds
-            r = r.every
+        if hasattr(r, "done"):  # until(...), or something that Kriter itself waits for
+            self.waiting, r = r, r.every
         self.timer.start(int(r or 0))
 
 
@@ -223,5 +226,23 @@ def open_drawing(path):
     return d, view
 
 
+def close(doc):
+    """closes a drawing without questions. The pause is for a mistake in Krita, see krita/job_close.py"""
+    yield 200
+    doc.setModified(False)
+    doc.close()
+
+
 def press(name):
     app.action(name).trigger()
+
+
+def paint(view, node, points, size=24, colour="#d03030", brush="b) Basic-5 Size"):
+    """one stroke of yours, with your brush and one undo step"""
+    view.setCurrentBrushPreset(app.resources("preset")[brush])
+    view.setBrushSize(size)
+    view.setForeGroundColor(ManagedColor.fromQColor(QColor(colour), view.canvas()))
+    path = QPainterPath(QPointF(*points[0]))
+    for p in points[1:]:
+        path.lineTo(QPointF(*p))
+    node.paintPath(path, "ForegroundColor", "None")

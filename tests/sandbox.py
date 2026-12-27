@@ -23,6 +23,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests"))
+HELPER = Path(os.environ.get("KRITER_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
 AT_ONCE = 3  # one Krita takes about 1 GB
 
 KRITARC = """[python]
@@ -123,20 +124,25 @@ def install(home: Path):
     shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
     data = home / ".local/share/kriter"
     shutil.rmtree(data / "helper", ignore_errors=True)
-    if (CACHE / "helper").exists():  # made with helper/build.py
-        shutil.copytree(CACHE / "helper", data / "helper")
+    if HELPER.exists():
+        shutil.copytree(HELPER, data / "helper")
     (home / ".config").mkdir(exist_ok=True)
     rc = home / ".config/kritarc"
     if not rc.exists():
         rc.write_text(KRITARC)
 
 
-def krita(job, out, *, timeout=120, env=None, screen="1600x1000", keep_home=None, wayland=None) -> Result:
-    """keep_home: a folder that stays, so that Krita can be started again as the same person.
+def krita(
+    job, out, *, drawing=None, timeout=120, env=None, screen="1600x1000", keep_home=None, wayland=None
+) -> Result:
+    """drawing: a file that the job finds as drawing.ora or drawing.kra in its folder.
+    keep_home: a folder that stays, so that Krita can be started again as the same person.
     wayland: the socket of a desktop to use instead of an invisible X server"""
     out = Path(out).resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    if drawing:
+        shutil.copy(drawing, out / f"drawing{Path(drawing).suffix}")
     with slot():
         base = template()
         home = Path(keep_home) if keep_home else Path(tempfile.mkdtemp(prefix="home-", dir=CACHE))
@@ -227,10 +233,11 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("job")
     a.add_argument("out")
+    a.add_argument("--drawing", type=Path)
     a.add_argument("--timeout", type=int, default=120)
     a.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
     x = a.parse_args()
-    r = krita(x.job, x.out, timeout=x.timeout, env=dict(s.split("=", 1) for s in x.set))
+    r = krita(x.job, x.out, drawing=x.drawing, timeout=x.timeout, env=dict(s.split("=", 1) for s in x.set))
     for row in r.rows:
         print(json.dumps(row))
     print(f"{'ok' if r.ok else r.why} after {r.seconds} s")
