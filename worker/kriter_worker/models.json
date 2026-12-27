@@ -1,0 +1,25 @@
+{
+ "sam2.1-small": {
+  "about": "Outlines an object in a box. By Meta, as ONNX files by onnx-community. Apache-2.0",
+  "address": "https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX",
+  "version": "e0218acf80c8609ba2c7e53ef9666927653193fa",
+  "files": {
+   "onnx/prompt_encoder_mask_decoder.onnx": {
+    "size": 213114,
+    "sha256": "079c59b261f723ff5c6a125e69b0170a957b21c58738c28d2b0394ecd0587d7f"
+   },
+   "onnx/prompt_encoder_mask_decoder.onnx_data": {
+    "size": 20958208,
+    "sha256": "f9e59a584ab8ced21fa812c211bc01084204db1c9e92a5ef4fb3a49972b4e864"
+   },
+   "onnx/vision_encoder.onnx": {
+    "size": 467440,
+    "sha256": "aacf1f7137bb6fffcf6bf166abcfabe28f57a76059254f3fb611c4a64a208119"
+   },
+   "onnx/vision_encoder.onnx_data": {
+    "size": 162476288,
+    "sha256": "260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456"
+   }
+  }
+ }
+}

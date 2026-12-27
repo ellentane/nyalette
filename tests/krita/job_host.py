@@ -15,6 +15,7 @@ from inside import OUT, close, differences, kids, log, open_drawing, state, uid
 from kriter.copies import Copies
 from kriter.helper import Helper
 from kriter.host import Host, Refused
+from smaller import smaller
 
 CASES = {}
 
@@ -83,17 +84,6 @@ def of_krita(node, x, y, w, h):
     return p[..., [2, 1, 0, 3]]
 
 
-def average(p, k):
-    h, w = p.shape[:2]
-    big = np.zeros((-(-h // k) * k, -(-w // k) * k, 5))
-    big[:h, :w, :3] = p[..., :3] * p[..., 3:].astype(float)
-    big[:h, :w, 3] = p[..., 3]
-    big[:h, :w, 4] = 1
-    s = big.reshape(big.shape[0] // k, k, big.shape[1] // k, k, 5).sum((1, 3))
-    rgb = np.floor((s[..., :3] + s[..., 3:4] // 2) / np.maximum(s[..., 3:4], 1))
-    return np.dstack([np.where(s[..., 3:4] > 0, rgb, 0), np.ceil(s[..., 3] / s[..., 4])]).astype(np.uint8)
-
-
 @case
 def reading(t):
     yield from t.begin()
@@ -104,7 +94,7 @@ def reading(t):
             t.check((mine == of_krita(n, *rect)).all(), f"{n.name()} {rect} differs")
         for k in (2, 3):
             mine = yield from t.read(uid(n), [0, 0, w, h], k)
-            t.check((mine == average(of_krita(n, 0, 0, w, h), k)).all(), f"{n.name()} at 1/{k} differs")
+            t.check((mine == smaller(of_krita(n, 0, 0, w, h), k)).all(), f"{n.name()} at 1/{k} differs")
     picture = yield from t.read("", [0, 0, w, h])
     t.check((picture == of_krita(t.doc, 0, 0, w, h)).all(), "the picture differs")
 

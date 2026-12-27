@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import numpy as np
+import pytest
+
+import scene
+from kriter_worker import find
+
+
+def paper():
+    return scene.Drawing(400, 300).layer("Ink")
+
+
+def alpha(layer):
+    return layer.rgba[..., 3]
+
+
+def inside(x, y, rx, ry, w=400, h=300):
+    ys, xs = np.ogrid[:h, :w]
+    return ((xs - x) / rx) ** 2 + ((ys - y) / ry) ** 2 < 1
+
+
+def test_a_stroke_mostly_inside_is_taken_whole():
+    ink = paper()
+    scene.stroke(ink, [(120, 150), (280, 150)], 6)  # sticks out by 20 on both sides
+    found = find.strokes_of(alpha(ink), inside(200, 150, 65, 40), (110, 100, 290, 200))
+    assert (found == (alpha(ink) > 0)).all()
+
+
+def test_a_stroke_that_grazes_is_left():
+    circle, near = paper(), paper()
+    scene.stroke(circle, scene.ring(200, 150, 60, 60), 6, closed=True)
+    scene.stroke(near, [(265, 20), (268, 150), (266, 280)], 6)
+    both = np.maximum(alpha(circle), alpha(near))
+    apart = np.where(alpha(near) > 0, 0, alpha(circle))
+    assert find.strokes(both)[1] == 1, "they have to touch, or this proves nothing"
+    # drawn on two layers: the circle is taken, and nothing of the line beside it
+    outline = inside(200, 150, 62, 62)
+    assert (find.strokes_of(alpha(circle), outline, (137, 87, 263, 213)) == (alpha(circle) > 0)).all()
+    assert not find.strokes_of(alpha(near), outline, (137, 87, 263, 213)).any()
+    # joined on one layer: all of the circle, and of the line only what lies right at the circle
+    found = find.strokes_of(both, outline, (137, 87, 263, 213))
+    assert found[apart > 0].mean() > 0.99
+    ys, _ = np.nonzero(found & (apart == 0) & (alpha(near) > 0))
+    assert not len(ys) or (ys.min() > 100 and ys.max() < 200)
+
+
+@pytest.mark.parametrize("length", [100, 190])
+def test_an_outline_that_stands_on_a_long_line(length):
+    ink = paper()
+    scene.stroke(ink, scene.ring(200, 150, 60, 60), 6, closed=True)
+    circle = alpha(ink) > 0
+    scene.stroke(ink, [(200 - length, 212), (200 + length, 212)], 6)
+    found = find.strokes_of(alpha(ink), inside(200, 150, 62, 62), (137, 87, 263, 215))
+    assert found[circle].mean() > 0.98
+    assert not found[:, :150][212:].any() and not found[:, 250:][212:].any()
+
+
+def test_a_separate_piece_in_the_box_belongs_to_it():
+    ink = paper()
+    scene.stroke(ink, scene.ring(200, 150, 50, 50), 6, closed=True)
+    scene.fill(ink, scene.ring(270, 110, 14, 9), (90, 160, 80))
+    scene.stroke(ink, [(330, 60), (380, 240)], 6)
+    part_of_the_leaf = inside(270, 110, 14, 9) & inside(255, 110, 11, 30)  # about a third
+    outline = inside(200, 150, 53, 53) | part_of_the_leaf
+    found = find.strokes_of(alpha(ink), outline, (146, 95, 286, 206))
+    left = alpha(ink)[:, :300] > 0
+    assert (found[:, :300] == left).all()
+    assert not found[:, 300:].any()
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_faint_ink_goes_with_the_nearest_stroke(seed):
+    r = np.random.default_rng(seed)
+    a = np.where(r.random((60, 70)) < 0.02, 255, np.where(r.random((60, 70)) < 0.5, 9, 0)).astype(np.uint8)
+    number, count = find.strokes(a)
+    assert (number > 0).sum() == (a > 0).sum()
+    ys, xs = np.nonzero(a == 255)
+    apart = (np.arange(60)[:, None, None] - ys) ** 2 + (np.arange(70)[None, :, None] - xs) ** 2
+    nearest = apart.min(-1)
+    for i in np.unique(number[a == 255]):
+        mine = (number == i) & (a == 9)
+        to_mine = apart[..., number[ys, xs] == i].min(-1)
+        assert (to_mine[mine] == nearest[mine]).all()
+    far = (a == 9) & (nearest > 36)
+    assert not np.isin(number[far], number[a == 255]).any()
+    assert number.max() == count
+
+
+def test_nothing_drawn():
+    empty = np.zeros((300, 400), np.uint8)
+    assert not find.strokes_of(empty, inside(200, 150, 50, 50), (150, 100, 250, 200)).any()
+    assert not find.strokes_of(empty + 9, np.zeros((300, 400), bool), (150, 100, 250, 200)).any()
+
+
+def test_where_the_object_is_painted():
+    outline = inside(200, 150, 50, 50)
+    paper = np.full((300, 400, 4), 255, np.uint8)
+    assert find.painted_into(paper, outline) is None  # the background goes on behind it
+    ball = paper.copy()
+    ball[outline, :3] = (200, 40, 30)
+    assert find.painted_into(ball, outline) is True
+    ball[~find.wider(outline, 2)] = 0
+    assert find.painted_into(ball, outline) is False
+    assert find.painted_into(np.zeros_like(paper), outline) is None
+
+
+def test_the_model_sees_a_bee(eye):
+    d = scene.read(scene.make("flower"))
+    rgb = scene.flat(d)[..., :3]
+    bee = d["Bee"].rgba[..., 3] > 0
+    ys, xs = np.nonzero(bee)
+    outline = eye.outline(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
+    assert (outline & bee).sum() / (outline | bee).sum() > 0.85

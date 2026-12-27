@@ -5,12 +5,14 @@ orders on a scene of tests/scene.py, and counts what it is asked for."""
 import copy
 import tempfile
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 import scene
 from kriter_worker.talk import Refused
+from smaller import smaller
 
 
 class FakeKrita:
@@ -43,7 +45,7 @@ class FakeKrita:
     def do_state(self):
         rows = []
         for x in self.work.layers:
-            ys, xs = np.nonzero(x.rgba[..., 3])
+            ys, xs = (np.flatnonzero((x.rgba[..., 3] > 0).any(a)) for a in (1, 0))
             b = [0, 0, 0, 0] if not len(xs) else [xs.min(), ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1]
             rows.append(
                 {
@@ -64,12 +66,17 @@ class FakeKrita:
     def do_read(self, rect, id="", step=1, of="work"):
         self.asked[f"read {id or 'picture'}"] += 1
         drawing = self.start if of == "start" else self.work
-        rgba = self.layer(id, drawing).rgba if id else scene.flat(drawing)
         x, y, w, h = rect
         out = np.zeros((h, w, 4), np.uint8)
         x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, drawing.w), min(y + h, drawing.h)
         if x1 > x0 and y1 > y0:
-            out[y0 - y : y1 - y, x0 - x : x1 - x] = rgba[y0:y1, x0:x1]
+            cut = np.s_[y0:y1, x0:x1]
+            if id:
+                seen = self.layer(id, drawing).rgba[cut]
+            else:
+                parts = [replace(x, rgba=x.rgba[cut]) for x in drawing.layers]
+                seen = scene.flat(scene.Drawing(x1 - x0, y1 - y0, parts))
+            out[y0 - y : y1 - y, x0 - x : x1 - x] = seen
         self.files += 1
         file = self.folder / f"read-{self.files}"
         smaller(out, step).tofile(file)
@@ -126,19 +133,3 @@ class FakeKrita:
             if parts:
                 found[x.id] = parts
         return {"layers": found}
-
-
-def smaller(rgba, step):
-    """as helper/copy.cpp does it: averages, in which see-through pixels count for less, alpha rounded up"""
-    if step == 1:
-        return rgba
-    h, w = rgba.shape[:2]
-    out = np.zeros((-(-h // step), -(-w // step), 4), np.uint8)
-    for r in range(out.shape[0]):
-        for c in range(out.shape[1]):
-            block = rgba[r * step : (r + 1) * step, c * step : (c + 1) * step].reshape(-1, 4).astype(int)
-            a = block[:, 3].sum()
-            if a:
-                out[r, c, :3] = ((block[:, :3] * block[:, 3:]).sum(0) + a // 2) // a
-            out[r, c, 3] = -(-a // len(block))
-    return out

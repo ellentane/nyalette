@@ -75,7 +75,7 @@ class Rect(NamedTuple):
         return cls(int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1) if len(xs) else cls(0, 0, 0, 0)
 
 
-@dataclass
+@dataclass(eq=False)
 class Layer:
     id: str
     name: str
@@ -87,6 +87,9 @@ class Layer:
     blend: str
     bounds: Rect
     plain: bool  # a paint layer whose pixels can be read and written
+
+    def __eq__(self, other):
+        return isinstance(other, Layer) and self.id == other.id
 
     def __hash__(self):
         return hash(self.id)
