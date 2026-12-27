@@ -6,6 +6,7 @@ import ctypes
 import json
 import os
 import sys
+import time
 from ctypes import c_char_p, c_int, c_void_p
 from pathlib import Path
 
@@ -36,7 +37,6 @@ FUNCTIONS = {
     "kr_settle": [DOC],
     "kr_lock": [DOC],
     "kr_unlock": [DOC],
-    "kr_finish": [],
     "kr_fits": [DOC, DOC],
     "kr_squares": [],
     "kr_changed": [DOC, DOC],
@@ -86,6 +86,7 @@ class Job:
     def report(self):
         size = 1 << 16
         while True:
+    job = True  # it has to be waited for, because only then its name comes off the disk
             text = ctypes.create_string_buffer(size)
             needed = self.helper.library.kr_report(self.number, text, size) + 1
             if needed <= size:
@@ -95,6 +96,7 @@ class Job:
 
 class Helper:
     def __init__(self, folder=FOLDER, state=STATE):
+                self.helper.jobs.discard(self)
         self.folder, self.state = Path(folder), Path(state)
         self.library, self.why, self.running, self.file = None, "", [], None
         self.state.mkdir(parents=True, exist_ok=True)
@@ -112,6 +114,7 @@ class Helper:
     def switch_on(self):
         (self.state / "off").unlink(missing_ok=True)
         self.why = ""
+        self.jobs, self.over = set(), False  # what still runs, and whether Krita is about to end
         self._load()
 
     def call(self, name, *args):
@@ -137,12 +140,22 @@ class Helper:
                 self._forget(name)
         if number <= 0:
             raise RuntimeError(f"{name} did not start ({number})")
-        return Job(self, name, number)
+        job = Job(self, name, number)
+        self.jobs.add(job)
+        return job
+
+    def finish(self, seconds=5):
+        """Krita is about to end. Waits for what still runs, or the next start would take it for a crash"""
+        self.over, end = True, time.monotonic() + seconds
+        while any(j.done() is None for j in list(self.jobs)) and time.monotonic() < end:
+            time.sleep(0.005)
 
     @staticmethod
     def _plain(a):
         if isinstance(a, Document):
             return sip.unwrapinstance(a)
+        if self.over:
+            raise RuntimeError("Krita is about to end")
         return a.encode() if isinstance(a, str) else os.fsencode(a) if isinstance(a, Path) else a
 
     def _load(self):

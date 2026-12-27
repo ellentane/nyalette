@@ -7,6 +7,7 @@ it isn't finished. What done() says in the end is what the generator gets back.
 
 import time
 import traceback
+from contextlib import contextmanager
 
 from PyQt6.QtCore import QObject, QTimer
 
@@ -23,14 +24,24 @@ class Until:
         return False if time.monotonic() > self.end else None
 
 
+@contextmanager
+def otherwise(clean):
+    """calls clean() if the block doesn't get to its end, because something failed or the flow was stopped"""
+    try:
+        yield
+    except BaseException:
+        clean()
+        raise
+
+
 ALIVE = set()  # Python would throw away a flow that nobody holds, and it would silently never run
 
 
 class Flow(QObject):
-    def __init__(self, steps, failed, parent=None):
+    def __init__(self, steps, failed=None, parent=None):
         """failed(error) is called when the function raises something"""
         super().__init__(parent)
-        self.steps, self.failed, self.waiting = steps, failed, None
+        self.steps, self.failed, self.waiting, self.stopping = steps, failed, None, False
         ALIVE.add(self)
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
@@ -42,7 +53,12 @@ class Flow(QObject):
         return self.steps is not None
 
     def stop(self):
-        """ends it where it waits; its own finally blocks still run"""
+        """ends it where it waits; its own finally blocks still run. A job in the background can't be ended,
+        so a flow that waits for one ends right after it"""
+        busy = getattr(self.waiting, "job", False) and self.waiting.done() is None
+        if busy or getattr(self.steps, "gi_running", False):
+            self.stopping = True  # in the second case the function itself has called this
+            return
         self.timer.stop()
         steps = self.steps
         self._end()
@@ -65,6 +81,9 @@ class Flow(QObject):
                     self.timer.start(getattr(self.waiting, "every", 3))
                     return
                 self.waiting = None
+                if self.stopping:
+                    self.stop()
+                    return
             try:
                 wait = self.steps.throw(error) if error else self.steps.send(answer)
             except StopIteration:
@@ -72,10 +91,13 @@ class Flow(QObject):
             except Exception as e:
                 self._end()
                 traceback.print_exc()
-                self.failed(e)
+                if self.failed:
+                    self.failed(e)
             else:
                 answer = error = None
-                if hasattr(wait, "done"):
+                if self.stopping and not getattr(wait, "job", False):
+                    self.stop()
+                elif hasattr(wait, "done"):
                     self.waiting = wait
                 else:
                     self.timer.start(int(wait or 0))

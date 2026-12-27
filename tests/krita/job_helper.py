@@ -18,7 +18,12 @@ def run():
     yield 300
     if part == "fits":
         h = Helper(FOLDER, STATE)
-        log("fits", on=h.on, why=h.why, idle=h.on and h.call("kr_finish"))
+        log("fits", on=h.on, why=h.why, called=h.on and h.call("kr_settle", None) == 0)
+        h.finish()
+        try:
+            h.start("kr_squares")
+        except RuntimeError as e:
+            log("after the end", why=str(e), running=h.running)
 
         other = OUT / "other"
         shutil.copytree(FOLDER, other)
@@ -33,14 +38,14 @@ def run():
     if part == "crash":
         h = Helper(FOLDER, STATE)
         log("before", on=h.on)
-        h.library.kr_finish = lambda: os._exit(139)
-        h.call("kr_finish")
+        h.library.kr_settle = lambda doc: os._exit(139)
+        h.call("kr_settle", None)
     if part == "after":
         h = Helper(FOLDER, STATE)
         log("next start", on=h.on, why=h.why)
         h.switch_on()
         log("switched on", on=h.on, why=h.why)
-        h.call("kr_finish")
+        h.call("kr_settle", None)
     if part == "flow":
         yield from flow()
 

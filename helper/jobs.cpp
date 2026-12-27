@@ -148,11 +148,4 @@ int kr_unlock(void *document)
     image(document)->unlock();
     return 1;
 }
-
-// before Krita closes: nothing of ours may still be running
-int kr_finish()
-{
-    pool()->waitForDone();
-    return 1;
-}
 }
