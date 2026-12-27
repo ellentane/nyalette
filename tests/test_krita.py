@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+import endurance
 import sandbox
 import scene
 
@@ -87,3 +88,10 @@ def case(tmp_path_factory):
 @pytest.mark.parametrize("name", in_halves("keep"))
 def test_keep(case, name):
     assert case("keep", name)["problems"] == []
+
+
+def test_many_edits_in_a_row(tmp_path):
+    """a short version of tests/endurance.py. This seed once found new layers in the wrong place"""
+    r = endurance.endure(2, 25, tmp_path)
+    assert r.ok, f"{r.why}\n{r.tail()}"
+    assert endurance.verdict(r), r.row("done")

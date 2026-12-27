@@ -37,12 +37,13 @@ FUNCTIONS = {
     "kr_unlock": [DOC],
     "kr_finish": [],
     "kr_fits": [DOC, DOC],
+    "kr_squares": [],
     "kr_changed": [DOC, DOC, ID],
     "kr_keep": [DOC, DOC, DOC, NAME, ID],
     "kr_put": [DOC, ID, ID],
 }
 # harmless, and asked many times a second
-QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits"}
+QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits", "kr_squares"}
 
 
 def krita_library() -> Path | None:

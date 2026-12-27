@@ -137,7 +137,21 @@ def flower() -> Drawing:
     return d
 
 
-SCENES = {"flower": flower}
+def half(d: Drawing) -> Drawing:
+    """the same drawing with every four pixels made one"""
+    small = Drawing(d.w // 2, d.h // 2)
+    for x in d.layers:
+        a = x.rgba[..., 3:].astype(np.float32)
+        parts = np.dstack([x.rgba[..., :3] * a, a]).reshape(small.h, 2, small.w, 2, 4).mean((1, 3))
+        rgb = np.divide(
+            parts[..., :3], parts[..., 3:], out=np.zeros((small.h, small.w, 3)), where=parts[..., 3:] > 0
+        )
+        rgba = np.dstack([rgb, parts[..., 3:]]).round().astype(np.uint8)
+        small.layers.append(Layer(x.name, rgba, x.visible, x.locked, x.opacity))
+    return small
+
+
+SCENES = {"flower": flower, "flower-half": lambda: half(flower())}
 
 
 def make(name) -> Path:

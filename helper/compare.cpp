@@ -5,6 +5,7 @@
 
 #include <KoColorSpace.h>
 #include <kis_datamanager.h>
+#include <tiles3/kis_tile_data_store.h>
 
 #include <cstring>
 
@@ -74,6 +75,12 @@ int kr_fits(void *a, void *b)
 {
     KisImageSP p = image(a), q = image(b);
     return p && q && p->bounds() == q->bounds() && *p->colorSpace() == *q->colorSpace();
+}
+
+// How many squares of pixels does all of Krita hold? If copies were not let go, this would grow.
+int kr_squares()
+{
+    return KisTileDataStore::instance()->numTilesInMemory();
 }
 
 // Which parts of a layer differ between two copies? Returns a job, or 0 if one of them has no such layer.
