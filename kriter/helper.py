@@ -48,6 +48,12 @@ FUNCTIONS = {
     "kr_add": [DOC, NAME, ID, c_char_p],
     "kr_put": [DOC, ID, ID],
     "kr_set": [DOC, ID, NAME, c_int, c_int, c_int],
+    "kr_updates": [DOC],
+    "kr_compare": [DOC, DOC, DOC],
+    "kr_show": [DOC, c_int],
+    "kr_shown": [DOC],
+    "kr_veil": [DOC, c_int],
+    "kr_hide": [DOC],
 }
 # harmless, and asked many times a second
 QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits", "kr_squares", "kr_plain"}

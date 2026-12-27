@@ -241,6 +241,27 @@ def press(name):
     action.trigger()
 
 
+def canvas():
+    """the part of the window in which the drawing is"""
+    names = "KisOpenGLCanvas2", "KisQPainterCanvas"
+    found = [w for w in QApplication.allWidgets() if w.metaObject().className() in names and w.isVisible()]
+    return found[0]
+
+
+def look():
+    """what is on the canvas right now, as numbers: height x width x 3"""
+    import numpy
+    from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+
+    c = canvas()
+    im = c.grabFramebuffer() if isinstance(c, QOpenGLWidget) else c.grab().toImage()
+    im = im.convertToFormat(im.Format.Format_RGB888)
+    bits = im.constBits()
+    bits.setsize(im.sizeInBytes())
+    rows = numpy.frombuffer(bytes(bits), numpy.uint8).reshape(im.height(), im.bytesPerLine())
+    return rows[:, : im.width() * 3].reshape(im.height(), im.width(), 3).astype(int)
+
+
 def paint(view, node, points, size=24, colour="#d03030", brush="b) Basic-5 Size"):
     """one stroke of yours, with your brush and one undo step"""
     view.setCurrentBrushPreset(app.resources("preset")[brush])

@@ -95,6 +95,11 @@ def test_orders_of_the_worker(case, name):
     assert case("host", name)["problems"] == []
 
 
+@pytest.mark.parametrize("name", in_halves("preview"))
+def test_preview(case, name):
+    assert case("preview", name)["problems"] == []
+
+
 def test_the_line_to_the_worker(tmp_path):
     r = run("link", tmp_path, drawing=scene.make("flower"))
     assert r.row("noise")["said"] == [{"what": "done"}]

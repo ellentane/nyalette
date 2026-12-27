@@ -16,14 +16,19 @@ class Changed(Exception):
     """You have changed the drawing in a way that an edit no longer fits."""
 
 
-def copy(helper, doc, count):
-    """copies of the drawing as it is now, all of the same moment"""
+def at_rest(helper, doc, what):
+    """calls what() at a moment in which nothing changes the drawing"""
     if not (yield Until(lambda: helper.call("kr_lock", doc), PATIENCE)):
         raise Changed("The drawing is busy or was closed.")
     try:
-        return [doc.clone() for _ in range(count)]
+        return what()
     finally:
         helper.call("kr_unlock", doc)
+
+
+def copy(helper, doc, count):
+    """copies of the drawing as it is now, all of the same moment"""
+    return (yield from at_rest(helper, doc, lambda: [doc.clone() for _ in range(count)]))
 
 
 def idle(helper, doc):
@@ -42,10 +47,12 @@ def close(helper, *docs):
 
 
 class Shown:
-    """what the drawing would look like: `now` without the edit and `after` with it"""
+    """what the drawing would look like: `now` without the edit and `after` with it. updates: how often the
+    drawing had changed until then"""
 
-    def __init__(self, helper, now, after, report):
-        self.helper, self.now, self.after, self.report = helper, now, after, report
+    def __init__(self, helper, now, after, report, updates):
+        self.helper, self.now, self.after = helper, now, after
+        self.report, self.updates = report, updates
 
     def close(self):
         return close(self.helper, self.now, self.after)
@@ -89,10 +96,14 @@ class Copies:
         """the edit on top of the drawing as it is at this moment, also if you have gone on drawing"""
         self._check()
         yield idle(self.helper, self.work)
-        now, after = yield from copy(self.helper, self.doc, 2)
+        updates, now, after = yield from at_rest(
+            self.helper,
+            self.doc,
+            lambda: (self.helper.call("kr_updates", self.doc), self.doc.clone(), self.doc.clone()),
+        )
         report = yield from self._carry(after)
         yield idle(self.helper, after)
-        return Shown(self.helper, now, after, report)
+        return Shown(self.helper, now, after, report, updates)
 
     def keep(self, name):
         """the edit arrives in your drawing as one undo step"""
