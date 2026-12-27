@@ -1,0 +1,376 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// How an edit gets from the hidden copy into a drawing.
+//
+// There are three versions of the drawing: `start` as it was when you asked, `work` with Kriter's changes, and
+// `target`, on which you may have gone on in the meantime. Whatever differs between start and work is carried
+// over, down to the single pixel. Whatever you have changed yourself stays as you made it, and the report says so.
+//
+// All of it is one job in Krita's own queue. Nothing else runs at the same time, nobody sees a half-finished
+// state, and one undo takes everything back. The preview is the same job on a fresh copy.
+#include "kriter.h"
+
+#include <QJsonArray>
+#include <QSet>
+
+#include <KisNodeAdditionFlags.h>
+#include <KisNodeRenameCommand.h>
+#include <KoColorSpace.h>
+#include <commands/kis_image_layer_move_command.h>
+#include <commands/kis_node_compositeop_command.h>
+#include <commands/kis_node_opacity_command.h>
+#include <commands/kis_node_property_list_command.h>
+#include <kis_command_utils.h>
+#include <kis_image_signal_router.h>
+#include <kis_datamanager.h>
+#include <kis_layer_properties_icons.h>
+#include <kis_layer_utils.h>
+#include <kis_processing_applicator.h>
+#include <kis_transaction.h>
+
+#include <cstring>
+
+namespace kriter
+{
+using Children = QVector<QUuid>; // of one group, from the bottom to the top
+
+static Children childrenOf(KisNodeSP parent)
+{
+    Children found;
+    for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) found << n->uuid();
+    return found;
+}
+
+// The fewest layers that have to move to get from one order to the other: all that are not part of the longest
+// sequence that both have in common. Layers that only one of them has don't count.
+static QSet<QUuid> movedLayers(Children before, Children after)
+{
+    before.removeIf([&](const QUuid &id) { return !after.contains(id); });
+    after.removeIf([&](const QUuid &id) { return !before.contains(id); });
+    const int n = before.size();
+    QVector<QVector<int>> longest(n + 1, QVector<int>(n + 1));
+    for (int i = n - 1; i >= 0; i--)
+        for (int j = n - 1; j >= 0; j--)
+            longest[i][j] = before[i] == after[j] ? longest[i + 1][j + 1] + 1
+                                                  : qMax(longest[i + 1][j], longest[i][j + 1]);
+    QSet<QUuid> moved(before.cbegin(), before.cend());
+    for (int i = 0, j = 0; i < n && j < n;) {
+        if (before[i] == after[j]) {
+            moved.remove(before[i]);
+            i++, j++;
+        } else if (longest[i + 1][j] >= longest[i][j + 1])
+            i++;
+        else
+            j++;
+    }
+    return moved;
+}
+
+// Krita's own command redraws the whole picture for every new layer. This one redraws what is on it.
+class AddLayer : public KUndo2Command
+{
+public:
+    AddLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above)
+        : m_image(image), m_layer(layer), m_parent(parent), m_above(above)
+    {
+    }
+    void redo() override
+    {
+        KisImageSP image = m_image.toStrongRef();
+        if (!image) return;
+        image->addNode(m_layer, m_parent, m_above, KisNodeAdditionFlag::DontActivateNode);
+        m_layer->setDirty(m_layer->extent());
+    }
+    void undo() override
+    {
+        KisImageSP image = m_image.toStrongRef();
+        if (!image) return;
+        const QRect was = m_layer->extent() & image->bounds();
+        image->removeNode(m_layer);
+        if (!was.isEmpty())
+            image->refreshGraphAsync(m_parent, QVector<QRect>{was}, image->bounds());
+    }
+
+private:
+    KisImageWSP m_image;
+    KisNodeSP m_layer, m_parent, m_above;
+};
+
+class Keep : public KisCommandUtils::AggregateCommand
+{
+public:
+    Keep(KisImageSP target, KisImageSP start, KisImageSP work, JobSP job)
+        : m_target(target), m_start(start->root()), m_work(work->root()), m_job(job)
+    {
+    }
+
+    static bool moves(KisNodeSP start, KisNodeSP work)
+    {
+        bool any = !movedLayers(childrenOf(start), childrenOf(work)).isEmpty();
+        walk(work, [&](KisNodeSP w) {
+            KisNodeSP s = KisLayerUtils::findNodeByUuid(start, w->uuid());
+            any = any || (s && !movedLayers(childrenOf(s), childrenOf(w)).isEmpty());
+        });
+        return any;
+    }
+
+    void populateChildCommands() override
+    {
+        m_image = m_target.toStrongRef();
+        if (m_image) {
+            walk(m_work, [this](KisNodeSP w) { layer(w); });
+            walk(m_work, [this](KisNodeSP w) { add(w); });
+            order(m_work);
+            walk(m_work, [this](KisNodeSP w) { order(w); });
+        }
+        QJsonObject &r = m_job->report;
+        r["tiles"] = m_squares;
+        r["clash"] = m_clash;
+        r["added"] = m_added;
+        r["changed"] = m_changed;
+        r["gone"] = m_gone;
+        r["locked"] = m_locked;
+        r["moved"] = m_moved;
+        r["yours"] = m_yours;
+        // the hidden copies must not live on in the undo history
+        m_image = nullptr;
+        m_start = m_work = nullptr;
+        m_job.reset();
+    }
+
+private:
+    // all layers below a node, each before what is in it, from the bottom to the top
+    static void walk(KisNodeSP parent, const std::function<void(KisNodeSP)> &f)
+    {
+        for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) {
+            f(n);
+            walk(n, f);
+        }
+    }
+
+    KisNodeSP inStart(KisNodeSP n) { return KisLayerUtils::findNodeByUuid(m_start, n->uuid()); }
+    KisNodeSP inTarget(KisNodeSP n) { return KisLayerUtils::findNodeByUuid(m_image->root(), n->uuid()); }
+    static QString name(KisNodeSP n) { return n->uuid().toString(); }
+
+    void layer(KisNodeSP w)
+    {
+        KisNodeSP s = inStart(w);
+        if (!s) return; // new, comes later
+        QVector<QPoint> squares;
+        if (s->paintDevice() && w->paintDevice()) squares = differing(s->paintDevice(), w->paintDevice());
+        const bool set = w->name() != s->name() || w->opacity() != s->opacity()
+            || w->compositeOpId() != s->compositeOpId() || w->visible(false) != s->visible(false)
+            || w->userLocked() != s->userLocked();
+        if (squares.isEmpty() && !set) return;
+        KisNodeSP t = inTarget(w);
+        if (!t) {
+            m_gone << name(w);
+            return;
+        }
+        if (!squares.isEmpty()) pixels(t, s, w, squares);
+        if (set) settings(t, s, w);
+    }
+
+    void pixels(KisNodeSP t, KisNodeSP s, KisNodeSP w, const QVector<QPoint> &squares)
+    {
+        KisPaintDeviceSP start = s->paintDevice(), mine = w->paintDevice(), target = t->paintDevice();
+        if (t->userLocked() && !s->userLocked()) {
+            m_locked << name(t);
+            return;
+        }
+        if (!target || target->x() != start->x() || target->y() != start->y()
+            || *target->colorSpace() != *start->colorSpace() || target->defaultPixel() != start->defaultPixel()) {
+            m_moved << name(t);
+            return;
+        }
+        const QPoint origin(target->x(), target->y());
+        KisDataManagerSP was = start->dataManager(), wanted = mine->dataManager(), is = target->dataManager();
+        QVector<QPoint> written;
+        int both = 0;
+        KisTransaction transaction(target);
+        for (const QPoint &q : squares) {
+            const QRect r(q * SQUARE, QSize(SQUARE, SQUARE));
+            bool a, b;
+            const auto *before = was->getReadOnlyTileLazy(q.x(), q.y(), a)->tileData();
+            if (before == is->getReadOnlyTileLazy(q.x(), q.y(), b)->tileData())
+                is->bitBlt(wanted.data(), r); // shares the square instead of copying it
+            else if (!merge(target, start, mine, r.translated(origin), both))
+                continue;
+            written << q;
+        }
+        addCommand(transaction.endAndTake());
+        target->setDirty(rectangles(written, origin));
+        if (both) m_clash[name(t)] = both;
+        if (!written.isEmpty()) changed(t);
+        m_squares += written.size();
+    }
+
+    // Both of us have been in this square. Yours stays wherever you have changed a pixel.
+    static bool merge(KisPaintDeviceSP target, KisPaintDeviceSP start, KisPaintDeviceSP mine, QRect r, int &both)
+    {
+        const KoColorSpace *colours = target->colorSpace();
+        const int size = target->pixelSize(), n = SQUARE * SQUARE;
+        QByteArray s(n * size, 0), m(n * size, 0), t(n * size, 0);
+        const auto bytes = [](QByteArray &x) { return reinterpret_cast<quint8 *>(x.data()); };
+        start->readBytes(bytes(s), r);
+        mine->readBytes(bytes(m), r);
+        target->readBytes(bytes(t), r);
+        // a pixel that can't be seen has no colour, whatever its numbers say
+        const auto differ = [&](const quint8 *a, const quint8 *b) {
+            return memcmp(a, b, size) && (colours->opacityU8(a) || colours->opacityU8(b));
+        };
+        bool any = false;
+        for (int i = 0; i < n * size; i += size) {
+            const quint8 *was = bytes(s) + i, *wanted = bytes(m) + i;
+            quint8 *is = bytes(t) + i;
+            if (!differ(was, wanted)) continue;
+            if (!differ(was, is)) {
+                memcpy(is, wanted, size);
+                any = true;
+            } else if (differ(wanted, is))
+                both++;
+        }
+        if (any) target->writeBytes(bytes(t), r);
+        return any;
+    }
+
+    // each setting on its own: mine arrives if you haven't touched it
+    void settings(KisNodeSP t, KisNodeSP s, KisNodeSP w)
+    {
+        bool yours = false, any = false;
+        const auto carry = [&](bool mine, bool same, bool untouched, const std::function<KUndo2Command *()> &make) {
+            if (!mine || same) return;
+            if (untouched) {
+                addCommand(make());
+                any = true;
+            } else
+                yours = true;
+        };
+        carry(w->name() != s->name(), w->name() == t->name(), t->name() == s->name(),
+              [&] { return new KisNodeRenameCommand(t, t->name(), w->name()); });
+        carry(w->opacity() != s->opacity(), w->opacity() == t->opacity(), t->opacity() == s->opacity(),
+              [&] { return new KisNodeOpacityCommand(t, w->opacity()); });
+        carry(w->compositeOpId() != s->compositeOpId(), w->compositeOpId() == t->compositeOpId(),
+              t->compositeOpId() == s->compositeOpId(),
+              [&] { return new KisNodeCompositeOpCommand(t, w->compositeOpId()); });
+        const auto flag = [&](const KoID &id, bool on) {
+            KisBaseNode::PropertyList p = t->sectionModelProperties();
+            KisLayerPropertiesIcons::setNodeProperty(&p, id, on);
+            return new KisNodePropertyListCommand(t, p);
+        };
+        carry(w->visible(false) != s->visible(false), w->visible(false) == t->visible(false),
+              t->visible(false) == s->visible(false),
+              [&] { return flag(KisLayerPropertiesIcons::visible, w->visible(false)); });
+        carry(w->userLocked() != s->userLocked(), w->userLocked() == t->userLocked(),
+              t->userLocked() == s->userLocked(),
+              [&] { return flag(KisLayerPropertiesIcons::locked, w->userLocked()); });
+        if (yours) m_yours << name(t);
+        if (any) changed(t);
+    }
+
+    // the nearest layer below it that the target has in the same group; none means the very bottom
+    KisNodeSP below(KisNodeSP w, KisNodeSP parent)
+    {
+        for (KisNodeSP n = w->prevSibling(); n; n = n->prevSibling()) {
+            KisNodeSP t = inTarget(n);
+            if (t && t->parent() == parent) return t;
+        }
+        return KisNodeSP();
+    }
+
+    void add(KisNodeSP w)
+    {
+        if (inStart(w)) return;
+        KisNodeSP parent = w->parent() == m_work ? m_image->root() : inTarget(w->parent());
+        if (!parent) {
+            m_gone << name(w->parent());
+            return;
+        }
+        KisNodeSP layer = w->clone();
+        layer->setUuid(w->uuid());
+        layer->setImage(m_image);
+        addCommand(new AddLayer(m_image, layer, parent, below(w, parent)));
+        m_added << name(w);
+    }
+
+    void order(KisNodeSP group)
+    {
+        KisNodeSP s = group == m_work ? m_start : inStart(group);
+        KisNodeSP t = group == m_work ? m_image->root() : inTarget(group);
+        if (!s || !t || !group->firstChild()) return;
+        const Children before = childrenOf(s), wanted = childrenOf(group);
+        const QSet<QUuid> mine = movedLayers(before, wanted);
+        if (mine.isEmpty()) return;
+        const QSet<QUuid> yours = movedLayers(before, childrenOf(t));
+        for (KisNodeSP w = group->firstChild(); w; w = w->nextSibling()) {
+            if (!mine.contains(w->uuid())) continue;
+            KisNodeSP n = inTarget(w);
+            if (!n || n->parent() != t || yours.contains(w->uuid())) {
+                if (n) m_yours << name(n);
+                continue;
+            }
+            KisNodeSP above = below(w, t);
+            if (n->prevSibling() == above) continue;
+            addCommand(new KisImageLayerMoveCommand(m_image, n, t, above, true));
+            changed(n);
+        }
+    }
+
+    void changed(KisNodeSP t)
+    {
+        if (!m_changed.contains(name(t))) m_changed << name(t);
+    }
+
+    KisImageWSP m_target;
+    KisImageSP m_image;
+    KisNodeSP m_start, m_work;
+    JobSP m_job;
+    int m_squares = 0;
+    QJsonObject m_clash;
+    QJsonArray m_added, m_changed, m_gone, m_locked, m_moved, m_yours;
+};
+}
+
+using namespace kriter;
+
+extern "C" {
+// Carries everything that differs between start and work over to target, as one undo step with this name.
+// `active` is the layer that you are on; without a window, as in a hidden copy, it is empty. Returns a job. Report, always with ids of layers:
+//   tiles   how many squares were written        added, changed   what it did
+//   clash   {id: pixels that both of us changed; yours stayed}
+//   gone, locked, moved    layers that Kriter wanted to paint on, but you deleted, locked or moved them
+//   yours   layers with a setting or a place that both of us changed; yours stayed
+int kr_keep(void *target, void *start, void *work, const char *name, const char *active)
+{
+    KisImageSP t = image(target), s = image(start), w = image(work);
+    if (!t || !s || !w) return 0;
+    KisImageSignalVector signals_;
+    // Krita jumps to every layer that is moved. This takes you back, also after undo and redo.
+    if (*active && Keep::moves(s->root(), w->root())) {
+        KisNodeSP yours = node(target, active);
+        signals_ << ComplexNodeReselectionSignal(yours, KisNodeList(), yours, KisNodeList());
+    }
+    JobSP job = std::make_shared<Job>();
+    KisProcessingApplicator applicator(t, KisNodeList(), KisProcessingApplicator::NONE, signals_,
+                                       kundo2_noi18n(QString::fromUtf8(name)));
+    applicator.applyCommand(new Keep(t, s, w, job), KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    applicator.end();
+    job->end = applicator.successfullyCompletedFuture();
+    return watch(job);
+}
+
+// Puts a layer of a hidden copy right above another one, or at the very bottom. Returns a job.
+int kr_put(void *copy, const char *id, const char *above)
+{
+    KisImageSP i = image(copy);
+    KisNodeSP n = node(copy, id), a = *above ? node(copy, above) : KisNodeSP();
+    if (!i || !n || (*above && !a)) return 0;
+    JobSP job = std::make_shared<Job>();
+    KisProcessingApplicator applicator(i, KisNodeList(), KisProcessingApplicator::NONE);
+    applicator.applyCommand(new KisImageLayerMoveCommand(i, n, a ? a->parent() : i->root(), a, true),
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    applicator.end();
+    job->end = applicator.successfullyCompletedFuture();
+    return watch(job);
+}
+}

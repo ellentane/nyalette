@@ -2,6 +2,7 @@
 #include "kriter.h"
 
 #include <QHash>
+#include <QJsonDocument>
 #include <QPointer>
 #include <QThreadPool>
 #include <QUuid>
@@ -59,7 +60,7 @@ int watch(JobSP job)
     return s_last;
 }
 
-int background(std::function<bool(QByteArray &)> work)
+int background(std::function<bool(QJsonObject &)> work)
 {
     JobSP job = std::make_shared<Job>();
     pool()->start([job, work] {
@@ -78,18 +79,29 @@ int kr_job(int number)
 {
     JobSP job = s_jobs.value(number);
     if (!job) return -1;
+    if (job->end.valid() && job->end.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            job->state = job->end.get() ? 1 : -1;
+        } catch (const std::future_error &) { // the drawing was closed in the middle
+            job->state = -1;
+        }
+    }
     const int state = job->state;
     if (state && job->report.isEmpty()) s_jobs.remove(number);
     return state;
 }
 
-// what a finished job has to say; asking for it forgets the job
+// what a finished job has to say, as JSON. Returns how long it is, and forgets the job once it fits into `size`
 int kr_report(int number, char *text, int size)
 {
-    JobSP job = s_jobs.take(number);
-    if (!job || job->report.size() >= size) return -1;
-    qstrncpy(text, job->report.constData(), size);
-    return job->report.size();
+    JobSP job = s_jobs.value(number);
+    if (!job) return 0;
+    const QByteArray json = QJsonDocument(job->report).toJson(QJsonDocument::Compact);
+    if (json.size() < size) {
+        qstrncpy(text, json.constData(), size);
+        s_jobs.remove(number);
+    }
+    return json.size();
 }
 
 // is nothing being painted or put together in this drawing?
@@ -97,6 +109,19 @@ int kr_idle(void *document)
 {
     KisImageSP i = image(document);
     return i ? i->isIdle() : -1;
+}
+
+// Copying needs a drawing at rest. Never waits: 0 if something is being painted. Always unlock again.
+int kr_lock(void *document)
+{
+    KisImageSP i = image(document);
+    return i && i->tryBarrierLock(true);
+}
+
+int kr_unlock(void *document)
+{
+    image(document)->unlock();
+    return 1;
 }
 
 // before Krita closes: nothing of ours may still be running

@@ -8,9 +8,14 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonObject>
+#include <QPoint>
+#include <QRect>
+#include <QVector>
 
 #include <atomic>
 #include <functional>
+#include <future>
 #include <memory>
 
 #include <kis_image.h>
@@ -24,12 +29,21 @@ KisImageSP image(void *document);
 KisNodeSP node(void *document, const char *id);
 KisPaintDeviceSP device(void *document, const char *id);
 
+// Krita keeps pixels in squares of 64 x 64, and copies of a layer share every square that nobody has changed.
+constexpr int SQUARE = 64;
+
+// the squares, as column and row, in which two layers differ
+QVector<QPoint> differing(KisPaintDeviceSP a, KisPaintDeviceSP b);
+// the same as few rectangles in the coordinates of the picture
+QVector<QRect> rectangles(const QVector<QPoint> &squares, QPoint origin);
+
 struct Job {
     std::atomic<int> state{0}; // 0 runs, 1 done, -1 failed
-    QByteArray report;         // written before the state changes
+    std::future<bool> end;     // instead of the state, for jobs that Krita runs
+    QJsonObject report;        // written before the end
 };
 using JobSP = std::shared_ptr<Job>;
 
 int watch(JobSP job);
-int background(std::function<bool(QByteArray &report)> work);
+int background(std::function<bool(QJsonObject &report)> work);
 }

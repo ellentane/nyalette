@@ -5,7 +5,7 @@ was built for, and after a crash it stays off until you switch it on again."""
 import ctypes
 import json
 import os
-from ctypes import POINTER, c_char_p, c_double, c_int, c_void_p
+from ctypes import c_char_p, c_int, c_void_p
 from pathlib import Path
 
 from PyQt6 import sip
@@ -27,15 +27,21 @@ CRASHED = (
     "To be safe, Kriter only adds new layers until you switch its helper on again."
 )
 
-ID, FILE, NAME = c_char_p, c_char_p, c_char_p
-INTS, DOUBLES = POINTER(c_int), POINTER(c_double)
+DOC, ID, NAME = c_void_p, c_char_p, c_char_p
 FUNCTIONS = {
     "kr_job": [c_int],
     "kr_report": [c_int, c_char_p, c_int],
-    "kr_idle": [c_void_p],
+    "kr_idle": [DOC],
+    "kr_lock": [DOC],
+    "kr_unlock": [DOC],
     "kr_finish": [],
+    "kr_fits": [DOC, DOC],
+    "kr_changed": [DOC, DOC, ID],
+    "kr_keep": [DOC, DOC, DOC, NAME, ID],
+    "kr_put": [DOC, ID, ID],
 }
-QUESTIONS = {"kr_job", "kr_report", "kr_idle"}  # harmless, and asked many times a second
+# harmless, and asked many times a second
+QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits"}
 
 
 def krita_library() -> Path | None:
@@ -63,9 +69,13 @@ class Job:
         return self.result
 
     def report(self):
-        text = ctypes.create_string_buffer(1 << 20)
-        size = self.helper.library.kr_report(self.number, text, len(text))
-        return json.loads(text.value) if size > 0 else {}
+        size = 1 << 16
+        while True:
+            text = ctypes.create_string_buffer(size)
+            needed = self.helper.library.kr_report(self.number, text, size) + 1
+            if needed <= size:
+                return json.loads(text.value or b"{}")
+            size = needed
 
 
 class Helper:

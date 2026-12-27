@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What only a real Krita can answer. Every test starts one."""
 
+import re
 from pathlib import Path
 
+import pytest
+
 import sandbox
+import scene
 
 JOBS = Path(__file__).parent / "krita"
+
+
+def cases(job):
+    """the names of the cases in a job that has several"""
+    return re.findall(r"^@case\ndef (\w+)", (JOBS / f"job_{job}.py").read_text(), re.M)
 
 
 def run(job, tmp_path, **kw):
@@ -46,3 +55,14 @@ def test_a_flow_waits_without_blocking(tmp_path):
     r = run("helper", tmp_path, env={"PART": "flow"})
     assert r.row("flow")["seen"] == ["begin", True, False, "cleaned up"]
     assert r.row("flow")["failed"] == ["on purpose"]
+
+
+@pytest.fixture(scope="module")
+def keep(tmp_path_factory):
+    return run("keep", tmp_path_factory.mktemp("keep"), drawing=scene.make("flower"))
+
+
+@pytest.mark.xdist_group("keep")
+@pytest.mark.parametrize("name", cases("keep"))
+def test_keep(keep, name):
+    assert keep.row(name)["problems"] == []

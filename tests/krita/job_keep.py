@@ -1,0 +1,384 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Kriter's edit arrives as one step, and whatever you did meanwhile stays yours.
+
+In every case Kriter changes its hidden copy, "you" change the drawing, and then the edit is previewed, kept,
+undone and done again.
+"""
+
+import os
+import traceback
+
+from PyQt6.QtCore import QRect
+
+from inside import (
+    OUT,
+    app,
+    close,
+    differences,
+    kids,
+    log,
+    nodes,
+    open_drawing,
+    paint,
+    press,
+    sha,
+    state,
+    uid,
+    until,
+)
+from krita import Selection
+from kriter.copies import Changed, Copies
+from kriter.helper import Helper
+
+CASES = {}
+NAME = "Kriter: test"
+
+
+def case(f):
+    CASES[f.__name__] = f
+    return f
+
+
+class Case:
+    def __init__(self, helper):
+        self.helper, self.problems = helper, []
+        self.doc, self.view = open_drawing(OUT / "drawing.ora")
+
+    def check(self, true, text):
+        if not true:
+            self.problems.append(text)
+
+    def same(self, a, b, text, but=()):
+        found = [d for d in differences(a, b) if d not in but]
+        if "active" in found:
+            names = {x["id"]: x["name"] for x in a["layers"] + b["layers"]}
+            found.append(f"active: {names.get(a['active'])} -> {names.get(b['active'])}")
+        self.check(not found, f"{text}: {found[:8]}")
+
+    def node(self, name, doc=None):
+        return next(n for n in nodes((doc or self.doc).rootNode()) if n.name() == name)
+
+    def begin(self):
+        self.copies = yield from Copies.make(self.helper, self.doc)
+
+    def mine(self, name):
+        """a layer in Kriter's hidden copy"""
+        return self.node(name, self.copies.work)
+
+    def keep(self):
+        """preview, keep, undo, redo. Leaves the drawing in the kept state"""
+        doc, copies = self.doc, self.copies
+        shown = yield from copies.show()
+        picture = sha(shown.after.pixelData(0, 0, doc.width(), doc.height()))
+        yield from shown.close()
+        before = state(doc)
+        yield from self.fresh(before, "before Keep, so the test is wrong:")
+        report = yield from copies.keep(NAME)
+        after = state(doc)
+        self.check(after["picture"] == picture, "the preview was not what came out")
+        self.same(shown.report, report, "the preview said something else than Keep")
+        yield from self.fresh(after, "after Keep")
+        press("edit_undo")
+        yield until(lambda: self.helper.call("kr_idle", doc))
+        self.same(before, state(doc), "after one undo")
+        yield from self.fresh(before, "after undo")
+        press("edit_redo")
+        yield until(lambda: self.helper.call("kr_idle", doc))
+        self.same(after, state(doc), "after redo")
+        yield from self.fresh(after, "after redo")
+        self.before, self.after = before, after
+        return report
+
+    def fresh(self, was, when):
+        """Krita put only the changed parts of the picture together again. Were these all of them?"""
+        self.doc.refreshProjection()
+        self.check(state(self.doc)["picture"] == was["picture"], f"{when} a part of the picture was old")
+        yield 0
+
+    def end(self):
+        yield from self.copies.close()
+        yield from close(self.doc)
+
+
+def square(node, x, y, w, h, colour):
+    """a filled square, colour as 0xAARRGGBB"""
+    node.setPixelData(colour.to_bytes(4, "little") * (w * h), x, y, w, h)
+
+
+def pixels(node, rect):
+    return memoryview(bytes(node.pixelData(*rect.getRect()))).cast("I").tolist()
+
+
+def merged(start, mine, yours):
+    """what has to come out, pixel by pixel, and how many both of us changed"""
+
+    def differ(a, b):
+        return a != b and (a >> 24 or b >> 24)
+
+    out, both = [], 0
+    for s, m, y in zip(start, mine, yours, strict=True):
+        if not differ(s, m):
+            out.append(y)
+        elif not differ(s, y):
+            out.append(m)
+        else:
+            out.append(y)
+            both += bool(differ(m, y))
+    return out, both
+
+
+@case
+def everything_in_one_undo(t):
+    yield from t.begin()
+    work = t.copies.work
+    square(t.mine("Lines"), 100, 100, 300, 200, 0xFF2040C0)
+    new = work.createNode("Shadows", "paintlayer")
+    work.rootNode().addChildNode(new, t.mine("Colour"))
+    square(new, 500, 500, 90, 90, 0x80102030)
+    t.mine("Colour").setName("Paint")
+    t.mine("Paint").setOpacity(153)
+    t.mine("Lines").setLocked(True)
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    wanted = state(work)
+    report = yield from t.keep()
+    t.same(wanted, t.after, "not what Kriter had made", but=("active", "picture"))
+    t.check(t.before["active"] == t.after["active"], "your active layer changed")
+    names = [n.name() for n in kids(t.doc.rootNode())]
+    t.check(names == ["Paper", "Bee", "Paint", "Shadows", "Lines"], f"wrong order: {names}")
+    t.check(report["added"] == [uid(t.node("Shadows"))], "the new layer has another id")
+    t.check(not any(report[k] for k in ("clash", "gone", "locked", "moved", "yours")), f"{report}")
+
+
+@case
+def only_a_new_layer(t):
+    yield from t.begin()
+    new = t.copies.work.createNode("Copy", "paintlayer")
+    t.copies.work.rootNode().addChildNode(new, t.mine("Lines"))
+    square(new, 900, 200, 400, 300, 0xC02040C0)
+    report = yield from t.keep()
+    names = [n.name() for n in kids(t.doc.rootNode())]
+    t.check(names == ["Paper", "Colour", "Lines", "Copy", "Bee"], f"{names}")
+    t.check(t.before["active"] == t.after["active"], "your active layer changed")
+    t.check(report["added"] == [uid(t.node("Copy"))] and not report["changed"], f"{report}")
+
+
+@case
+def your_active_layer_is_moved(t):
+    t.doc.setActiveNode(t.node("Bee"))
+    yield 100
+    yield from t.begin()
+    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield from t.keep()
+    t.check(t.before["active"] == t.after["active"] == uid(t.node("Bee")), "your active layer changed")
+
+
+@case
+def you_drew_elsewhere(t):
+    yield from t.begin()
+    square(t.mine("Lines"), 100, 100, 64, 64, 0xFF2040C0)
+    at = QRect(1000, 700, 400, 200)
+    paint(t.view, t.node("Lines"), [(1050, 750), (1350, 850)])
+    yield until(lambda: t.helper.call("kr_idle", t.doc))
+    yours = pixels(t.node("Lines"), at)
+    report = yield from t.keep()
+    t.check(pixels(t.node("Lines"), at) == yours, "your stroke changed")
+    t.check(pixels(t.node("Lines"), QRect(100, 100, 64, 64)) == [0xFF2040C0] * 4096, "mine is missing")
+    t.check(report["clash"] == {}, f"{report}")
+
+
+def both_draw(t, at, mine, yours):
+    yield from t.begin()
+    start = pixels(t.node("Lines"), at)
+    square(t.mine("Lines"), *mine.getRect(), 0xFF2040C0)
+    paint(t.view, t.node("Lines"), yours)
+    yield until(lambda: t.helper.call("kr_idle", t.doc))
+    wanted, both = merged(start, pixels(t.mine("Lines"), at), pixels(t.node("Lines"), at))
+    report = yield from t.keep()
+    t.check(pixels(t.node("Lines"), at) == wanted, "not merged pixel by pixel")
+    return report["clash"].get(uid(t.node("Lines")), 0), both
+
+
+@case
+def same_square_other_pixels(t):
+    at = QRect(1280, 768, 128, 128)
+    clash, both = yield from both_draw(t, at, QRect(1290, 780, 20, 100), [(1350, 790), (1390, 870)])
+    t.check(clash == both == 0, f"clash {clash}, expected {both}")
+
+
+@case
+def same_pixels(t):
+    at = QRect(1000, 700, 400, 200)
+    clash, both = yield from both_draw(t, at, QRect(1100, 720, 150, 150), [(1050, 750), (1350, 850)])
+    t.check(clash == both > 100, f"clash {clash}, expected {both}")
+
+
+@case
+def layer_deleted_meanwhile(t):
+    yield from t.begin()
+    gone = uid(t.node("Bee"))
+    square(t.mine("Bee"), 1100, 300, 80, 80, 0xFF2040C0)
+    square(t.mine("Lines"), 100, 100, 80, 80, 0xFF2040C0)
+    t.doc.setActiveNode(t.node("Bee"))
+    yield 100
+    press("remove_layer")
+    yield until(lambda: "Bee" not in [n.name() for n in kids(t.doc.rootNode())])
+    report = yield from t.keep()
+    t.check(report["gone"] == [gone], f"{report}")
+    t.check(pixels(t.node("Lines"), QRect(100, 100, 80, 80)) == [0xFF2040C0] * 6400, "the rest is missing")
+    t.check("Bee" not in [n.name() for n in kids(t.doc.rootNode())], "your deleted layer is back")
+
+
+@case
+def layers_changed_meanwhile(t):
+    yield from t.begin()
+    square(t.mine("Colour"), 100, 100, 80, 80, 0xFF2040C0)
+    t.mine("Colour").setName("Paint")
+    t.mine("Bee").setName("Wasp")
+    t.mine("Wasp").setOpacity(100)
+    t.doc.setActiveNode(t.node("Bee"))
+    yield 100
+    press("add_new_paint_layer")
+    yield until(lambda: len(kids(t.doc.rootNode())) == 5)
+    t.doc.setActiveNode(t.node("Colour"))
+    yield 100
+    press("move_layer_up")
+    order = ["Paper", "Lines", "Colour", "Bee"]
+    yield until(lambda: [n.name() for n in kids(t.doc.rootNode())][:4] == order)
+    t.node("Colour").setName("My colours")
+    t.node("Lines").setVisible(False)
+    t.doc.refreshProjection()
+    report = yield from t.keep()
+    names = [n.name() for n in kids(t.doc.rootNode())]
+    t.check(names[:4] == ["Paper", "Lines", "My colours", "Wasp"] and len(names) == 5, f"{names}")
+    t.check(not t.node("Lines").visible(), "your hidden layer is visible again")
+    t.check(t.node("Wasp").opacity() == 100, "my opacity is missing")
+    t.check(report["yours"] == [uid(t.node("My colours"))], f"{report}")
+    t.check(pixels(t.node("My colours"), QRect(100, 100, 80, 80)) == [0xFF2040C0] * 6400, "mine is missing")
+
+
+@case
+def layer_locked_or_moved_meanwhile(t):
+    yield from t.begin()
+    for name in ("Lines", "Bee", "Colour"):
+        square(t.mine(name), 100, 100, 80, 80, 0xFF2040C0)
+    t.node("Lines").setLocked(True)
+    t.node("Bee").move(30, 40)
+    t.doc.refreshProjection()
+    lines, bee = state(t.doc)["layers"][2:4]
+    report = yield from t.keep()
+    t.check(report["locked"] == [uid(t.node("Lines"))], f"{report}")
+    t.check(report["moved"] == [uid(t.node("Bee"))], f"{report}")
+    t.same([lines, bee], t.after["layers"][2:4], "a layer you locked or moved changed")
+
+
+@case
+def groups_masks_vectors(t):
+    doc, root = t.doc, t.doc.rootNode()
+    group = doc.createGroupLayer("Group")
+    root.addChildNode(group, t.node("Colour"))
+    for name in ("Below", "Inside"):
+        inner = doc.createNode(name, "paintlayer")
+        group.addChildNode(inner, None)
+        square(inner, 1000, 900, 200, 120, 0xFF30A060)
+    group.addChildNode(doc.createFilterMask("Blur", blur(25), group), t.node("Inside"))
+    t.node("Colour").addChildNode(doc.createTransparencyMask("Mask"), None)
+    vector = doc.createVectorLayer("Vector")
+    root.addChildNode(vector, t.node("Lines"))
+    vector.addShapesFromSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400">'
+        '<circle cx="200" cy="200" r="90" fill="#c03050"/></svg>'
+    )
+    doc.refreshProjection()
+    selection = Selection()
+    selection.select(300, 300, 250, 250, 255)
+    doc.setSelection(selection)
+    yield 300
+    yield from t.begin()
+    square(t.mine("Inside"), 1100, 950, 200, 120, 0xFF2040C0)
+    new = t.copies.work.createNode("Shadows", "paintlayer")
+    t.mine("Group").addChildNode(new, t.mine("Below"))
+    square(new, 200, 200, 90, 90, 0x80102030)
+    square(t.mine("Colour"), 280, 280, 60, 60, 0xFF2040C0)
+    report = yield from t.keep()
+    kept = untouched(t)
+    press("edit_undo")
+    yield until(lambda: t.helper.call("kr_idle", doc))
+    t.same(untouched(t), kept, "something that Kriter never touched changed")
+    press("edit_redo")
+    yield until(lambda: t.helper.call("kr_idle", doc))
+    t.check(t.before["selection"] == t.after["selection"] == [300, 300, 250, 250], "your selection changed")
+    names = [n.name() for n in kids(t.node("Group"))]
+    t.check(sorted(names) == ["Below", "Blur", "Inside", "Shadows"], f"{names}")
+    t.check(
+        names.index("Shadows") == names.index("Below") + 1, f"the new layer is in the wrong place: {names}"
+    )
+    t.check(pixels(t.node("Colour"), QRect(280, 280, 60, 60)) == [0xFF2040C0] * 3600, "cut by your selection")
+    t.check(report["clash"] == {}, f"{report}")
+
+
+@case
+def canvas_resized_meanwhile(t):
+    yield from t.begin()
+    square(t.mine("Lines"), 100, 100, 80, 80, 0xFF2040C0)
+    t.doc.resizeImage(0, 0, 1700, 1300)
+    t.doc.waitForDone()
+    before = state(t.doc)
+    for what in (t.copies.show(), t.copies.keep(NAME)):
+        try:
+            yield from what
+            t.problems.append("Kriter changed a drawing of another size")
+        except Changed:
+            pass
+    t.same(before, state(t.doc), "the drawing changed")
+
+
+@case
+def nothing_changed(t):
+    yield from t.begin()
+    square(t.mine("Lines"), 100, 100, 80, 80, 0)  # writes what was there anyway
+    shown = yield from t.copies.show()
+    yield from shown.close()
+    r = shown.report
+    t.check(r["tiles"] == 0 and not r["added"] and not r["changed"], f"{r}")
+
+
+def untouched(t):
+    """the layers and masks that Kriter had no business with, with all their pixels"""
+    whole = (0, 0, t.doc.width(), t.doc.height())
+    rows = {}
+    for n in nodes(t.doc.rootNode()):
+        if n.name() in ("Paper", "Lines", "Bee", "Below", "Blur", "Mask", "Vector"):
+            content = (
+                "".join(s.toSvg() for s in n.shapes()).encode()
+                if n.type() == "vectorlayer"
+                else n.pixelData(*whole)
+            )
+            rows[n.name()] = [n.type(), n.visible(), n.locked(), n.opacity(), n.blendingMode(), sha(content)]
+    return rows
+
+
+def blur(size):
+    f = app.filter("blur")
+    settings = f.configuration()
+    settings.setProperty("halfWidth", size)
+    settings.setProperty("halfHeight", size)
+    f.setConfiguration(settings)
+    return f
+
+
+def run():
+    helper = Helper()
+    log("helper", on=helper.on, why=helper.why)
+    only = os.environ.get("ONLY")
+    for name, f in CASES.items():
+        if only and name not in only.split():
+            continue
+        t = Case(helper)
+        yield 300
+        try:
+            yield from f(t)
+            yield from t.end()
+        except Exception:
+            t.problems.append(traceback.format_exc()[-1500:])
+        log(name, problems=t.problems)
+        yield 50
