@@ -57,12 +57,33 @@ def test_a_flow_waits_without_blocking(tmp_path):
     assert r.row("flow")["failed"] == ["on purpose"]
 
 
-@pytest.fixture(scope="module")
-def keep(tmp_path_factory):
-    return run("keep", tmp_path_factory.mktemp("keep"), drawing=scene.make("flower"))
+def in_halves(job):
+    """the cases of a job, half of them in one Krita and half in another that can run at the same time"""
+    return [
+        pytest.param(name, marks=pytest.mark.xdist_group(f"{job}-{i % 2}"))
+        for i, name in enumerate(cases(job))
+    ]
 
 
-@pytest.mark.xdist_group("keep")
-@pytest.mark.parametrize("name", cases("keep"))
-def test_keep(keep, name):
-    assert keep.row(name)["problems"] == []
+@pytest.fixture(scope="session")
+def case(tmp_path_factory):
+    """what a case logged; all of its half run together, once"""
+    done = {}
+
+    def row(job, name, drawing="flower"):
+        names = cases(job)
+        half = names.index(name) % 2
+        if (job, half) not in done:
+            folder = tmp_path_factory.mktemp(job)
+            only = {"ONLY": " ".join(names[half::2])}
+            done[job, half] = sandbox.krita(
+                JOBS / f"job_{job}.py", folder / job, drawing=scene.make(drawing), env=only
+            )
+        return done[job, half].row(name)
+
+    return row
+
+
+@pytest.mark.parametrize("name", in_halves("keep"))
+def test_keep(case, name):
+    assert case("keep", name)["problems"] == []

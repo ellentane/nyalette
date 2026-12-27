@@ -234,7 +234,11 @@ def close(doc):
 
 
 def press(name):
-    app.action(name).trigger()
+    """wait first: while Krita is busy, even if only with thumbnails, it drops an undo without a word"""
+    action = app.action(name)
+    if not action.isEnabled():
+        log("pressed in vain", action=name, text=action.text())
+    action.trigger()
 
 
 def paint(view, node, points, size=24, colour="#d03030", brush="b) Basic-5 Size"):
