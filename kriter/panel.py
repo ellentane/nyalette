@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What you see of Kriter and what you press."""
 
-from krita import DockWidget
 from PyQt6.QtWidgets import QWidget
+
+from krita import DockWidget
 
 
 class Panel(DockWidget):

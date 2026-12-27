@@ -14,10 +14,11 @@ import time
 import traceback
 from pathlib import Path
 
-from krita import Krita
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, QTimer
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox
+
+from krita import Krita
 
 OUT = Path(os.environ["KRITER_OUT"])
 app = Krita.instance()

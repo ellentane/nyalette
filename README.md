@@ -10,6 +10,7 @@ They need Krita 6.0.5, `bwrap`, `xvfb-run` and [uv](https://docs.astral.sh/uv/).
 
 ```
 uv sync
+python3 helper/build.py ~/.cache/kriter/tests/helper    # again after every change in helper/
 uv run pytest -n 3
 ```
 

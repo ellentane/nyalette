@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Is the panel there, and can it be seen?"""
 
-from inside import app, log
 from PyQt6.QtWidgets import QDockWidget
+
+from inside import app, log
 
 
 def run():

@@ -19,3 +19,30 @@ def run(job, tmp_path, **kw):
 def test_the_panel_loads(tmp_path):
     r = run("loads", tmp_path)
     assert r.row("panel") == {"what": "panel", "there": True, "visible": True, "title": "Kriter"}
+
+
+def test_the_helper_fits_or_stays_off(tmp_path):
+    r = run("helper", tmp_path, env={"PART": "fits"})
+    assert r.row("fits") == {"what": "fits", "on": True, "why": "", "idle": 1}
+    assert not r.row("another build")["on"]
+    assert "Krita was updated" in r.row("another build")["why"]
+    assert not r.row("missing")["on"]
+
+
+def test_a_crash_in_the_helper_switches_it_off(tmp_path):
+    home = tmp_path / "home"
+    first = sandbox.krita(JOBS / "job_helper.py", tmp_path / "1", keep_home=home, env={"PART": "crash"})
+    assert first.row("before")["on"]
+    assert not first.ok
+    r = run("helper", tmp_path, keep_home=home, env={"PART": "after"})
+    assert not r.row("next start")["on"]
+    assert "Krita ended while Kriter was working in it" in r.row("next start")["why"]
+    assert r.row("switched on") == {"what": "switched on", "on": True, "why": ""}
+    r = run("helper", tmp_path, keep_home=home, env={"PART": "after"})
+    assert r.row("next start")["on"], "after a normal end it has to stay on"
+
+
+def test_a_flow_waits_without_blocking(tmp_path):
+    r = run("helper", tmp_path, env={"PART": "flow"})
+    assert r.row("flow")["seen"] == ["begin", True, False, "cleaned up"]
+    assert r.row("flow")["failed"] == ["on purpose"]

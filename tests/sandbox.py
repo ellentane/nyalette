@@ -122,7 +122,9 @@ def install(home: Path):
     shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=skip)
     shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
     data = home / ".local/share/kriter"
-    data.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(data / "helper", ignore_errors=True)
+    if (CACHE / "helper").exists():  # made with helper/build.py
+        shutil.copytree(CACHE / "helper", data / "helper")
     (home / ".config").mkdir(exist_ok=True)
     rc = home / ".config/kritarc"
     if not rc.exists():
