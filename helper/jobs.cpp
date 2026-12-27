@@ -127,6 +127,15 @@ int kr_unlock(void *document)
 // before Krita closes: nothing of ours may still be running
 int kr_finish()
 {
+// Finishes what Krita keeps open for a while: a layer you have just moved or deleted, because another one could
+// follow, or a selection you have moved. Krita does the same before it saves.
+int kr_settle(void *document)
+{
+    KisImageSP i = image(document);
+    if (i) i->requestStrokeEnd();
+    return bool(i);
+}
+
     pool()->waitForDone();
     return 1;
 }

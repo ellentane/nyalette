@@ -292,6 +292,29 @@ def layer_deleted_meanwhile(t):
 
 
 @case
+def you_just_deleted_a_layer(t):
+    """after that, Krita waits for more than four seconds whether you delete another one"""
+    yield from t.begin()
+    square(t.mine("Lines"), 100, 100, 64, 64, 0xFF2040C0)
+    t.doc.setActiveNode(t.node("Bee"))
+    yield 100
+    press("remove_layer")
+    yield 30
+    began = time.monotonic()
+    yield from t.copies.keep(NAME)
+    took = time.monotonic() - began
+    t.check(took < 0.5, f"Keep took {took:.1f} s")
+    t.check(tree(t.doc) == ["Paper", "Colour", "Lines"], f"{tree(t.doc)}")
+    press("remove_layer")  # the same when you ask
+    yield 30
+    began = time.monotonic()
+    more = yield from Copies.make(t.helper, t.doc)
+    took = time.monotonic() - began
+    t.check(took < 0.5, f"copying took {took:.1f} s")
+    yield from more.close()
+
+
+@case
 def layers_changed_meanwhile(t):
     yield from t.begin()
     square(t.mine("Colour"), 100, 100, 80, 80, 0xFF2040C0)

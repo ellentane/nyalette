@@ -59,6 +59,7 @@ class Copies:
         """the edit on top of the drawing as it is at this moment, also if you have gone on drawing"""
         self._check()
         yield idle(self.helper, self.work)
+        helper.call("kr_settle", doc)
         now, after = yield from copy(self.helper, self.doc, 2)
         report = yield from self._carry(after)
         yield idle(self.helper, after)
@@ -84,3 +85,4 @@ class Copies:
         if not (yield job):
             raise Changed("The drawing was closed.")
         return job.report()
+        self.helper.call("kr_settle", self.doc)
