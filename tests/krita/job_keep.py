@@ -6,6 +6,7 @@ undone and done again.
 """
 
 import os
+import time
 import traceback
 
 from PyQt6.QtCore import QRect
@@ -78,16 +79,21 @@ class Case:
         self.check(after["picture"] == picture, "the preview was not what came out")
         self.same(shown.report, report, "the preview said something else than Keep")
         yield from self.fresh(after, "after Keep")
+        yield self.quiet()
         press("edit_undo")
-        yield until(lambda: self.helper.call("kr_idle", doc))
+        yield self.quiet()
         self.same(before, state(doc), "after one undo")
         yield from self.fresh(before, "after undo")
+        yield self.quiet()
         press("edit_redo")
-        yield until(lambda: self.helper.call("kr_idle", doc))
+        yield self.quiet()
         self.same(after, state(doc), "after redo")
         yield from self.fresh(after, "after redo")
         self.before, self.after = before, after
         return report
+
+    def quiet(self):
+        return until(lambda: self.helper.call("kr_idle", self.doc))
 
     def fresh(self, was, when):
         """Krita put only the changed parts of the picture together again. Were these all of them?"""
@@ -172,13 +178,70 @@ def your_active_layer_is_moved(t):
     t.check(t.before["active"] == t.after["active"] == uid(t.node("Bee")), "your active layer changed")
 
 
+def tree(doc):
+    """names of the layers, those in a group behind its name"""
+    return [
+        n.name() if n.type() != "grouplayer" else [n.name(), *(x.name() for x in kids(n))]
+        for n in kids(doc.rootNode())
+    ]
+
+
+@case
+def new_layer_beside_a_moved_one(t):
+    """found by the endurance test: the new layer has to follow the layer that it was put on"""
+    yield from t.begin()
+    work = t.copies.work
+    new = work.createNode("Copy", "paintlayer")
+    work.rootNode().addChildNode(new, t.mine("Paper"))
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield from t.keep()
+    t.check(tree(t.doc) == ["Paper", "Bee", "Copy", "Colour", "Lines"], f"wrong order: {tree(t.doc)}")
+
+
+@case
+def into_and_out_of_a_group(t):
+    doc, root = t.doc, t.doc.rootNode()
+    group = doc.createGroupLayer("Group")
+    root.addChildNode(group, t.node("Colour"))
+    for name in ("Below", "Inside"):
+        group.addChildNode(doc.createNode(name, "paintlayer"), None)
+    yield 300
+    yield from t.begin()
+    work = t.copies.work
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Below")))
+    yield t.helper.start("kr_put", work, uid(t.mine("Inside")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", work, uid(t.mine("Lines")), uid(t.mine("Paper")))
+    root.removeChildNode(t.node("Lines"))  # you put it somewhere else at the same time
+    yield from t.keep()
+    want = ["Paper", "Inside", "Colour", ["Group", "Below", "Bee"]]
+    t.check(tree(doc) == want, f"wrong order: {tree(doc)}")
+    t.check(t.before["active"] == t.after["active"], "your active layer changed")
+
+
+@case
+def you_moved_the_same_layer(t):
+    doc, root = t.doc, t.doc.rootNode()
+    group = doc.createGroupLayer("Group")
+    root.addChildNode(group, t.node("Colour"))
+    yield 300
+    yield from t.begin()
+    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    bee = t.node("Bee")
+    root.removeChildNode(bee)
+    group.addChildNode(bee, None)
+    yield 300
+    report = yield from t.keep()
+    t.check(tree(doc) == ["Paper", "Colour", ["Group", "Bee"], "Lines"], f"wrong order: {tree(doc)}")
+    t.check(report["yours"] == [uid(bee)], f"{report}")
+
+
 @case
 def you_drew_elsewhere(t):
     yield from t.begin()
     square(t.mine("Lines"), 100, 100, 64, 64, 0xFF2040C0)
     at = QRect(1000, 700, 400, 200)
     paint(t.view, t.node("Lines"), [(1050, 750), (1350, 850)])
-    yield until(lambda: t.helper.call("kr_idle", t.doc))
+    yield t.quiet()
     yours = pixels(t.node("Lines"), at)
     report = yield from t.keep()
     t.check(pixels(t.node("Lines"), at) == yours, "your stroke changed")
@@ -191,7 +254,7 @@ def both_draw(t, at, mine, yours):
     start = pixels(t.node("Lines"), at)
     square(t.mine("Lines"), *mine.getRect(), 0xFF2040C0)
     paint(t.view, t.node("Lines"), yours)
-    yield until(lambda: t.helper.call("kr_idle", t.doc))
+    yield t.quiet()
     wanted, both = merged(start, pixels(t.mine("Lines"), at), pixels(t.node("Lines"), at))
     report = yield from t.keep()
     t.check(pixels(t.node("Lines"), at) == wanted, "not merged pixel by pixel")

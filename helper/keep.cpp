@@ -96,6 +96,11 @@ private:
     KisNodeSP m_layer, m_parent, m_above;
 };
 
+KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above)
+{
+    return new AddLayer(image, layer, parent, above);
+}
+
 class Keep : public KisCommandUtils::AggregateCommand
 {
 public:
@@ -106,10 +111,10 @@ public:
 
     static bool moves(KisNodeSP start, KisNodeSP work)
     {
-        bool any = !movedLayers(childrenOf(start), childrenOf(work)).isEmpty();
+        bool any = false;
         walk(work, [&](KisNodeSP w) {
             KisNodeSP s = KisLayerUtils::findNodeByUuid(start, w->uuid());
-            any = any || (s && !movedLayers(childrenOf(s), childrenOf(w)).isEmpty());
+            any = any || (s && moved(s, w));
         });
         return any;
     }
@@ -119,9 +124,9 @@ public:
         m_image = m_target.toStrongRef();
         if (m_image) {
             walk(m_work, [this](KisNodeSP w) { layer(w); });
+            // a new layer goes right above its neighbour, so the neighbour has to be in its place by then
+            walk(m_work, [this](KisNodeSP w) { place(w); });
             walk(m_work, [this](KisNodeSP w) { add(w); });
-            order(m_work);
-            walk(m_work, [this](KisNodeSP w) { order(w); });
         }
         QJsonObject &r = m_job->report;
         r["tiles"] = m_squares;
@@ -281,7 +286,7 @@ private:
     void add(KisNodeSP w)
     {
         if (inStart(w)) return;
-        KisNodeSP parent = w->parent() == m_work ? m_image->root() : inTarget(w->parent());
+        KisNodeSP parent = inTarget(w->parent());
         if (!parent) {
             m_gone << name(w->parent());
             return;
@@ -289,31 +294,39 @@ private:
         KisNodeSP layer = w->clone();
         layer->setUuid(w->uuid());
         layer->setImage(m_image);
-        addCommand(new AddLayer(m_image, layer, parent, below(w, parent)));
+        addCommand(addLayer(m_image, layer, parent, below(w, parent)));
         m_added << name(w);
     }
 
-    void order(KisNodeSP group)
+    // Was a layer moved, from one version of the drawing to another? Not if only others moved around it.
+    static bool moved(KisNodeSP before, KisNodeSP after)
     {
-        KisNodeSP s = group == m_work ? m_start : inStart(group);
-        KisNodeSP t = group == m_work ? m_image->root() : inTarget(group);
-        if (!s || !t || !group->firstChild()) return;
-        const Children before = childrenOf(s), wanted = childrenOf(group);
-        const QSet<QUuid> mine = movedLayers(before, wanted);
-        if (mine.isEmpty()) return;
-        const QSet<QUuid> yours = movedLayers(before, childrenOf(t));
-        for (KisNodeSP w = group->firstChild(); w; w = w->nextSibling()) {
-            if (!mine.contains(w->uuid())) continue;
-            KisNodeSP n = inTarget(w);
-            if (!n || n->parent() != t || yours.contains(w->uuid())) {
-                if (n) m_yours << name(n);
-                continue;
-            }
-            KisNodeSP above = below(w, t);
-            if (n->prevSibling() == above) continue;
-            addCommand(new KisImageLayerMoveCommand(m_image, n, t, above, true));
-            changed(n);
+        KisNodeSP a = before->parent(), b = after->parent();
+        if (a->uuid() != b->uuid()) return true;
+        return movedLayers(childrenOf(a), childrenOf(b)).contains(after->uuid());
+    }
+
+    void place(KisNodeSP w)
+    {
+        KisNodeSP s = inStart(w);
+        if (!s || !moved(s, w)) return;
+        KisNodeSP t = inTarget(w);
+        if (!t) return; // you deleted it
+        KisNodeSP group = inTarget(w->parent());
+        if (!group) {
+            m_gone << name(w->parent());
+            return;
         }
+        bool inside = false; // you have put the group into this very layer
+        for (KisNodeSP n = group; n; n = n->parent()) inside = inside || n == t;
+        if (inside || moved(s, t)) {
+            m_yours << name(t);
+            return;
+        }
+        KisNodeSP above = below(w, group);
+        if (t->parent() == group && t->prevSibling() == above) return;
+        addCommand(new KisImageLayerMoveCommand(m_image, t, group, above, true));
+        changed(t);
     }
 
     void changed(KisNodeSP t)
@@ -354,21 +367,6 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
     KisProcessingApplicator applicator(t, KisNodeList(), KisProcessingApplicator::NONE, signals_,
                                        kundo2_noi18n(QString::fromUtf8(name)));
     applicator.applyCommand(new Keep(t, s, w, job), KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
-    applicator.end();
-    job->end = applicator.successfullyCompletedFuture();
-    return watch(job);
-}
-
-// Puts a layer of a hidden copy right above another one, or at the very bottom. Returns a job.
-int kr_put(void *copy, const char *id, const char *above)
-{
-    KisImageSP i = image(copy);
-    KisNodeSP n = node(copy, id), a = *above ? node(copy, above) : KisNodeSP();
-    if (!i || !n || (*above && !a)) return 0;
-    JobSP job = std::make_shared<Job>();
-    KisProcessingApplicator applicator(i, KisNodeList(), KisProcessingApplicator::NONE);
-    applicator.applyCommand(new KisImageLayerMoveCommand(i, n, a ? a->parent() : i->root(), a, true),
-                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
     applicator.end();
     job->end = applicator.successfullyCompletedFuture();
     return watch(job);

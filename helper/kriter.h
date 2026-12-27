@@ -22,6 +22,8 @@
 #include <kis_node.h>
 #include <kis_paint_device.h>
 
+class KUndo2Command;
+
 namespace kriter
 {
 // `document` is a Document of Krita's Python interface. An empty id means the finished picture.
@@ -46,4 +48,7 @@ using JobSP = std::shared_ptr<Job>;
 
 int watch(JobSP job);
 int background(std::function<bool(QJsonObject &report)> work);
+
+// Puts a new layer into the picture without jumping to it. No `above` means the very bottom.
+KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above);
 }
