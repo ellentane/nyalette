@@ -23,6 +23,7 @@
 #include <kis_paint_device.h>
 
 class KUndo2Command;
+class KUndo2QStack;
 
 namespace kriter
 {
@@ -30,6 +31,7 @@ namespace kriter
 KisImageSP image(void *document);
 KisNodeSP node(void *document, const char *id);
 KisPaintDeviceSP device(void *document, const char *id);
+KUndo2QStack *undoStack(void *document);
 
 // Krita keeps pixels in squares of 64 x 64, and copies of a layer share every square that nobody has changed.
 constexpr int SQUARE = 64;

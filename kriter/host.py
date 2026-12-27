@@ -6,10 +6,13 @@ red green blue alpha, in a folder in the computer's memory that only you can rea
 """
 
 import ctypes
+import itertools
 from pathlib import Path
 
 from .copies import Changed, idle
-from .flow import Flow
+from .flow import Flow, Until
+
+NUMBERS = itertools.count()  # of the files with pixels
 
 
 class Refused(Exception):
@@ -17,11 +20,11 @@ class Refused(Exception):
 
 
 class Host:
-    ORDERS = ("state", "read", "write", "add", "set", "put", "mark", "back", "changed")
+    ORDERS = ("state", "read", "write", "add", "set", "put", "mark", "back", "restart", "changed")
 
     def __init__(self, helper, copies, folder):
         self.helper, self.copies, self.folder = helper, copies, Path(folder)
-        self.files = 0
+        self.files, self.flows = [], []
 
     def answer(self, link, message, failed):
         """one order that the worker has sent, from its arrival until the worker knows how it went"""
@@ -34,13 +37,25 @@ class Host:
             if link.open:
                 link.send("did", n=message["n"], **said)
 
-        return Flow(steps(), failed)
+        self.flows = [f for f in self.flows if f.running]
+        self.flows.append(Flow(steps(), failed))
+
+    def close(self):
+        """nobody waits for an answer any more. Leaves no pixels behind"""
+        for f in self.flows:
+            f.stop()
+        yield Until(lambda: not any(f.running for f in self.flows), 60)
+        for f in self.files:
+            f.unlink(missing_ok=True)
 
     def carry(self, order, **details):
         if order not in self.ORDERS:
             raise Refused(f"there is no order {order!r}")
         yield idle(self.helper, self.copies.work)
-        return (yield from getattr(self, order)(**details)) or {}
+        said = getattr(self, order)(**details)
+        if hasattr(said, "send"):  # it takes a while
+            said = yield from said
+        return said or {}
 
     def state(self):
         work = self.copies.work
@@ -49,8 +64,8 @@ class Host:
 
     def read(self, rect, id="", step=1, of="work"):
         """a part of a layer, or of the finished picture. step 3 makes one pixel of every 3 x 3"""
-        self.files += 1
-        file = self.folder / f"read-{self.files}"
+        file = self.folder / f"read-{next(NUMBERS)}"
+        self.files.append(file)
         yield from self._job("kr_read", self._copy(of), id, *map(int, rect), int(step), file)
         return {"file": str(file)}
 
@@ -79,6 +94,9 @@ class Host:
 
     def back(self):
         return self.copies.back()
+
+    def restart(self):
+        return self.copies.restart()
 
     def changed(self):
         return (yield from self._job("kr_changed", self.copies.start, self.copies.work))

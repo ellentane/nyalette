@@ -11,6 +11,7 @@
 #include <kis_command_utils.h>
 #include <kis_layer_utils.h>
 #include <kis_processing_applicator.h>
+#include <kundo2stack.h>
 
 // The class behind Krita's Python Document. Its document() is exported, but private in Krita's header.
 class Document
@@ -38,6 +39,12 @@ KisImageSP image(void *document)
 {
     QPointer<KisDocument> d = document ? static_cast<Document *>(document)->document() : nullptr;
     return d ? KisImageSP(d->image()) : KisImageSP();
+}
+
+KUndo2QStack *undoStack(void *document)
+{
+    QPointer<KisDocument> d = document ? static_cast<Document *>(document)->document() : nullptr;
+    return d ? d->undoStack() : nullptr;
 }
 
 KisNodeSP node(void *document, const char *id)

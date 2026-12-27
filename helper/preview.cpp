@@ -241,6 +241,7 @@ int kr_show(void *document, int updates)
 {
     Watch *w = watcher(document);
     if (!w || !w->next || w->updates != updates) return 0;
+    w->next->veiled = w->shown && w->shown->veiled; // you may be holding the button right now
     w->show(w->next);
     w->next.reset();
     return 1;
@@ -258,6 +259,7 @@ int kr_veil(void *document, int on)
 {
     Watch *w = watcher(document);
     if (!w || !w->shown) return 0;
+    if (w->shown->veiled == bool(on)) return 1;
     w->shown->veiled = on;
     w->repaint();
     return 1;

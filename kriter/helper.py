@@ -41,6 +41,8 @@ FUNCTIONS = {
     "kr_squares": [],
     "kr_changed": [DOC, DOC],
     "kr_keep": [DOC, DOC, DOC, NAME, ID],
+    "kr_top": [DOC, c_char_p, c_int],
+    "kr_active": [DOC, c_char_p, c_int],
     "kr_layers": [DOC],
     "kr_plain": [DOC, ID],
     "kr_read": [DOC, ID, c_int, c_int, c_int, c_int, c_int, NAME],
@@ -56,7 +58,20 @@ FUNCTIONS = {
     "kr_hide": [DOC],
 }
 # harmless, and asked many times a second
-QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits", "kr_squares", "kr_plain"}
+QUESTIONS = {
+    "kr_job",
+    "kr_report",
+    "kr_idle",
+    "kr_lock",
+    "kr_unlock",
+    "kr_fits",
+    "kr_squares",
+    "kr_plain",
+    "kr_top",
+    "kr_active",
+    "kr_updates",
+    "kr_shown",
+}
 
 
 def krita_library() -> Path | None:
@@ -71,6 +86,7 @@ class Job:
     """something that runs in the background; done() says None, then whether it worked"""
 
     every = 3
+    job = True  # it has to be waited for, because only then its name comes off the disk
 
     def __init__(self, helper, name, number):
         self.helper, self.name, self.number, self.result = helper, name, number, None
@@ -80,13 +96,13 @@ class Job:
             state = self.helper.library.kr_job(self.number)
             if state:
                 self.result = state == 1
+                self.helper.jobs.discard(self)
                 self.helper._forget(self.name)
         return self.result
 
     def report(self):
         size = 1 << 16
         while True:
-    job = True  # it has to be waited for, because only then its name comes off the disk
             text = ctypes.create_string_buffer(size)
             needed = self.helper.library.kr_report(self.number, text, size) + 1
             if needed <= size:
@@ -96,9 +112,9 @@ class Job:
 
 class Helper:
     def __init__(self, folder=FOLDER, state=STATE):
-                self.helper.jobs.discard(self)
         self.folder, self.state = Path(folder), Path(state)
         self.library, self.why, self.running, self.file = None, "", [], None
+        self.jobs, self.over = set(), False  # what still runs, and whether Krita is about to end
         self.state.mkdir(parents=True, exist_ok=True)
         if left := self._left_behind():
             (self.state / "off").write_text(left)
@@ -114,7 +130,6 @@ class Helper:
     def switch_on(self):
         (self.state / "off").unlink(missing_ok=True)
         self.why = ""
-        self.jobs, self.over = set(), False  # what still runs, and whether Krita is about to end
         self._load()
 
     def call(self, name, *args):
@@ -131,6 +146,8 @@ class Helper:
 
     def start(self, name, *args) -> Job:
         """the same for something that goes on in the background"""
+        if self.over:
+            raise RuntimeError("Krita is about to end")
         self._note(name)
         number = 0
         try:
@@ -154,8 +171,6 @@ class Helper:
     def _plain(a):
         if isinstance(a, Document):
             return sip.unwrapinstance(a)
-        if self.over:
-            raise RuntimeError("Krita is about to end")
         return a.encode() if isinstance(a, str) else os.fsencode(a) if isinstance(a, Path) else a
 
     def _load(self):

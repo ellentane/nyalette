@@ -15,11 +15,16 @@
 
 #include <KisNodeAdditionFlags.h>
 #include <KisNodeRenameCommand.h>
+#include <KisPart.h>
+#include <KisView.h>
+#include <KoCanvasController.h>
 #include <KoColorSpace.h>
+#include <KoToolManager.h>
 #include <commands/kis_image_layer_move_command.h>
 #include <commands/kis_node_compositeop_command.h>
 #include <commands/kis_node_opacity_command.h>
 #include <commands/kis_node_property_list_command.h>
+#include <kis_canvas2.h>
 #include <kis_command_utils.h>
 #include <kis_image_signal_router.h>
 #include <kis_datamanager.h>
@@ -27,6 +32,7 @@
 #include <kis_layer_utils.h>
 #include <kis_processing_applicator.h>
 #include <kis_transaction.h>
+#include <kundo2stack.h>
 
 #include <cstring>
 
@@ -370,5 +376,33 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
     applicator.end();
     job->end = applicator.successfullyCompletedFuture();
     return watch(job);
+}
+
+// Which step Ctrl+Z would take back next: its address and its text. The address alone wouldn't do, because a new
+// step can get the one of a step that is gone. Returns 0 if there is nothing to take back.
+int kr_top(void *document, char *name, int size)
+{
+    *name = 0;
+    KUndo2QStack *steps = undoStack(document);
+    const KUndo2Command *top = steps && steps->index() > 0 ? steps->command(steps->index() - 1) : nullptr;
+    if (top) qstrncpy(name, QString("%1 %2").arg(quintptr(top), 0, 16).arg(steps->undoText()).toUtf8(), size);
+    return bool(top);
+}
+
+// The id of the layer you are on. Krita's own Document.activeNode() can't be used: it first lets everything run
+// that waits for its turn, even Krita's end, in the middle of the function that has asked.
+int kr_active(void *document, char *id, int size)
+{
+    *id = 0;
+    KisImageSP i = image(document);
+    QList<QPointer<KisView>> views = KisPart::instance()->views();
+    KoCanvasController *front = KoToolManager::instance()->activeCanvasController();
+    if (auto *canvas = front ? dynamic_cast<KisCanvas2 *>(front->canvas()) : nullptr) views.prepend(canvas->imageView());
+    for (const QPointer<KisView> &v : views) {
+        if (!i || !v || v->image().data() != i.data()) continue;
+        if (KisNodeSP n = v->currentNode()) qstrncpy(id, n->uuid().toString().toLatin1(), size);
+        break;
+    }
+    return *id != 0;
 }
 }

@@ -7,7 +7,9 @@ the drawing was when you asked. Copies share everything that nobody has changed,
 The functions here are generators, to be run by a Flow: while they wait, Krita goes on.
 """
 
-from .flow import Until
+import ctypes
+
+from .flow import Flow, Until, otherwise
 
 PATIENCE = 60  # seconds without a single moment in which nobody paints
 
@@ -35,9 +37,20 @@ def idle(helper, doc):
     return Until(lambda: helper.call("kr_idle", doc), PATIENCE)
 
 
-def active_layer(doc):
-    active = doc.activeNode()
-    return active.uniqueId().toString() if active else ""
+def _text(helper, function, doc):
+    text = ctypes.create_string_buffer(400)
+    helper.call(function, doc, text, len(text))
+    return text.value
+
+
+def top_step(helper, doc):
+    """which step Ctrl+Z would take back next. Two steps never have the same name here"""
+    return _text(helper, "kr_top", doc)
+
+
+def active_layer(helper, doc):
+    """the id of the layer that you are on"""
+    return _text(helper, "kr_active", doc).decode()
 
 
 def close(helper, *docs):
@@ -62,35 +75,54 @@ class Copies:
     def __init__(self, helper, doc, start, work, active=""):
         """active: the id of the layer that you were on"""
         self.helper, self.doc, self.start, self.work, self.active = helper, doc, start, work, active
-        self.marked = None
+        self.marked = None  # before the step that is being done
+        self.safe = None  # before the change that is being worked on
 
     @classmethod
     def make(cls, helper, doc):
         helper.call("kr_settle", doc)
         start, work = yield from copy(helper, doc, 2)
-        return cls(helper, doc, start, work, active_layer(doc))
+        return cls(helper, doc, start, work, active_layer(helper, doc))
 
     def go_on(self, shown):
-        """the next change starts from what you see, with everything that you have drawn in the meantime"""
-        old = self.start, self.work
-        self.start, self.work, self.active = shown.now, shown.after, active_layer(self.doc)
-        yield from self._forget_mark()
-        yield from close(self.helper, *old)
+        """a change starts from what you see, with everything that you have drawn in the meantime"""
+        with otherwise(lambda: self._drop(shown.now, shown.after)):
+            [safe] = yield from copy(self.helper, shown.after, 1)
+        self._drop(self.start, self.work, self.marked, self.safe)
+        self.start, self.work, self.marked, self.safe = shown.now, shown.after, None, safe
+        self.active = active_layer(self.helper, self.doc)
+
+    def accept(self):
+        """the change has worked"""
+        if self.safe:
+            self._drop(self.safe)
+            self.safe = None
+
+    def give_up(self):
+        """the change came to nothing: back to what you saw before it"""
+        self._drop(self.work, self.marked)
+        self.work, self.marked, self.safe = self.safe, None, None
+
+    def restart(self):
+        """takes back every step of this request"""
+        [fresh] = yield from copy(self.helper, self.safe or self.start, 1)
+        self._drop(self.work, self.marked)
+        self.work, self.marked = fresh, None
 
     def mark(self):
         """remembers the edit as it is now, in case the next step fails"""
-        yield from self._forget_mark()
-        [self.marked] = yield from copy(self.helper, self.work, 1)
+        [new] = yield from copy(self.helper, self.work, 1)
+        self._drop(self.marked)
+        self.marked = new
 
     def back(self):
         """takes back everything since the mark"""
-        broken, self.work, self.marked = self.work, self.marked, None
-        yield from close(self.helper, broken)
+        self._drop(self.work)
+        self.work, self.marked = self.marked, None
 
-    def _forget_mark(self):
-        old, self.marked = self.marked, None
-        if old:
-            yield from close(self.helper, old)
+    def _drop(self, *docs):
+        """closes them as soon as nothing works on them any more, while everything else goes on"""
+        Flow(close(self.helper, *filter(None, docs)))
 
     def show(self):
         """the edit on top of the drawing as it is at this moment, also if you have gone on drawing"""
@@ -101,8 +133,9 @@ class Copies:
             self.doc,
             lambda: (self.helper.call("kr_updates", self.doc), self.doc.clone(), self.doc.clone()),
         )
-        report = yield from self._carry(after)
-        yield idle(self.helper, after)
+        with otherwise(lambda: self._drop(now, after)):
+            report = yield from self._carry(after)
+            yield idle(self.helper, after)
         return Shown(self.helper, now, after, report, updates)
 
     def keep(self, name):
@@ -111,11 +144,10 @@ class Copies:
         yield idle(self.helper, self.work)
         yield idle(self.helper, self.doc)
         self._check()
-        return (yield from self._carry(self.doc, name, active_layer(self.doc)))
+        return (yield from self._carry(self.doc, name, active_layer(self.helper, self.doc)))
 
     def close(self):
-        yield from self._forget_mark()
-        yield from close(self.helper, self.start, self.work)
+        return close(self.helper, *filter(None, (self.start, self.work, self.marked, self.safe)))
 
     def _check(self):
         if not self.helper.call("kr_fits", self.doc, self.start):
