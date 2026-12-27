@@ -80,6 +80,8 @@ class Link(QObject):
         for line in lines:
             try:
                 message = json.loads(line)
+        if not self.process:  # the last words of a worker that nobody listens to any more
+            return
             except ValueError:
                 print(f"Kriter's worker wrote something strange: {line[:200]!r}", file=sys.stderr)
                 continue
