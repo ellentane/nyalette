@@ -11,6 +11,7 @@ import pytest
 import endurance
 import sandbox
 import scene
+from desktop import Desktop, missing
 
 JOBS = Path(__file__).parent / "krita"
 
@@ -148,6 +149,15 @@ def test_quitting_in_the_middle(tmp_path, home, stage):
     assert [x["what"] for x in r.rows] == ["before"] + ["asked"] * kept, "Krita has to ask only after Keep"
     for f in (home / ".local/share/kriter/state").glob("busy-*"):
         assert f.read_text() == "", "the next Krita would think that this one crashed"
+
+
+@pytest.mark.skipif(bool(missing()), reason=f"this computer has no {' and no '.join(missing())}")
+def test_on_a_desktop_with_a_mouse(tmp_path):
+    with Desktop() as desktop:
+        r = desktop.krita(JOBS / "job_desktop.py", tmp_path / "desktop", drawing=scene.make("flower"))
+    assert r.ok, f"{r.why}\n{r.tail()}"
+    assert r.row("window")["canvas"], "the canvas should be a window of its own here"
+    assert r.row("desktop")["problems"] == []
 
 
 def test_many_edits_in_a_row(tmp_path):

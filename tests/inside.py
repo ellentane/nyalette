@@ -6,6 +6,7 @@ Krita's own event loop goes on, as it would for a person.
 """
 
 import hashlib
+import itertools
 import json
 import os
 import runpy
@@ -230,10 +231,22 @@ def outdated(widget):
     """how many pixels of a widget look different on the screen from what it would draw now"""
     at = widget.mapToGlobal(widget.rect().topLeft())
     screen = widget.screen().grabWindow(0, at.x(), at.y(), widget.width(), widget.height())
-    if screen.isNull():  # on Wayland no program may look at the screen
+    if screen.isNull():  # on Wayland no program may look at the screen; job_desktop.py does it from outside
         return 0
     far = abs(numbers(screen.toImage()) - numbers(widget.grab().toImage())).max(-1) > 60
     return int(far.sum())
+
+
+ORDERS = itertools.count()
+
+
+def desktop(**order):
+    """asks the desktop outside for something, see desktop.py: picture="name" of Krita's window, or
+    press=[(x, y), ...] with the mouse in that window, and hold=True not to let go"""
+    part, f = OUT / "order", OUT / f"desktop-{next(ORDERS)}"
+    part.write_text(json.dumps(order))
+    part.rename(f)
+    return until(lambda: not f.exists(), 10)
 
 
 def tabs():
