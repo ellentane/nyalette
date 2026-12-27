@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=kriter_test
+X-Python-2-Compatible=false
+Name=Kriter test driver
+Comment=Runs one test job inside a throwaway Krita. Never install this in your own.

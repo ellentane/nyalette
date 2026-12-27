@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What the jobs use inside the throwaway Krita.
+
+A job has a function run() that yields: milliseconds to wait, or until(...) for a condition. In between,
+Krita's own event loop goes on, as it would for a person.
+"""
+
+import hashlib
+import json
+import os
+import runpy
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from krita import Krita
+from PyQt6 import sip
+from PyQt6.QtCore import QObject, QTimer
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox
+
+OUT = Path(os.environ["KRITER_OUT"])
+app = Krita.instance()
+
+
+def log(what=None, **row):
+    with open(OUT / "log.jsonl", "a") as f:
+        f.write(json.dumps({"what": what, **row}, default=str) + "\n")
+
+
+class until:
+    """waits for a condition; the job gets back whether it came true in time"""
+
+    def __init__(self, test, seconds=20, every=10):
+        self.test, self.seconds, self.every = test, seconds, every
+
+
+class Runner(QObject):
+    def __init__(self, steps):
+        super().__init__()
+        self.steps, self.answer, self.waiting, self.deadline = steps, None, None, 0
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.step)
+        self.beat = QTimer(self)
+        self.beat.timeout.connect(lambda: (OUT / "heartbeat").touch())
+        self.beat.start(200)
+        self.timer.start(1000)
+
+    def step(self):
+        if self.waiting:
+            true = bool(self.waiting.test())
+            if not true and time.monotonic() < self.deadline:
+                self.timer.start(self.waiting.every)
+                return
+            self.answer, self.waiting = true, None
+        try:
+            r = self.steps.send(self.answer)
+        except StopIteration:
+            end(0)
+        except BaseException:
+            log(error=traceback.format_exc()[-3000:])
+            end(1)
+        self.answer = None
+        if isinstance(r, until):
+            self.waiting, self.deadline = r, time.monotonic() + r.seconds
+            r = r.every
+        self.timer.start(int(r or 0))
+
+
+def end(code):
+    """leaves at once, without Krita's questions about unsaved drawings"""
+    (OUT / "exit").write_text(str(code))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def start(job):
+    global runner
+    # Krita would show a window for an error in a slot, and wait for somebody to press OK
+    sys.excepthook = lambda *a: log(error="".join(traceback.format_exception(*a))[-3000:])
+    try:
+        runner = Runner(runpy.run_path(job)["run"]())
+    except BaseException:
+        log(error=traceback.format_exc()[-3000:])
+        end(1)
+
+
+class Dialogs(QObject):
+    """notes every dialog or menu that opens and closes it again, because nobody is there to press anything"""
+
+    def __init__(self, hold=150):
+        super().__init__()
+        self.seen, self.hold, self.first = [], hold, None
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.look)
+        self.timer.start(30)
+
+    def look(self):
+        w = QApplication.activeModalWidget() or QApplication.activePopupWidget()
+        if w is None:
+            self.first = None
+        elif self.first is None or self.first[0] is not w:
+            self.first = (w, time.monotonic())
+        elif (time.monotonic() - self.first[1]) * 1000 > self.hold:
+            text = [x.text()[:120] for x in w.findChildren(QLabel) if x.text().strip()][:6]
+            if isinstance(w, QMessageBox):
+                text = [w.text()[:300]]
+            self.seen.append({"class": w.metaObject().className(), "title": w.windowTitle(), "text": text})
+            self.first = None
+            if isinstance(w, QDialog) and not isinstance(w, QMenu):
+                w.reject()
+            else:
+                w.close()
+
+
+class Pauses(QObject):
+    """the longest gaps between the ticks of a 5 ms timer: while a gap lasts, Krita stands still"""
+
+    def __init__(self):
+        super().__init__()
+        self.timer = QTimer(self)
+        self.timer.setTimerType(self.timer.timerType().PreciseTimer)
+        self.timer.timeout.connect(self.tick)
+        self.reset()
+        self.timer.start(5)
+
+    def reset(self):
+        self.last, self.gaps = time.perf_counter(), []
+
+    def tick(self):
+        now = time.perf_counter()
+        self.gaps.append((now - self.last) * 1000)
+        self.last = now
+
+    def longest(self):
+        self.tick()
+        return round(max(self.gaps), 1)
+
+
+def kids(node):
+    """childNodes() without its leak: nobody owns the nodes in the list that Krita returns, so every layer
+    ever looked at would stay in memory with all its pixels"""
+    r = node.childNodes()
+    for n in r:
+        sip.transferback(n)
+    return r
+
+
+def nodes(root):
+    for n in kids(root):
+        yield n
+        yield from nodes(n)
+
+
+def uid(node):
+    return node.uniqueId().toString()
+
+
+def sha(data):
+    return hashlib.sha1(bytes(data)).hexdigest()[:16]
+
+
+def state(doc):
+    """everything about a drawing that one undo has to bring back"""
+    doc.waitForDone()
+    rows = []
+    for n in nodes(doc.rootNode()):
+        x, y, w, h = n.bounds().getRect()
+        if n.type() == "vectorlayer":
+            pixels = sha("".join(s.toSvg() for s in n.shapes()).encode())
+        else:
+            pixels = sha(n.pixelData(x, y, w, h)) if w > 0 and h > 0 else "empty"
+        parent = n.parentNode()
+        rows.append(
+            {
+                "id": uid(n),
+                "name": n.name(),
+                "type": n.type(),
+                "visible": n.visible(),
+                "locked": n.locked(),
+                "opacity": n.opacity(),
+                "blend": n.blendingMode(),
+                "bounds": [x, y, w, h],
+                "alpha_locked": n.alphaLocked(),
+                "inherit_alpha": n.inheritAlpha(),
+                "parent": uid(parent) if parent else None,
+                "pixels": pixels,
+            }
+        )
+    s = doc.selection()
+    active = doc.activeNode()
+    return {
+        "size": [doc.width(), doc.height()],
+        "colour": [doc.colorModel(), doc.colorDepth(), doc.colorProfile()],
+        "picture": sha(doc.pixelData(0, 0, doc.width(), doc.height())),
+        "layers": rows,
+        "active": uid(active) if active else None,
+        "selection": [s.x(), s.y(), s.width(), s.height()] if s else None,
+    }
+
+
+def differences(a, b, path=""):
+    """the places where two states differ"""
+    if isinstance(a, dict) and isinstance(b, dict):
+        at = [(k, f"{path}.{k}" if path else k) for k in sorted(a.keys() | b.keys())]
+        return [d for k, p in at for d in differences(a.get(k), b.get(k), p)]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b) and a and isinstance(a[0], dict):
+        return [
+            d for i, (x, y) in enumerate(zip(a, b, strict=True)) for d in differences(x, y, f"{path}[{i}]")
+        ]
+    return [] if a == b else [path]
+
+
+def open_drawing(path):
+    d = app.openDocument(str(path))
+    d.setBatchmode(True)
+    window = app.activeWindow()
+    view = window.addView(d)
+    window.showView(view)
+    return d, view
+
+
+def press(name):
+    app.action(name).trigger()

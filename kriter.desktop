@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=Krita/PythonPlugin
+X-KDE-Library=kriter
+X-Python-2-Compatible=false
+Name=Kriter
+Comment=A drawing partner: say what you want, see it on your drawing, keep it or not.

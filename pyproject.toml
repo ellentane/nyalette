@@ -1,0 +1,25 @@
+[project]
+name = "kriter"
+version = "0.1.0"
+description = "A drawing partner inside Krita"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.13,<3.14"
+dependencies = ["numpy", "scipy", "pillow", "onnxruntime"]
+
+[dependency-groups]
+dev = ["pytest", "pytest-xdist", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["worker", "tests"]
+addopts = "-q"

@@ -1,0 +1,237 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Runs a job inside a throwaway Krita.
+
+Krita gets a home folder of its own, no network and no desktop. Nothing a test does can reach your
+drawings, your settings or a Krita that is open.
+
+By hand:  uv run python tests/sandbox.py tests/krita/job_loads.py /tmp/out
+"""
+
+import argparse
+import fcntl
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests"))
+AT_ONCE = 3  # one Krita takes about 1 GB
+
+KRITARC = """[python]
+enable_kriter=true
+enable_kriter_test=true
+[General]
+useOpenGL=false
+canvasState=OPENGL_NOT_TRIED
+AutoSaveInterval=0
+FirstRun=false
+undoStackLimit=200
+[theme]
+Theme=Krita dark
+"""
+
+
+@dataclass
+class Result:
+    ok: bool
+    why: str | None
+    out: Path
+    seconds: float
+    rows: list[dict] = field(default_factory=list)
+
+    def row(self, what: str) -> dict:
+        """what the job logged under this name"""
+        found = [r for r in self.rows if r.get("what") == what]
+        assert found, f"the job never logged {what!r}: {self.why}\n{self.tail()}"
+        return found[-1]
+
+    def tail(self, lines=30) -> str:
+        log = self.out / "krita.log"
+        errors = "\n".join(r["error"] for r in self.rows if r.get("error"))
+        return errors + "\n" + "\n".join(log.read_text(errors="replace").splitlines()[-lines:])
+
+
+@contextmanager
+def slot():
+    """waits until fewer than three Kritas are running and there is memory for another one"""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    files = [open(CACHE / f"slot-{i}", "w") for i in range(AT_ONCE)]  # noqa: SIM115
+    mine = None
+    try:
+        while mine is None:
+            for f in files:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    continue
+                mine = f
+                break
+            else:
+                time.sleep(0.3)
+        end = time.monotonic() + 300
+        while free_mb() < 2400 and time.monotonic() < end:
+            time.sleep(1)
+        yield
+    finally:
+        for f in files:
+            f.close()
+
+
+def free_mb() -> int:
+    line = next(x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable"))
+    return int(line.split()[1]) // 1024
+
+
+def krita_version() -> str:
+    return subprocess.run(["krita", "--version"], capture_output=True, text=True).stdout.split()[-1]
+
+
+def template() -> Path:
+    """a home folder in which Krita has already unpacked its own brushes, made once for every version"""
+    done = CACHE / f"home-{krita_version()}"
+    with open(CACHE / "template.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not done.exists():
+            part = Path(tempfile.mkdtemp(prefix="template-", dir=CACHE))
+            out = part / "out"
+            job = REPO / "tests/krita/job_nothing.py"
+            r = _run(job, out, part / "home", timeout=90, env={}, screen="1600x1000", wayland=None)
+            assert r.ok, f"Krita did not start: {r.why}\n{r.tail()}"
+            keep = part / "home/.local/share/krita"
+            shutil.rmtree(keep / "pykrita")
+            keep.rename(done)
+            shutil.rmtree(part)
+    return done
+
+
+def install(home: Path):
+    """the plugin and the test driver, the way an installed Kriter lies in a home folder"""
+    py = home / ".local/share/krita/pykrita"
+    py.mkdir(parents=True)
+    skip = shutil.ignore_patterns("__pycache__")
+    shutil.copytree(REPO / "kriter", py / "kriter", ignore=skip)
+    shutil.copy(REPO / "kriter.desktop", py)
+    shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=skip)
+    shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
+    data = home / ".local/share/kriter"
+    data.mkdir(parents=True, exist_ok=True)
+    (home / ".config").mkdir(exist_ok=True)
+    rc = home / ".config/kritarc"
+    if not rc.exists():
+        rc.write_text(KRITARC)
+
+
+def krita(job, out, *, timeout=120, env=None, screen="1600x1000", keep_home=None, wayland=None) -> Result:
+    """keep_home: a folder that stays, so that Krita can be started again as the same person.
+    wayland: the socket of a desktop to use instead of an invisible X server"""
+    out = Path(out).resolve()
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    with slot():
+        base = template()
+        home = Path(keep_home) if keep_home else Path(tempfile.mkdtemp(prefix="home-", dir=CACHE))
+        try:
+            share = home / ".local/share/krita"
+            if share.exists():
+                shutil.rmtree(share / "pykrita")
+            else:
+                share.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["cp", "-r", "--reflink=auto", str(base), str(share)], check=True)
+            return _run(job, out, home, timeout=timeout, env=env or {}, screen=screen, wayland=wayland)
+        finally:
+            if not keep_home:
+                shutil.rmtree(home, ignore_errors=True)
+
+
+def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result:
+    out.mkdir(parents=True, exist_ok=True)
+    home.mkdir(parents=True, exist_ok=True)
+    install(home)
+    python = (REPO / ".venv/bin/python").resolve().parents[1]
+    cmd = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--unshare-ipc"]
+    cmd += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    cmd += ["--tmpfs", "/tmp", "--dir", "/tmp/.X11-unix", "--chmod", "1777", "/tmp/.X11-unix"]
+    cmd += ["--tmpfs", "/run", "--dir", "/run/test", "--chmod", "0700", "/run/test"]
+    cmd += ["--tmpfs", "/home", "--tmpfs", "/root", "--tmpfs", "/mnt"]
+    cmd += ["--bind", str(home), "/home/test", "--bind", str(out), "/home/out"]
+    cmd += ["--ro-bind", str(REPO), str(REPO), "--ro-bind", str(python), str(python)]
+    cmd += ["--chdir", "/home/test", "--clearenv"]
+    variables = {
+        "HOME": "/home/test",
+        "USER": "test",
+        "LOGNAME": "test",
+        "PATH": "/home/test/.local/bin:/usr/bin:/bin",
+        "LANG": "en_US.UTF-8",
+        "XDG_RUNTIME_DIR": "/run/test",
+        "XDG_DATA_DIRS": "/usr/local/share:/usr/share",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "KRITER_JOB": str(Path(job).resolve()),
+        "KRITER_TESTS": str(REPO / "tests"),
+        "KRITER_OUT": "/home/out",
+        "QT_LOGGING_RULES": "*.debug=false;krita.*=false",
+        # drawing in software is repeatable, and it leaves every graphics card alone
+        "QT_QPA_PLATFORM": "xcb",
+        "LIBGL_ALWAYS_SOFTWARE": "1",
+        "__EGL_VENDOR_LIBRARY_FILENAMES": "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+        "__GLX_VENDOR_LIBRARY_NAME": "mesa",
+    }
+    if wayland:
+        cmd[cmd.index("/dev") + 1 : cmd.index("/dev") + 1] = ["--dev-bind", "/dev/dri", "/dev/dri"]
+        cmd += ["--ro-bind", str(wayland), "/run/test/wayland-0"]
+        variables.pop("LIBGL_ALWAYS_SOFTWARE")
+        variables |= {"QT_QPA_PLATFORM": "wayland", "WAYLAND_DISPLAY": "wayland-0"}
+    for name, value in (variables | env).items():
+        cmd += ["--setenv", name, str(value)]
+    cmd += ["dbus-run-session", "--"]
+    if not wayland:
+        cmd += ["xvfb-run", "-a", "-s", f"-screen 0 {screen}x24"]
+    cmd += ["/usr/bin/krita", "--nosplash"]
+
+    beat, end = out / "heartbeat", out / "exit"
+    start = time.monotonic()
+    why = None
+    with open(out / "krita.log", "wb") as log:
+        p = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        while p.poll() is None:
+            time.sleep(0.05)
+            ran = time.monotonic() - start
+            if ran > timeout:
+                why = f"not finished after {timeout} s"
+            elif beat.exists() and time.time() - beat.stat().st_mtime > 25:
+                why = "Krita hung for 25 s"
+            elif not beat.exists() and ran > 80:
+                why = "Krita never got as far as the job"
+            if why:
+                os.killpg(p.pid, signal.SIGKILL)
+                p.wait()
+    code = end.read_text().strip() if end.exists() else None
+    if why is None and code != "0":
+        why = f"the job ended with {code}, Krita with {p.returncode}"
+    rows = []
+    if (out / "log.jsonl").exists():
+        rows = [json.loads(x) for x in (out / "log.jsonl").read_text().splitlines()]
+    return Result(why is None, why, out, round(time.monotonic() - start, 1), rows)
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("job")
+    a.add_argument("out")
+    a.add_argument("--timeout", type=int, default=120)
+    a.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
+    x = a.parse_args()
+    r = krita(x.job, x.out, timeout=x.timeout, env=dict(s.split("=", 1) for s in x.set))
+    for row in r.rows:
+        print(json.dumps(row))
+    print(f"{'ok' if r.ok else r.why} after {r.seconds} s")
+    if not r.ok:
+        print(r.tail())
+    sys.exit(not r.ok)
