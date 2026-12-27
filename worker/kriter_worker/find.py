@@ -6,6 +6,8 @@ decided by the strokes: one that is mostly inside is taken whole, one that only 
 numbers of pixels here are for the smaller version of a drawing, with at most 3,000 pixels on the longer side.
 """
 
+import threading
+
 import numpy as np
 import onnxruntime
 from PIL import Image
@@ -20,22 +22,39 @@ MEAN, SPREAD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])
 
 
 class Eye:
-    """SAM 2.1. Looking at a new picture takes about half a second, every outline in it a few hundredths."""
+    """SAM 2.1. Looking at a new picture takes about a second, every outline in it a few hundredths. Several
+    threads can use it: whoever comes while it looks at a picture waits, and then gets what it saw."""
 
     def __init__(self):
+        self.encoder = self.decoder = None
+        self.seen = []  # the last pictures and what the encoder made of them
+        self.busy = threading.Lock()
+
+    def open(self):
+        """loads the model; the first look does it, too"""
+        with self.busy:
+            self._open()
+
+    def _open(self):
+        if self.encoder:
+            return
         options = onnxruntime.SessionOptions()
         options.intra_op_num_threads = THREADS
-        self.encoder, self.decoder = (
+        self.decoder, self.encoder = (
             onnxruntime.InferenceSession(
                 str(models.path("sam2.1-small", f"{part}.onnx")), options, providers=["CPUExecutionProvider"]
             )
-            for part in ("vision_encoder", "prompt_encoder_mask_decoder")
+            for part in ("prompt_encoder_mask_decoder", "vision_encoder")
         )
-        self.seen = []  # the last pictures and what the encoder made of them
 
     def look(self, rgb):
+        with self.busy:
+            self._open()
+            return self._look(rgb)
+
+    def _look(self, rgb):
         for picture, inside in self.seen:
-            if picture is rgb:
+            if picture is rgb or np.array_equal(picture, rgb):
                 return inside
         small = Image.fromarray(rgb).resize((SIDE, SIDE), Image.Resampling.BILINEAR)
         x = ((np.asarray(small, np.float32) / 255 - MEAN) / SPREAD).transpose(2, 0, 1)[None]
@@ -45,6 +64,7 @@ class Eye:
 
     def outline(self, rgb, box):
         """the thing in the box, as a mask. box: left, top, right, bottom in pixels"""
+        inside = self.look(rgb)
         h, w = rgb.shape[:2]
         corners = np.asarray(box, np.float32).reshape(2, 2) * np.array([SIDE / w, SIDE / h])
         good, masks, _ = self.decoder.run(
@@ -53,7 +73,7 @@ class Eye:
                 "input_points": np.zeros((1, 1, 0, 2), np.float32),
                 "input_labels": np.ones((1, 1, 0), np.int64),
                 "input_boxes": corners.reshape(1, 1, 4).astype(np.float32),
-                **{f"image_embeddings.{i}": e for i, e in enumerate(self.look(rgb))},
+                **{f"image_embeddings.{i}": e for i, e in enumerate(inside)},
             },
         )
         best = masks[0, 0, int(good[0, 0].argmax())]

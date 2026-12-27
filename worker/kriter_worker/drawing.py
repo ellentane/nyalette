@@ -131,6 +131,11 @@ class Drawing:
             raise ValueError(f"no layer called {name!r}; there are {[x.name for x in self.layers]}")
         return found[-1]
 
+    def group(self, layer):
+        """the group or layer that this one is in, if any"""
+        before = self.layers[: self.layers.index(layer)]
+        return next((x for x in reversed(before) if x.depth < layer.depth), None)
+
     def small(self, layer=None, of="work"):
         """a layer, or the finished picture, at 1/k of its size. Don't change what you get"""
         key = layer.id if layer else "", of
@@ -225,6 +230,12 @@ class Drawing:
     def back(self):
         self.krita.do("back")
         self.seen, self.saved = self.saved, None
+        self.refresh()
+
+    def restart(self):
+        """takes back everything that was done in this request"""
+        self.krita.do("restart")
+        self.seen, self.saved = {}, None
         self.refresh()
 
     def edited(self):

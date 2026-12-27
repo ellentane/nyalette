@@ -87,6 +87,18 @@ def short(what, most=40):
     return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
 
 
+DOING = {"copy": "Copying the {what}"}
+
+
+def doing(name, args):
+    """a step in words for the person"""
+    known = {k: v for k, v in args.items() if isinstance(v, str)}
+    try:
+        return DOING[name].format(**known | {"what": short(known.get("what", "")) or "object"})
+    except KeyError:  # the model has forgotten something or made it up; the step will say so
+        return "Trying something"
+
+
 @dataclass
 class Found:
     """the exact pixels of an object, as masks of the smaller version of the drawing"""

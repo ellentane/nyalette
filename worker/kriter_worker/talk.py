@@ -32,6 +32,7 @@ class Job(threading.Thread):
 
     def __init__(self, krita, do, message):
         super().__init__(daemon=True)
+        self.number = message.pop("job", None)  # every answer carries it, so that Krita can tell a late one
         self.krita, self.what, self.message = krita, do, message
         self.answers = queue.Queue()
         self.stopped = threading.Event()
@@ -66,6 +67,9 @@ class Krita:
 
     # ---- to Krita
     def tell(self, what, **details):
+        job = getattr(threading.current_thread(), "number", None)
+        if job is not None:
+            details["job"] = job
         with self.writing:
             self.going.write(json.dumps({"what": what, **details}) + "\n")
             self.going.flush()

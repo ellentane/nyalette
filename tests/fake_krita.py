@@ -25,6 +25,7 @@ class FakeKrita:
         self.temporary = tempfile.TemporaryDirectory(prefix="fake-krita-")
         self.folder = Path(self.temporary.name)
         self.asked, self.marked, self.files = Counter(), None, 0
+        self.said = []
 
     def do(self, order, **details):
         self.asked[order] += 1
@@ -32,6 +33,7 @@ class FakeKrita:
 
     def tell(self, what, **details):
         self.asked["tell " + what] += 1
+        self.said.append({"what": what, **details})
 
     def check(self):
         pass
@@ -133,3 +135,6 @@ class FakeKrita:
             if parts:
                 found[x.id] = parts
         return {"layers": found}
+
+    def do_restart(self):
+        self.work, self.marked = copy.deepcopy(self.start), None

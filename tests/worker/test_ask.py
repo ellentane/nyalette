@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""One request from the question to the edit, with prepared answers instead of a model."""
+
+import io
+import json
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import scene
+from fake_krita import FakeKrita
+from kriter_worker.ask import Partner, about, message_so_far, question
+from kriter_worker.drawing import Drawing
+from kriter_worker.talk import Sorry
+from script import Script, plan
+
+BEE = [0.672, 0.165, 0.79, 0.325]
+COPY = "copy", {"what": "the bee, with its wings", "box": BEE, "places": [{"by": [0.1, 0.5]}]}
+NOTHING = "copy", {"what": "the moon", "box": [0.02, 0.9, 0.08, 0.98], "places": [{"by": [0.1, 0]}]}
+
+
+def flower():
+    return FakeKrita(scene.read(scene.make("flower")))
+
+
+def ask(eye, *answers, krita=None, **message):
+    krita, brain = krita or flower(), Script(list(answers))
+    try:
+        Partner(brain, eye).ask(krita, {"words": "copy the bee", **message})
+    finally:
+        krita.brain = brain
+    return krita
+
+
+def lines(krita):
+    """what the person has read in the end: the steps and whether they have a tick"""
+    seen = {}
+    for m in krita.said:
+        if m["what"] == "step":
+            seen[m["n"]] = m["text"], m["done"]
+        if m["what"] == "steps":
+            seen = {n: x for n, x in seen.items() if n < m["n"]}
+    return list(seen.values())
+
+
+def test_a_request(eye):
+    krita = ask(eye, plan("I copied the bee.", COPY))
+    assert lines(krita) == [("Looking at the drawing", True), ("Thinking", True), ("Copying the bee", True)]
+    assert krita.said[-1] == {
+        "what": "done",
+        "message": "I copied the bee.",
+        "scope": "object",
+        "changed": True,
+    }
+    assert [x.name for x in krita.work.layers][-1] == "Copy of bee"
+    written = [m["text"] for m in krita.said if m["what"] == "words"]
+    assert len(written) > 1 and all("I copied the bee.".startswith(w) for w in written)
+    [(asked, picture)] = krita.brain.asked
+    assert asked.endswith("They ask: copy the bee")
+    assert Image.open(io.BytesIO(picture)).size == (1568, 1176)
+
+
+def test_only_an_answer(eye):
+    krita = ask(eye, plan("It is a flower."))
+    assert krita.said[-1]["changed"] is False
+    assert krita.work.layers[-1].name == krita.start.layers[-1].name
+
+
+def test_a_step_that_fails_is_told_once(eye):
+    krita = ask(eye, plan("Done.", COPY, NOTHING), plan("I copied the bee.", COPY))
+    assert [x.name for x in krita.work.layers].count("Copy of bee") == 1
+    assert krita.said[-1]["message"] == "I copied the bee."
+    assert [text for text, _ in lines(krita)][1:] == ["Thinking", "Thinking again", "Copying the bee"]
+    asked, picture = krita.brain.asked[1]
+    assert asked.startswith("Step 2 (copy) failed: nothing drawn was found in that box\nNothing was changed.")
+    assert picture is None and krita.brain.begun == 1
+
+
+def test_a_step_that_fails_twice(eye):
+    krita = flower()
+    with pytest.raises(Sorry, match=r"tried it twice.*nothing drawn was found"):
+        ask(eye, plan("Done.", NOTHING), plan("Done.", NOTHING), krita=krita)
+    assert [m["text"] for m in krita.said if m["what"] == "words"][-1] == "", "it still says that it is done"
+
+
+@pytest.mark.parametrize("answer", ["", "Sure!", '{"message": "x"}', plan("x", ("copy", ["a list"]))])
+def test_an_answer_that_makes_no_sense(eye, answer):
+    with pytest.raises(Sorry, match="made no sense"):
+        ask(eye, answer)
+
+
+def test_a_tool_that_does_not_exist(eye):
+    krita = ask(eye, plan("Done.", ("erase", {"what": "x"})), plan("I copied the bee.", COPY))
+    assert "there is no tool 'erase'" in krita.brain.asked[1][0]
+    assert krita.said[-1]["changed"]
+
+
+def test_a_message_that_is_still_being_written():
+    message = 'I moved "it"\\ to the left – 3 px,\nand the 🐈 too.'
+    text = json.dumps({"message": message, "steps": []})
+    seen = [message_so_far(text[:n]) for n in range(len(text) + 1)]
+    assert all(message.startswith(x) for x in seen)
+    assert seen[-1] == message
+    assert message_so_far('{"message": "never closed') == "never closed"
+
+
+def test_the_drawing_in_words():
+    a = np.zeros((100, 200, 4), np.uint8)
+    b = a.copy()
+    b[10:60, 20:120] = 255
+    d = scene.Drawing(200, 100, [scene.Layer("Paper", b), scene.Layer("Lines", a, opacity=0.5)])
+    d.layers[1].locked, d.layers[0].visible = True, False
+    drawing = Drawing(FakeKrita(d, active="Paper"))
+    assert about(drawing) == (
+        "Picture 200 x 100 pixels. Layers from top to bottom:\n"
+        "- 'Lines' locked opacity 50% empty\n"
+        "- 'Paper' (active) hidden drawn area [0.1, 0.1, 0.6, 0.6]"
+    )
+
+
+def test_a_longer_conversation():
+    drawing = Drawing(FakeKrita(scene.read(scene.make("flower"))))
+    before = [{"you": "copy the bee", "kriter": "I copied it.", "became": "not decided yet"}]
+    text = question(drawing, {"words": "further down", "before": before, "change": True})
+    assert "They asked: copy the bee\nYou answered: I copied it. (not decided yet)" in text
+    assert "already contain your last edit" in text
+    assert text.endswith("They ask: further down")
