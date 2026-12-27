@@ -2,9 +2,11 @@
 #include "kriter.h"
 
 #include <QJsonArray>
+#include <QUuid>
 
 #include <KoColorSpace.h>
 #include <kis_datamanager.h>
+#include <kis_layer_utils.h>
 #include <tiles3/kis_tile_data_store.h>
 
 #include <cstring>
@@ -83,22 +85,26 @@ int kr_squares()
     return KisTileDataStore::instance()->numTilesInMemory();
 }
 
-// Which parts of a layer differ between two copies? Returns a job, or 0 if one of them has no such layer.
-// Report: {"moved": the whole layer was moved, "rects": [[x, y, w, h], ...]}
-int kr_changed(void *a, void *b, const char *id)
+// Which parts of which layers has an edit changed? A new layer counts from the first pixel. Returns a job.
+// Report: {"layers": {id: [[x, y, w, h], ...]}}, only those where something differs
+int kr_changed(void *start, void *work)
 {
-    KisPaintDeviceSP p = device(a, id), q = device(b, id);
-    if (!p || !q) return 0;
-    return background([p, q](QJsonObject &report) {
-        const QPoint origin(p->x(), p->y());
-        const bool moved = origin != QPoint(q->x(), q->y());
-        QJsonArray rects;
-        if (!moved) {
-            for (const QRect &r : rectangles(differing(p, q), origin))
+    KisImageSP s = image(start), w = image(work);
+    if (!s || !w) return 0;
+    return background([s, w](QJsonObject &report) {
+        QJsonObject layers;
+        KisLayerUtils::recursiveApplyNodes(w->root(), [&](KisNodeSP n) {
+            KisPaintDeviceSP mine = n->paintDevice();
+            if (!mine || !n->inherits("KisPaintLayer")) return;
+            KisNodeSP was = KisLayerUtils::findNodeByUuid(s->root(), n->uuid());
+            KisPaintDeviceSP before = was ? was->paintDevice() : new KisPaintDevice(mine->colorSpace());
+            if (!was) before->moveTo(mine->x(), mine->y());
+            QJsonArray rects;
+            for (const QRect &r : rectangles(differing(before, mine), QPoint(mine->x(), mine->y())))
                 rects << QJsonArray{r.x(), r.y(), r.width(), r.height()};
-        }
-        report["moved"] = moved;
-        report["rects"] = rects;
+            if (!rects.isEmpty()) layers[n->uuid().toString()] = rects;
+        });
+        report["layers"] = layers;
         return true;
     });
 }

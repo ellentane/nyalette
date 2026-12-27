@@ -42,12 +42,16 @@ QVector<QRect> rectangles(const QVector<QPoint> &squares, QPoint origin);
 struct Job {
     std::atomic<int> state{0}; // 0 runs, 1 done, -1 failed
     std::future<bool> end;     // instead of the state, for jobs that Krita runs
-    QJsonObject report;        // written before the end
+    bool failed = false;       // written before the end, like the report
+    QJsonObject report;
 };
 using JobSP = std::shared_ptr<Job>;
 
 int watch(JobSP job);
+// in a thread of our own, for what only reads
 int background(std::function<bool(QJsonObject &report)> work);
+// as a job of the image, while nothing else happens to it. For hidden copies: there is no way back.
+int alone(KisImageSP image, std::function<bool(QJsonObject &report)> work);
 
 // Puts a new layer into the picture without jumping to it. No `above` means the very bottom.
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above);

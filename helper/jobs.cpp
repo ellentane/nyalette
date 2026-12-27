@@ -8,7 +8,9 @@
 #include <QUuid>
 
 #include <KisDocument.h>
+#include <kis_command_utils.h>
 #include <kis_layer_utils.h>
+#include <kis_processing_applicator.h>
 
 // The class behind Krita's Python Document. Its document() is exported, but private in Krita's header.
 class Document
@@ -69,6 +71,20 @@ int background(std::function<bool(QJsonObject &)> work)
     });
     return watch(job);
 }
+
+int alone(KisImageSP image, std::function<bool(QJsonObject &)> work)
+{
+    JobSP job = std::make_shared<Job>();
+    KisProcessingApplicator applicator(image, KisNodeList(), KisProcessingApplicator::NONE);
+    applicator.applyCommand(new KisCommandUtils::LambdaCommand([job, work]() -> KUndo2Command * {
+                                job->failed = !work(job->report);
+                                return nullptr;
+                            }),
+                            KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    applicator.end();
+    job->end = applicator.successfullyCompletedFuture();
+    return watch(job);
+}
 }
 
 using namespace kriter;
@@ -81,7 +97,7 @@ int kr_job(int number)
     if (!job) return -1;
     if (job->end.valid() && job->end.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         try {
-            job->state = job->end.get() ? 1 : -1;
+            job->state = job->end.get() && !job->failed ? 1 : -1;
         } catch (const std::future_error &) { // the drawing was closed in the middle
             job->state = -1;
         }
@@ -111,6 +127,15 @@ int kr_idle(void *document)
     return i ? i->isIdle() : -1;
 }
 
+// Finishes what Krita keeps open for a while: a layer you have just moved or deleted, because another one could
+// follow, or a selection you have moved. Krita does the same before it saves.
+int kr_settle(void *document)
+{
+    KisImageSP i = image(document);
+    if (i) i->requestStrokeEnd();
+    return bool(i);
+}
+
 // Copying needs a drawing at rest. Never waits: 0 if something is being painted. Always unlock again.
 int kr_lock(void *document)
 {
@@ -127,15 +152,6 @@ int kr_unlock(void *document)
 // before Krita closes: nothing of ours may still be running
 int kr_finish()
 {
-// Finishes what Krita keeps open for a while: a layer you have just moved or deleted, because another one could
-// follow, or a selection you have moved. Krita does the same before it saves.
-int kr_settle(void *document)
-{
-    KisImageSP i = image(document);
-    if (i) i->requestStrokeEnd();
-    return bool(i);
-}
-
     pool()->waitForDone();
     return 1;
 }

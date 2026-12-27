@@ -163,14 +163,16 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
     out.mkdir(parents=True, exist_ok=True)
     home.mkdir(parents=True, exist_ok=True)
     install(home)
-    python = (REPO / ".venv/bin/python").resolve().parents[1]
+    python = REPO / ".venv/bin/python"
+    pythons = {python.resolve().parents[1], python.readlink().parents[1]}  # uv puts one more link in between
     cmd = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--unshare-ipc"]
     cmd += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
     cmd += ["--tmpfs", "/tmp", "--dir", "/tmp/.X11-unix", "--chmod", "1777", "/tmp/.X11-unix"]
     cmd += ["--tmpfs", "/run", "--dir", "/run/test", "--chmod", "0700", "/run/test"]
     cmd += ["--tmpfs", "/home", "--tmpfs", "/root", "--tmpfs", "/mnt"]
     cmd += ["--bind", str(home), "/home/test", "--bind", str(out), "/home/out"]
-    cmd += ["--ro-bind", str(REPO), str(REPO), "--ro-bind", str(python), str(python)]
+    for folder in [REPO, *pythons]:
+        cmd += ["--ro-bind", str(folder), str(folder)]
     cmd += ["--chdir", "/home/test", "--clearenv"]
     variables = {
         "HOME": "/home/test",

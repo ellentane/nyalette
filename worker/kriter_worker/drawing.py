@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The hidden copy, as the worker sees it.
+
+Pixels are fetched only when somebody looks at them, and again only when they have changed. Large drawings
+are looked at in a smaller version: finding a flower doesn't need 600 dpi. Changes are always made in full
+size. All pixels are 8 bit, red green blue alpha, not premultiplied. Layers come from the bottom to the top.
+"""
+
+import itertools
+import math
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import NamedTuple
+
+import numpy as np
+
+LONG = 3000  # the longer side of the smaller version has at most this many pixels
+
+
+class Rect(NamedTuple):
+    """from x0, y0 up to but not including x1, y1"""
+
+    x0: int
+    y0: int
+    x1: int
+    y1: int
+
+    @property
+    def w(self):
+        return max(0, self.x1 - self.x0)
+
+    @property
+    def h(self):
+        return max(0, self.y1 - self.y0)
+
+    @property
+    def empty(self):
+        return self.w == 0 or self.h == 0
+
+    @property
+    def cut(self):
+        """for taking this part out of an array"""
+        return slice(self.y0, self.y0 + self.h), slice(self.x0, self.x0 + self.w)
+
+    @property
+    def wire(self):
+        """as Krita wants it: left, top, width, height"""
+        return [int(self.x0), int(self.y0), int(self.w), int(self.h)]
+
+    def moved(self, x, y):
+        return Rect(self.x0 + x, self.y0 + y, self.x1 + x, self.y1 + y)
+
+    def grown(self, by):
+        return Rect(self.x0 - by, self.y0 - by, self.x1 + by, self.y1 + by)
+
+    def both(self, other):
+        """the part they share"""
+        return Rect(
+            max(self.x0, other.x0), max(self.y0, other.y0), min(self.x1, other.x1), min(self.y1, other.y1)
+        )
+
+    def around(self, other):
+        """the smallest one that holds both"""
+        if self.empty or other.empty:
+            return other if self.empty else self
+        return Rect(
+            min(self.x0, other.x0), min(self.y0, other.y0), max(self.x1, other.x1), max(self.y1, other.y1)
+        )
+
+    @classmethod
+    def of(cls, mask):
+        """around everything that is set in a mask"""
+        ys, xs = np.nonzero(mask.any(1))[0], np.nonzero(mask.any(0))[0]
+        return cls(int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1) if len(xs) else cls(0, 0, 0, 0)
+
+
+@dataclass
+class Layer:
+    id: str
+    name: str
+    type: str
+    depth: int
+    visible: bool
+    locked: bool
+    opacity: int
+    blend: str
+    bounds: Rect
+    plain: bool  # a paint layer whose pixels can be read and written
+
+    def __hash__(self):
+        return hash(self.id)
+
+
+class Drawing:
+    def __init__(self, krita):
+        self.krita = krita
+        self.seen = {}  # small versions: (id of the layer or "" for the picture, "work" or "start") -> pixels
+        self.names = itertools.count()
+        self.saved = None
+        self.refresh()
+
+    # ---- looking
+    def refresh(self):
+        s = self.krita.do("state")
+        self.w, self.h, self.active = s["w"], s["h"], s["active"]
+        self.k = max(1, math.ceil(max(self.w, self.h) / LONG))
+        self.layers = []
+        for x in s["layers"]:
+            left, top, w, h = x.pop("bounds")
+            self.layers.append(Layer(**x, bounds=Rect(left, top, left + w, top + h)))
+
+    @property
+    def all(self):
+        return Rect(0, 0, self.w, self.h)
+
+    @property
+    def shape(self):
+        """of the smaller version: height and width"""
+        return -(-self.h // self.k), -(-self.w // self.k)
+
+    def layer(self, id):
+        return next(x for x in self.layers if x.id == id)
+
+    def named(self, name):
+        found = [x for x in self.layers if x.name.lower() == name.lower()]
+        if not found:
+            raise ValueError(f"no layer called {name!r}; there are {[x.name for x in self.layers]}")
+        return found[-1]
+
+    def small(self, layer=None, of="work"):
+        """a layer, or the finished picture, at 1/k of its size. Don't change what you get"""
+        key = layer.id if layer else "", of
+        if key not in self.seen:
+            out = np.zeros((*self.shape, 4), np.uint8)
+            part = self.all
+            if layer:  # only where something is painted
+                k, b = self.k, layer.bounds.both(self.all)
+                part = Rect(b.x0 // k * k, b.y0 // k * k, -(-b.x1 // k) * k, -(-b.y1 // k) * k).both(self.all)
+            if not part.empty:
+                s = Rect(*(v // self.k for v in part[:2]), *(-(-v // self.k) for v in part[2:]))
+                out[s.cut] = self._read(key[0], part, self.k, of)
+            out.flags.writeable = False
+            self.seen[key] = out
+        return self.seen[key]
+
+    def crop(self, layer, rect, of="work"):
+        """a part of a layer in full size. It may lie outside the picture, where layers go on"""
+        if self.k == 1 and rect == rect.both(self.all):
+            return self.small(layer, of)[rect.cut].copy()
+        return self._read(layer.id if layer else "", rect, 1, of)
+
+    def _read(self, id, rect, step, of):
+        file = Path(self.krita.do("read", id=id, rect=rect.wire, step=step, of=of)["file"])
+        try:
+            pixels = np.fromfile(file, np.uint8)
+        finally:
+            file.unlink(missing_ok=True)
+        return pixels.reshape(-(-rect.h // step), -(-rect.w // step), 4)
+
+    # ---- between the smaller version and the full size
+    def full(self, rect):
+        """a part of the smaller version in the coordinates of the full size"""
+        return Rect(*(v * self.k for v in rect)).both(self.all)
+
+    def enlarge(self, small, rect):
+        """a mask or another map of the smaller version, for a part of the full size"""
+        k = self.k
+        if k == 1:
+            return small[rect.cut]
+        ys, xs = np.arange(rect.y0, rect.y1) // k, np.arange(rect.x0, rect.x1) // k
+        return small[ys[:, None], xs[None, :]]
+
+    # ---- changing
+    def put(self, layer, rect, rgba):
+        """replaces a part of a layer"""
+        file = self.krita.folder / f"write-{next(self.names)}"
+        with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+            f.write(np.ascontiguousarray(rgba, np.uint8))
+        self.krita.do("write", id=layer.id, rect=rect.wire, file=file.name)
+        old, inside = self.seen.get((layer.id, "work")), rect.both(self.all)
+        self.changed(layer)
+        if self.k == 1 and old is not None:  # no need to read again what we have just written
+            new = old.copy()
+            new[inside.cut] = rgba[inside.moved(-rect.x0, -rect.y0).cut]
+            new.flags.writeable = False
+            self.seen[layer.id, "work"] = new
+        if not rect.empty:
+            layer.bounds = layer.bounds.around(rect)
+
+    def changed(self, *layers):
+        """these have to be read again, and the picture too"""
+        for x in layers:
+            self.seen.pop((x.id, "work"), None)
+        self.seen.pop(("", "work"), None)
+
+    def add(self, name, above=None):
+        """a new, empty layer above another one, or on top of everything"""
+        if above is None:
+            above = next((x for x in reversed(self.layers) if x.depth == 1), None)
+        id = self.krita.do("add", name=name, above=above.id if above else "")["id"]
+        self.refresh()
+        return self.layer(id)
+
+    def set(self, layer, **settings):
+        """name, opacity (0 to 255), visible, locked"""
+        self.krita.do("set", id=layer.id, **settings)
+        self.changed()
+        self.refresh()
+
+    def move(self, layer, above):
+        """right above another layer, or to the very bottom"""
+        self.krita.do("put", id=layer.id, above=above.id if above else "")
+        self.changed()
+        self.refresh()
+
+    # ---- a step that fails must leave nothing behind
+    def mark(self):
+        self.krita.do("mark")
+        self.saved = dict(self.seen)
+
+    def back(self):
+        self.krita.do("back")
+        self.seen, self.saved = self.saved, None
+        self.refresh()
+
+    def edited(self):
+        """what differs from the start: {layer: [parts]}"""
+        layers = self.krita.do("changed")["layers"]
+        return {
+            self.layer(id): [Rect(x, y, x + w, y + h) for x, y, w, h in parts] for id, parts in layers.items()
+        }

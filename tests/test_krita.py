@@ -90,6 +90,31 @@ def test_keep(case, name):
     assert case("keep", name)["problems"] == []
 
 
+@pytest.mark.parametrize("name", in_halves("host"))
+def test_orders_of_the_worker(case, name):
+    assert case("host", name)["problems"] == []
+
+
+def test_the_line_to_the_worker(tmp_path):
+    r = run("link", tmp_path, drawing=scene.make("flower"))
+    assert r.row("noise")["said"] == [{"what": "done"}]
+    paint = r.row("paint")
+    assert paint["said"] == [{"what": "done", "picture": [197, 197, 197, 255]}]
+    assert paint["names"][-1] == "From outside"
+    assert paint["left"] == paint["failed"] == []
+    assert [x["what"] for x in r.row("stop")["said"]] == ["thinking", "stopped"]
+    assert "went wrong" in r.row("wrong")["said"][0]["why"]
+    assert r.row("wrong")["log"]
+    assert "older than the plugin" in r.row("unknown")["said"][0]["why"]
+    died = r.row("died")
+    assert "stopped by itself" in died["broke"][0]
+    assert not died["open"] and not died["folder"] and not died["pid"]
+    assert r.row("next one")["said"] == [{"what": "done"}]
+    assert r.row("closed") == {"what": "closed", "pid": False, "folder": False, "broke": []}
+    assert "isn't installed" in r.row("missing")["broke"][0]
+    assert r.row("yours")["differences"] == []
+
+
 def test_many_edits_in_a_row(tmp_path):
     """a short version of tests/endurance.py. This seed once found new layers in the wrong place"""
     r = endurance.endure(2, 25, tmp_path)

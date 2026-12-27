@@ -5,6 +5,7 @@ was built for, and after a crash it stays off until you switch it on again."""
 import ctypes
 import json
 import os
+import sys
 from ctypes import c_char_p, c_int, c_void_p
 from pathlib import Path
 
@@ -32,18 +33,24 @@ FUNCTIONS = {
     "kr_job": [c_int],
     "kr_report": [c_int, c_char_p, c_int],
     "kr_idle": [DOC],
-    "kr_lock": [DOC],
     "kr_settle": [DOC],
+    "kr_lock": [DOC],
     "kr_unlock": [DOC],
     "kr_finish": [],
     "kr_fits": [DOC, DOC],
     "kr_squares": [],
-    "kr_changed": [DOC, DOC, ID],
+    "kr_changed": [DOC, DOC],
     "kr_keep": [DOC, DOC, DOC, NAME, ID],
+    "kr_layers": [DOC],
+    "kr_plain": [DOC, ID],
+    "kr_read": [DOC, ID, c_int, c_int, c_int, c_int, c_int, NAME],
+    "kr_write": [DOC, ID, c_int, c_int, c_int, c_int, NAME],
+    "kr_add": [DOC, NAME, ID, c_char_p],
     "kr_put": [DOC, ID, ID],
+    "kr_set": [DOC, ID, NAME, c_int, c_int, c_int],
 }
 # harmless, and asked many times a second
-QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits", "kr_squares"}
+QUESTIONS = {"kr_job", "kr_report", "kr_idle", "kr_lock", "kr_unlock", "kr_fits", "kr_squares", "kr_plain"}
 
 
 def krita_library() -> Path | None:
@@ -146,7 +153,8 @@ class Helper:
             library = ctypes.CDLL(str(self.folder / "kriter-helper.so"))
             for name, arguments in FUNCTIONS.items():
                 getattr(library, name).argtypes = arguments
-        except (OSError, AttributeError):  # a function is missing on one of the two sides
+        except (OSError, AttributeError) as e:  # a function is missing on one of the two sides
+            print(f"Kriter's helper doesn't load: {e}", file=sys.stderr)
             self.why = UPDATED
             return
         self.library = library

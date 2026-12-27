@@ -39,10 +39,11 @@ foreach(name memory-leak-tracker safe-asserts hash-table-implementation hdr upda
 endforeach()
 file(CONFIGURE OUTPUT "${made}/KoConfig.h" CONTENT "#pragma once\n")
 
-add_library(kriter-helper SHARED jobs.cpp compare.cpp keep.cpp)
+add_library(kriter-helper SHARED jobs.cpp compare.cpp keep.cpp copy.cpp)
 set_target_properties(kriter-helper PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET default)
 target_compile_definitions(kriter-helper PRIVATE USE_LOCK_FREE_HASH_TABLE)
 target_compile_options(kriter-helper PRIVATE -fno-operator-names -Wall)
+target_link_options(kriter-helper PRIVATE -Wl,--no-undefined) # better now than when Krita loads it
 target_include_directories(kriter-helper PRIVATE "${made}")
 foreach(dir image image/tiles3 image/3rdparty/lock_free_map image/filter image/commands image/brushengine
             image/floodfill image/layerstyles command global pigment pigment/resources flake flake/commands
