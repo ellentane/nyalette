@@ -53,6 +53,10 @@ def flow():
         yield 20
         seen.append((yield Until(lambda: len(seen) > 0, 1)))
         seen.append((yield Until(lambda: False, 0.1)))
+        try:
+            yield Until(lambda: 1 / 0)
+        except ZeroDivisionError:
+            seen.append("a wait can fail")
         raise ValueError("on purpose")
 
     def endless():

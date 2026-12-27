@@ -54,16 +54,19 @@ class Flow(QObject):
         ALIVE.discard(self)
 
     def _go(self):
-        answer = None
+        answer = error = None
         while self.steps:
             if self.waiting:
-                answer = self.waiting.done()
-                if answer is None:
+                try:
+                    answer = self.waiting.done()
+                except Exception as e:
+                    error = e  # the function gets to know it where it waits
+                if answer is None and error is None:
                     self.timer.start(getattr(self.waiting, "every", 3))
                     return
                 self.waiting = None
             try:
-                wait = self.steps.send(answer)
+                wait = self.steps.throw(error) if error else self.steps.send(answer)
             except StopIteration:
                 self._end()
             except Exception as e:
@@ -71,7 +74,7 @@ class Flow(QObject):
                 traceback.print_exc()
                 self.failed(e)
             else:
-                answer = None
+                answer = error = None
                 if hasattr(wait, "done"):
                     self.waiting = wait
                 else:

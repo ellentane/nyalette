@@ -53,7 +53,7 @@ def test_a_crash_in_the_helper_switches_it_off(tmp_path):
 
 def test_a_flow_waits_without_blocking(tmp_path):
     r = run("helper", tmp_path, env={"PART": "flow"})
-    assert r.row("flow")["seen"] == ["begin", True, False, "cleaned up"]
+    assert r.row("flow")["seen"] == ["begin", True, False, "a wait can fail", "cleaned up"]
     assert r.row("flow")["failed"] == ["on purpose"]
 
 

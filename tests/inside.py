@@ -54,13 +54,13 @@ class Runner(QObject):
 
     def step(self):
         answer = None
-        if self.waiting:
-            answer = self.waiting.done()
-            if answer is None:
-                self.timer.start(self.waiting.every)
-                return
-            self.waiting = None
         try:
+            if self.waiting:
+                answer = self.waiting.done()
+                if answer is None:
+                    self.timer.start(self.waiting.every)
+                    return
+                self.waiting = None
             r = self.steps.send(answer)
         except StopIteration:
             end(0)
