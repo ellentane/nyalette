@@ -1,16 +1,396 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What you see of Kriter and what you press."""
+"""What you see of Kriter and what you press: the Request of the drawing in front, in Krita's own colours."""
 
-from PyQt6.QtWidgets import QWidget
+import time
 
-from krita import DockWidget
+from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
+from PyQt6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from krita import DockWidget, Krita
+
+from .helper import CRASHED
+from .request import kriter
+
+PINK, INK = "#e270d6", "#2d1c37"
+QUIET = QPalette.ColorRole.PlaceholderText
+CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
+
+START = (
+    "Say what you would like to have changed in this drawing, and go on drawing while Kriter works on it. "
+    "Nothing changes until you have seen it and pressed Keep."
+)
+NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
+ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
+
+
+class Words(QLabel):
+    """text in the conversation that can be selected; what you said has a pink line beside it"""
+
+    def __init__(self, yours=False, quiet=False):
+        super().__init__()
+        self.yours = yours
+        self.setWordWrap(True)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.setContentsMargins(11 if yours else 0, 0, 0, 0)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        if quiet:
+            self.setForegroundRole(QUIET)
+
+    def say(self, text):
+        if text != self.text():  # a selection would be lost
+            self.setText(text)
+        self.setVisible(bool(text))
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.yours:
+            QPainter(self).fillRect(QRectF(0, 1, 3, self.height() - 2), QColor(PINK))
+
+
+class StepLine(QWidget):
+    """one thing that Kriter does: dots while it is at it, then a tick, and on the right what came of it"""
+
+    def __init__(self):
+        super().__init__()
+        self.step = None
+        self.setFixedHeight(self.fontMetrics().height() + 4)
+
+    def show_step(self, step):
+        self.step = step
+        self.setToolTip(step.text)
+        self.update()
+
+    def paintEvent(self, e):
+        s, m = self.step, self.fontMetrics()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        middle = self.height() / 2
+        quiet, seconds = self.palette().color(QUIET), time.monotonic() - s.began
+        if s.done:
+            round_ = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
+            p.setPen(QPen(QColor(PINK), 1.7, Qt.PenStyle.SolidLine, *round_))
+            points = (2, middle), (5.5, middle + 3.5), (12, middle - 4)
+            p.drawPolyline(QPolygonF([QPointF(*q) for q in points]))
+        else:
+            p.setPen(Qt.PenStyle.NoPen)
+            for i in range(3):
+                p.setBrush(QColor(PINK) if int(seconds * 3) % 3 == i else quiet)
+                p.drawEllipse(QPointF(3 + 4.5 * i, middle + 0.5), 1.4, 1.4)
+        more = s.more or (f"{seconds:.0f} s" if not s.done and seconds >= 2 else "")
+        area, end = QRectF(self.rect()).adjusted(20, 0, 0, 0), m.horizontalAdvance(more)
+        p.setPen(quiet)
+        p.drawText(area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, more)
+        p.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+        text = m.elidedText(s.text, Qt.TextElideMode.ElideRight, int(area.width() - end - 8))
+        p.drawText(area, Qt.AlignmentFlag.AlignVCenter, text)
+
+
+class TurnView(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.you, self.words, self.note = Words(yours=True), Words(), Words(quiet=True)
+        self.lines = []
+        self.steps = QVBoxLayout()
+        self.steps.setSpacing(1)
+        rows = QVBoxLayout(self)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(7)
+        rows.addWidget(self.you)
+        rows.addLayout(self.steps)
+        rows.addWidget(self.words)
+        rows.addWidget(self.note)
+
+    def show_turn(self, turn):
+        self.you.say(turn.you)
+        while len(self.lines) > len(turn.steps):
+            self.lines.pop().deleteLater()
+        while len(self.lines) < len(turn.steps):
+            self.lines.append(StepLine())
+            self.steps.addWidget(self.lines[-1])
+        for line, step in zip(self.lines, turn.steps, strict=True):
+            line.show_step(step)
+        self.words.say(turn.words)
+        self.note.say(turn.note)
+
+
+class Talk(QScrollArea):
+    """the conversation, with the newest at the bottom"""
+
+    def __init__(self):
+        super().__init__()
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.invitation, self.views = Words(quiet=True), []
+        inside = QWidget()
+        self.rows = QVBoxLayout(inside)
+        self.rows.setContentsMargins(2, 2, 6, 6)
+        self.rows.setSpacing(16)
+        self.rows.addWidget(self.invitation)
+        self.rows.addStretch(1)
+        self.setWidget(inside)
+        self.verticalScrollBar().rangeChanged.connect(self.follow)
+        self.clock = QTimer(self)  # only while there are dots to move
+        self.clock.timeout.connect(self.tick)
+
+    def show_turns(self, turns, invitation=""):
+        self.invitation.say("" if turns else invitation)
+        while len(self.views) > len(turns):
+            self.views.pop().deleteLater()
+        for i, turn in enumerate(turns):
+            if i == len(self.views):
+                self.views.append(TurnView())
+                self.rows.insertWidget(self.rows.count() - 1, self.views[i])
+            self.views[i].show_turn(turn)
+        if self.open_steps():
+            self.clock.start(330)
+        else:
+            self.clock.stop()
+
+    def open_steps(self):
+        return [x for v in self.views[-1:] for x in v.lines if not x.step.done]
+
+    def tick(self):
+        for x in self.open_steps():
+            x.update()
+
+    def follow(self):
+        """the newest in view, but a long answer from its beginning"""
+        bar = self.verticalScrollBar()
+        top = bar.maximum()
+        if self.views and self.views[-1].words.isVisible():
+            top = min(top, self.views[-1].y() + self.views[-1].words.y() - 4)
+        bar.setValue(top)
+
+
+class Field(QPlainTextEdit):
+    """what you type. Enter sends it, Shift and Enter begin a new line, Escape goes back to the drawing"""
+
+    sent, left = pyqtSignal(), pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setTabChangesFocus(True)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.viewport().setAutoFillBackground(False)
+        self.textChanged.connect(self.fit)
+        self.fit()
+
+    def fit(self):
+        lines = max(1, min(6, round(self.document().size().height())))
+        self.setFixedHeight(self.fontMetrics().lineSpacing() * lines + 10)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.fit()
+
+    def keyPressEvent(self, e):
+        enter = e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+        if enter and not e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.sent.emit()
+        elif e.key() == Qt.Key.Key_Escape:
+            self.left.emit()
+        else:
+            super().keyPressEvent(e)
+
+
+def drawn(paint):
+    """an icon in Kriter's pink"""
+    pixels = QPixmap(48, 48)
+    pixels.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pixels)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(PINK), 5, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    paint(p)
+    p.end()
+    return QIcon(pixels)
+
+
+def arrow(p):
+    p.drawPolyline(QPolygonF([QPointF(12, 22), QPointF(24, 10), QPointF(36, 22)]))
+    p.drawLine(QPointF(24, 11), QPointF(24, 38))
+
+
+def square(p):
+    p.fillRect(QRectF(14, 14, 20, 20), QColor(PINK))
+    p.drawRect(QRectF(14, 14, 20, 20))
+
+
+def only_canvas():
+    """does Krita hide all its panels for a while?"""
+    action = Krita.instance().action
+    return action("view_show_canvas_only").isChecked() or not action("view_toggledockers").isChecked()
 
 
 class Panel(DockWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Kriter")
-        self.setWidget(QWidget(self))
+        self.kriter, self.request = kriter(), None
+        self.kriter.panels.append(self)
+        self.put_away = True  # until Krita shows it
+        body = QWidget(self)
+        rows = QVBoxLayout(body)
+        rows.setContentsMargins(8, 8, 8, 8)
+        rows.setSpacing(8)
+        self.talk = Talk()
+        rows.addWidget(self.talk, 1)
 
+        self.choice = QWidget()
+        row = QHBoxLayout(self.choice)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.keep = self.button("Keep", "Put it into your drawing", lambda: self.request.keep())
+        self.keep.setStyleSheet(
+            f"QPushButton {{ background: {PINK}; color: {INK}; border: 0; border-radius: 4px; "
+            "padding: 5px 16px; font-weight: 600 } QPushButton:hover { background: #ee92e4 } "
+            "QPushButton:pressed { background: #c75cbc } QPushButton:disabled { background: #8a6a87 }"
+        )
+        self.discard = self.button("Discard", "Your drawing stays as it is", lambda: self.request.discard())
+        self.was = self.button("Before", "Hold it down to see your drawing without the change")
+        self.was.pressed.connect(lambda: self.request.cover())
+        self.was.released.connect(lambda: self.request.cover())
+        for x in (self.keep, self.discard):
+            row.addWidget(x)
+        row.addStretch(1)
+        row.addWidget(self.was)
+        rows.addWidget(self.choice)
+
+        self.back = self.button("Take it back", "The same as Ctrl+Z", lambda: self.request.undo())
+        rows.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
+        self.on = self.button("Switch it on again", "", self.switch_on)
+        rows.addWidget(self.on, 0, Qt.AlignmentFlag.AlignLeft)
+        self.hint = Words(quiet=True)
+        rows.addWidget(self.hint)
+
+        frame = QFrame()
+        frame.setObjectName("field")
+        frame.setStyleSheet(
+            "#field { background: palette(base); border: 1px solid palette(mid); border-radius: 6px }"
+        )
+        row = QHBoxLayout(frame)
+        row.setContentsMargins(5, 3, 3, 3)
+        row.setSpacing(2)
+        self.field = Field()
+        self.field.setPlaceholderText(ASK)
+        self.field.sent.connect(self.send)
+        self.field.left.connect(self.to_drawing)
+        self.field.textChanged.connect(self.typing)
+        row.addWidget(self.field, 1)
+        self.go = QToolButton()
+        self.go.setAutoRaise(True)
+        self.go.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.go.clicked.connect(self.press_go)
+        self.icons = {"Send (Enter)": drawn(arrow), "Stop": drawn(square)}
+        row.addWidget(self.go, 0, Qt.AlignmentFlag.AlignBottom)
+        rows.addWidget(frame)
+        self.setWidget(body)
+
+        self.timer = QTimer(self)  # Krita doesn't say when the undo history changes
+        self.timer.timeout.connect(self.look)
+        self.timer.start(250)
+        self.show_request()
+
+    def button(self, text, tip, press=None):
+        b = QPushButton(text)
+        b.setToolTip(tip)
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # so that the keys go on working in the drawing
+        if press:
+            b.clicked.connect(press)
+        return b
+
+    # ---- Krita
     def canvasChanged(self, canvas):
-        pass
+        view = canvas.view() if canvas else None
+        doc = view.document() if view else None
+        request = self.kriter.of(doc) if doc else None
+        if request is self.request:
+            return
+        if self.request:
+            self.request.changed.disconnect(self.show_request)
+        self.request = request
+        if request:
+            request.changed.connect(self.show_request)
+        self.talk.show_turns([])
+        self.hint.say("")
+        self.show_request()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.put_away = False
+        self.show_request()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.put_away = self.isHidden() and not only_canvas()
+        self.show_request()
+
+    # ---- what there is to see
+    def show_request(self):
+        r = self.request
+        state = r.state if r else "idle"
+        self.talk.show_turns(r.turns if r else [], START if r else NO_DRAWING)
+        self.choice.setVisible(state in ("showing", "keeping"))
+        self.choice.setEnabled(state == "showing")
+        self.field.setEnabled(bool(r))
+        self.field.setPlaceholderText(CHANGE if state == "showing" else ASK)
+        self.field.viewport().update()  # Qt forgets this when one question follows another
+        go = "Stop" if state == "working" else "Send (Enter)"
+        self.go.setIcon(self.icons[go])
+        self.go.setToolTip(go)
+        self.go.setEnabled(bool(r) and state != "keeping")
+        if r:
+            r.cover()
+        self.look()
+
+    def look(self):
+        self.back.setVisible(bool(self.request) and self.request.can_undo)
+        self.on.setVisible(self.kriter.helper.why == CRASHED)
+
+    # ---- what you do
+    def typing(self):
+        self.hint.say("")
+        if self.field.toPlainText():
+            self.kriter.link.wake()
+
+    def press_go(self):
+        if self.request.state == "working":
+            self.request.stop()
+        else:
+            self.send()
+
+    def send(self):
+        words = self.field.toPlainText().strip()
+        if not words or not self.request or self.request.state in ("working", "keeping"):
+            return
+        problem = self.request.ask(words)
+        if problem:
+            self.hint.say(problem)
+        else:
+            self.field.clear()
+            self.to_drawing()
+
+    def switch_on(self):
+        self.kriter.helper.switch_on()
+        self.hint.say(self.kriter.helper.why)
+        self.look()
+
+    def to_drawing(self):
+        """the keys belong to the drawing again"""
+        for w in Krita.instance().activeWindow().qwindow().findChildren(QWidget):
+            if w.metaObject().className() in CANVASES and w.isVisible():
+                w.setFocus()
+                return

@@ -1,0 +1,362 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What goes on between you and Kriter.
+
+Every drawing has one Request, from your words to Keep or Discard. All windows of Krita share one Kriter,
+which has the helper and the worker. It does one thing at a time.
+
+Nothing here waits in a loop: what takes longer is a Flow, and whatever you press ends the Flow that is
+running and starts another one.
+"""
+
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PyQt6.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
+from PyQt6.sip import isdeleted
+
+from krita import Krita
+
+from .copies import Changed, Copies, idle, top_step
+from .flow import ALIVE, Flow, Until, otherwise
+from .helper import Helper
+from .host import Host
+from .link import Link
+from .preview import Preview
+
+FOREVER = float("inf")
+PAUSE = 300  # milliseconds without a change, after which you are taken to have finished a stroke
+REMEMBERED = 5  # so many of your last questions does the model hear about
+
+COLOURS = (
+    "Kriter can only work with RGB colours in 8 bits so far, and this drawing has {colours}. "
+    "Image > Convert Image Color Space changes that."
+)
+BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
+WRONG = "Something in Kriter went wrong. Your drawing is as it was."
+KEPT = "Kept. One Ctrl+Z takes all of it back."
+TAKEN = "Taken back."
+PAINTED = "Where you have painted since, yours stays."
+UNDECIDED = "not decided yet"
+
+
+@dataclass
+class Step:
+    text: str
+    more: str = ""
+    done: bool = False
+    began: float = field(default_factory=time.monotonic)
+
+
+@dataclass
+class Turn:
+    """one thing you have said, and what came of it"""
+
+    you: str
+    steps: list[Step] = field(default_factory=lambda: [Step("Looking at the drawing")])
+    words: str = ""  # Kriter's answer
+    note: str = ""  # what you should know about it
+    became: str = UNDECIDED  # the same for the model
+
+
+class Kriter(QObject):
+    def __init__(self):
+        super().__init__()
+        self.helper, self.link = Helper(), Link(self)
+        self.link.said.connect(self._said)
+        self.link.broke.connect(self._broke)
+        self.requests, self.panels = [], []
+        self.busy = None  # the request that the worker is on
+        self.jobs = 0
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._look_after)
+        self.timer.start(250)
+        QCoreApplication.instance().aboutToQuit.connect(self.close)
+
+    def of(self, doc):
+        """the request of a drawing"""
+        for r in self.requests:
+            if r.doc == doc:
+                return r
+        self.requests.append(Request(self, doc))
+        return self.requests[-1]
+
+    def ask(self, request, **message):
+        self.jobs += 1
+        request.job = self.jobs
+        self.link.wake()
+        request.host = Host(self.helper, request.copies, self.link.folder)
+        self.link.send("ask", job=self.jobs, **message)
+
+    def free(self, request, stop=False):
+        """the worker has finished with this request, or has to stop"""
+        if self.busy is request:
+            self.busy = None
+            if stop and self.link.open:
+                self.link.send("stop")
+
+    def close(self):
+        """Krita ends"""
+        self.timer.stop()
+        self.helper.finish()
+        for r in self.requests:
+            r.closed()
+        self.link.close()
+        for f in list(ALIVE):
+            f.stop()
+
+    def _said(self, message):
+        # an order from a request that was stopped can still be on its way
+        if self.busy and message.get("job") == self.busy.job:
+            self.busy.hear(message)
+
+    def _broke(self, why):
+        if self.busy:
+            self.busy.hear({"what": "sorry", "why": why})
+
+    def _look_after(self):
+        for r in list(self.requests):
+            if r.open:
+                r.look()
+            else:
+                self.requests.remove(r)
+                r.closed()
+
+
+class Request(QObject):
+    changed = pyqtSignal()  # there is something new to see: a step, words, another state
+
+    def __init__(self, kriter, doc):
+        super().__init__(kriter)
+        self.kriter, self.helper, self.doc = kriter, kriter.helper, doc
+        self.preview = Preview(self.helper, doc)
+        self.state = "idle"  # working, showing (you decide), keeping
+        self.turns = []
+        self.flow = self.copies = self.shown = self.host = self.end = None
+        self.job = 0
+        self.edit = []  # the turns that this edit is about: the first words, then the changes
+        self.kept, self.under = b"", b""  # the undo step of the last edit you kept, and the one before it
+        self.kept_in = None  # the turn in which that was
+
+    @property
+    def open(self):
+        """is the drawing still open?"""
+        return bool(self.helper.call("kr_fits", self.doc, self.doc)) if self.helper.on else True
+
+    @property
+    def name(self):
+        return Path(self.doc.fileName()).name or "another drawing"
+
+    @property
+    def turn(self):
+        return self.turns[-1]
+
+    # ---- what you do
+    def ask(self, words):
+        """something new, or what should be different about what you see. Returns why it isn't possible"""
+        if self.state not in ("idle", "showing"):
+            return "Kriter is still working on this."
+        if problem := self._problem():
+            return problem
+        change = self.state == "showing"
+        self.kriter.busy = self
+        self.turns.append(Turn(words))
+        self.edit = [*(self.edit if change else []), self.turn]
+        self._go("working", self._ask(words, change))
+        return ""
+
+    def stop(self):
+        """what you saw before comes back"""
+        if self.state != "working":
+            return
+        self.kriter.free(self, stop=True)
+        self.turn.note, self.turn.became = "Stopped.", "they stopped you"
+        self._finish()
+
+    def keep(self):
+        if self.state == "showing":
+            self.doc.setModified(True)  # so that Krita asks about saving, even if you quit at this moment
+            self._go("keeping", self._keep())
+
+    def discard(self):
+        if self.state == "showing":
+            self._over("Discarded.", "they discarded it")
+
+    def cover(self):
+        """your drawing as it is, while you hold Before or have put away the panel with the buttons"""
+        panels = [p for p in self.kriter.panels if not isdeleted(p) and p.request is self]
+        away = bool(panels) and all(p.put_away for p in panels)
+        self.preview.before(away or any(p.was.isDown() for p in panels))
+
+    def undo(self):
+        if self.can_undo:
+            self._go("idle", self._undo())
+
+    @property
+    def can_undo(self):
+        """is the edit you have kept the step that Ctrl+Z would take back?"""
+        return self.state == "idle" and bool(self.kept) and top_step(self.helper, self.doc) == self.kept
+
+    def closed(self):
+        """the drawing isn't there any more"""
+        if self.state != "idle":
+            self.kriter.free(self, stop=True)
+            self._over()
+
+    # ---- what the worker says
+    def hear(self, message):
+        what, turn = message["what"], self.turn
+        if what == "do":
+            self.host.answer(self.kriter.link, message, self._failed)
+        elif what == "step":
+            n = message["n"]
+            del turn.steps[n + 1 :]
+            if n == len(turn.steps):
+                turn.steps.append(Step(message["text"]))
+            step = turn.steps[n]
+            step.text, step.more, step.done = message["text"], message["more"], message["done"]
+        elif what == "steps":
+            del turn.steps[message["n"] :]
+        elif what == "words":
+            turn.words = message["text"]
+        elif what in ("done", "sorry", "stopped"):
+            self.end = message
+        self.changed.emit()
+
+    def look(self):
+        """several times a second: have you taken the edit back yourself, or put it back again?"""
+        if self.kept and self.state == "idle":
+            top, turn = top_step(self.helper, self.doc), self.kept_in
+            note = {self.kept: KEPT, self.under: TAKEN}.get(top, turn.note)
+            if note != turn.note:
+                turn.note = note
+                turn.became = "they kept it" if note == KEPT else "they took it back"
+                self.changed.emit()
+
+    # ---- how it goes on
+    def _problem(self):
+        if not self.helper.on:
+            return self.helper.why
+        if not self.helper.call("kr_plain", self.doc, ""):
+            bits = {"U8": "8 bits", "U16": "16 bits", "F16": "16 bits", "F32": "32 bits"}
+            colours = f"{self.doc.colorModel()} in {bits.get(self.doc.colorDepth(), self.doc.colorDepth())}"
+            return COLOURS.format(colours=colours)
+        busy = self.kriter.busy
+        return BUSY.format(name=busy.name) if busy and busy is not self else ""
+
+    def _go(self, state, steps):
+        if self.flow:
+            self.flow.stop()
+        self.flow = Flow(steps, self._failed, self)
+        self.state = state
+        self.changed.emit()
+
+    def _ask(self, words, change):
+        if change:
+            shown = yield from self.copies.show()
+            yield from self.copies.go_on(shown)
+        else:
+            self.copies = yield from Copies.make(self.helper, self.doc)
+        before = [{"you": t.you, "kriter": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
+        self.end = None
+        self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:])
+        yield Until(lambda: self.end, FOREVER)
+        self.kriter.free(self)
+        if self.end["what"] == "done":
+            self.turn.words = self.end["message"]
+            if self.end["changed"]:
+                yield from self._offer()
+            self.turn.became = "that was all"
+        else:
+            self.turn.note, self.turn.became = self.end.get("why", "Stopped."), "it did not work"
+        self._finish()
+
+    def _finish(self):
+        """nothing new came of it. If you were looking at an edit, you are again"""
+        if not self.shown:
+            self._over(self.turn.note, self.turn.became)
+            return
+        self._tidy(self.host)
+        self.host = None
+        self.turn.steps = [s for s in self.turn.steps if s.done]
+        if self.copies.safe:
+            self.copies.give_up()
+        self._go("showing", self._offer())
+
+    def _offer(self):
+        """over the canvas until you have decided, always on top of the drawing as it is at the moment"""
+        while True:
+            if (yield from self._put_over()):
+                self.copies.accept()  # not earlier: until you see it, Stop brings back what was before
+                self.state = "showing"
+                self.changed.emit()
+                yield Until(lambda: self.preview.old, FOREVER, every=40)
+            last = None
+            while last != (now := self.helper.call("kr_updates", self.doc)):
+                last = now
+                yield PAUSE
+
+    def _put_over(self):
+        """False if you have painted while it was being prepared"""
+        shown = yield from self.copies.show()
+        with otherwise(lambda: self._tidy(shown)):
+            fits = yield from self.preview.show(shown)
+        self._tidy(self.shown if fits else shown)
+        if fits:
+            self.shown = shown
+            if shown.report["clash"]:
+                self.turn.note = PAINTED
+            elif self.turn.note == PAINTED:
+                self.turn.note = ""
+        return fits
+
+    def _keep(self):
+        self.under = top_step(self.helper, self.doc)
+        name = " ".join(self.edit[0].you.split())
+        yield from self.copies.keep(f"Kriter: {name if len(name) <= 40 else name[:39] + '…'}")
+        yield idle(self.helper, self.doc)
+        self.kept, self.kept_in = top_step(self.helper, self.doc), self.turn
+        self._over(KEPT, "they kept it")
+
+    def _undo(self):
+        yield idle(self.helper, self.doc)  # Krita would drop it without a word
+        krita = Krita.instance()
+        if self.can_undo and krita.activeDocument() == self.doc:
+            krita.action("edit_undo").trigger()
+
+    def _over(self, note="", became="it did not work"):
+        """back to the beginning, with nothing hidden left"""
+        if self.flow:
+            self.flow.stop()
+        self.preview.close()
+        self._tidy(self.host, self.shown, self.copies)
+        self.host = self.shown = self.copies = None
+        self.turn.note = note
+        self.turn.steps = [s for s in self.turn.steps if s.done]
+        for t in self.edit:
+            if t.became == UNDECIDED:
+                t.became = became
+        self.state = "idle"
+        self.changed.emit()
+
+    def _failed(self, error):
+        self.kriter.free(self, stop=True)
+        self._over(str(error) if isinstance(error, Changed) else WRONG)
+
+    def _tidy(self, *rest):
+        """closes what isn't needed any more, one after the other, while everything else goes on"""
+
+        def steps():
+            for x in filter(None, rest):
+                yield from x.close()
+
+        Flow(steps())
+
+
+_one = None
+
+
+def kriter():
+    global _one
+    _one = _one or Kriter()
+    return _one

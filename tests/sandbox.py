@@ -24,6 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests"))
 HELPER = Path(os.environ.get("KRITER_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
+MODELS = CACHE / "models"  # fetched by the tests of the worker
 AT_ONCE = 3  # one Krita takes about 1 GB
 
 KRITARC = """[python]
@@ -47,6 +48,7 @@ class Result:
     out: Path
     seconds: float
     rows: list[dict] = field(default_factory=list)
+    code: int = 0  # how Krita itself ended; a job that has logged its end leaves without waiting for that
 
     def row(self, what: str) -> dict:
         """what the job logged under this name"""
@@ -173,6 +175,8 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
     cmd += ["--bind", str(home), "/home/test", "--bind", str(out), "/home/out"]
     for folder in [REPO, *pythons]:
         cmd += ["--ro-bind", str(folder), str(folder)]
+    if MODELS.exists():
+        cmd += ["--ro-bind", str(MODELS), "/home/test/.local/share/kriter/models"]
     cmd += ["--chdir", "/home/test", "--clearenv"]
     variables = {
         "HOME": "/home/test",
@@ -228,7 +232,7 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
     rows = []
     if (out / "log.jsonl").exists():
         rows = [json.loads(x) for x in (out / "log.jsonl").read_text().splitlines()]
-    return Result(why is None, why, out, round(time.monotonic() - start, 1), rows)
+    return Result(why is None, why, out, round(time.monotonic() - start, 1), rows, p.returncode)
 
 
 if __name__ == "__main__":

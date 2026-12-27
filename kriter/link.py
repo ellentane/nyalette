@@ -40,11 +40,15 @@ class Link(QObject):
     def open(self):
         return self.process is not None
 
-    def send(self, do, **details):
-        """starts the worker if there is none"""
+    def wake(self):
+        """starts the worker if there is none, so that it is ready when you have finished typing"""
         if not self.process:
             self._start()
-        self.process.write(json.dumps({"do": do, **details}).encode() + b"\n")
+
+    def send(self, do, **details):
+        self.wake()
+        if self.process:  # otherwise broke() has already said why
+            self.process.write(json.dumps({"do": do, **details}).encode() + b"\n")
 
     def close(self):
         process, self.process = self.process, None
@@ -76,12 +80,12 @@ class Link(QObject):
         p.start(program, rest)
 
     def _read(self):
+        if not self.process:  # the last words of a worker that nobody listens to any more
+            return
         *lines, self.rest = (self.rest + bytes(self.process.readAllStandardOutput())).split(b"\n")
         for line in lines:
             try:
                 message = json.loads(line)
-        if not self.process:  # the last words of a worker that nobody listens to any more
-            return
             except ValueError:
                 print(f"Kriter's worker wrote something strange: {line[:200]!r}", file=sys.stderr)
                 continue

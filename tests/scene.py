@@ -151,7 +151,20 @@ def half(d: Drawing) -> Drawing:
     return small
 
 
-SCENES = {"flower": flower, "flower-half": lambda: half(flower())}
+def large(d: Drawing, times=3) -> Drawing:
+    """the same drawing with every pixel made a square"""
+    big = Drawing(d.w * times, d.h * times)
+    for x in d.layers:
+        rgba = x.rgba.repeat(times, 0).repeat(times, 1)
+        big.layers.append(Layer(x.name, rgba, x.visible, x.locked, x.opacity))
+    return big
+
+
+SCENES = {
+    "flower": flower,
+    "flower-half": lambda: half(flower()),
+    "flower-large": lambda: large(flower()),
+}
 
 
 def make(name) -> Path:

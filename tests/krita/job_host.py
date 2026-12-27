@@ -4,36 +4,19 @@
 Needs numpy for Krita's own Python.
 """
 
-import os
-import traceback
 from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import QRect
 
-from inside import OUT, close, differences, kids, log, open_drawing, state, uid
+from cases import Case, case, run_cases
+from inside import OUT, close, differences, kids, state, uid
 from kriter.copies import Copies
-from kriter.helper import Helper
 from kriter.host import Host, Refused
 from smaller import smaller
 
-CASES = {}
 
-
-def case(f):
-    CASES[f.__name__] = f
-    return f
-
-
-class Case:
-    def __init__(self, helper):
-        self.helper, self.problems = helper, []
-        self.doc, self.view = open_drawing(OUT / "drawing.ora")
-
-    def check(self, true, text):
-        if not true:
-            self.problems.append(text)
-
+class Orders(Case):
     def begin(self):
         self.before = state(self.doc)
         self.copies = yield from Copies.make(self.helper, self.doc)
@@ -199,18 +182,4 @@ def sixteen_bits(t):
 
 
 def run():
-    helper = Helper()
-    log("helper", on=helper.on, why=helper.why)
-    only = os.environ.get("ONLY")
-    for name, f in CASES.items():
-        if only and name not in only.split():
-            continue
-        t = Case(helper)
-        yield 300
-        try:
-            yield from f(t)
-            yield from t.end()
-        except Exception:
-            t.problems.append(traceback.format_exc()[-1500:])
-        log(name, problems=t.problems)
-        yield 50
+    return run_cases(Orders)

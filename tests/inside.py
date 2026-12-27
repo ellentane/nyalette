@@ -17,7 +17,7 @@ from pathlib import Path
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, QPointF, QTimer
 from PyQt6.QtGui import QColor, QPainterPath
-from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMenu, QMessageBox
+from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMdiArea, QMenu, QMessageBox, QWidget
 
 from krita import Krita, ManagedColor
 
@@ -226,6 +226,20 @@ def open_drawing(path):
     return d, view
 
 
+def outdated(widget):
+    """how many pixels of a widget look different on the screen from what it would draw now"""
+    at = widget.mapToGlobal(widget.rect().topLeft())
+    screen = widget.screen().grabWindow(0, at.x(), at.y(), widget.width(), widget.height())
+    if screen.isNull():  # on Wayland no program may look at the screen
+        return 0
+    far = abs(numbers(screen.toImage()) - numbers(widget.grab().toImage())).max(-1) > 60
+    return int(far.sum())
+
+
+def tabs():
+    return app.activeWindow().qwindow().findChild(QMdiArea)
+
+
 def close(doc):
     """closes a drawing without questions. The pause is for a mistake in Krita, see krita/job_close.py"""
     yield 200
@@ -244,22 +258,27 @@ def press(name):
 def canvas():
     """the part of the window in which the drawing is"""
     names = "KisOpenGLCanvas2", "KisQPainterCanvas"
-    found = [w for w in QApplication.allWidgets() if w.metaObject().className() in names and w.isVisible()]
-    return found[0]
+    inside = tabs().activeSubWindow().findChildren(QWidget)
+    return next(w for w in inside if w.metaObject().className() in names)
 
 
-def look():
-    """what is on the canvas right now, as numbers: height x width x 3"""
+def numbers(im):
+    """a picture as height x width x 3"""
     import numpy
-    from PyQt6.QtOpenGLWidgets import QOpenGLWidget
 
-    c = canvas()
-    im = c.grabFramebuffer() if isinstance(c, QOpenGLWidget) else c.grab().toImage()
     im = im.convertToFormat(im.Format.Format_RGB888)
     bits = im.constBits()
     bits.setsize(im.sizeInBytes())
     rows = numpy.frombuffer(bytes(bits), numpy.uint8).reshape(im.height(), im.bytesPerLine())
     return rows[:, : im.width() * 3].reshape(im.height(), im.width(), 3).astype(int)
+
+
+def look():
+    """what is on the canvas right now"""
+    from PyQt6.QtOpenGLWidgets import QOpenGLWidget
+
+    c = canvas()
+    return numbers(c.grabFramebuffer() if isinstance(c, QOpenGLWidget) else c.grab().toImage())
 
 
 def paint(view, node, points, size=24, colour="#d03030", brush="b) Basic-5 Size"):

@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""For jobs with several cases: each gets a fresh drawing, and what is wrong with it ends up in the log."""
+
+import os
+import traceback
+
+import numpy as np
+
+from inside import OUT, close, differences, log, look, open_drawing
+from kriter.request import kriter
+
+CASES = {}
+
+
+def case(f):
+    CASES[f.__name__] = f
+    return f
+
+
+class Case:
+    """what a case works with. problems: what a person would complain about; notes: more for the log"""
+
+    def __init__(self, name):
+        self.name, self.problems, self.notes = name, [], {}
+        self.kriter = kriter()
+        self.helper = self.kriter.helper
+        self.doc, self.view = open_drawing(OUT / "drawing.ora")
+
+    def check(self, true, text):
+        if not true:
+            self.problems.append(text)
+
+    def same(self, a, b, what):
+        """two states of a drawing"""
+        found = differences(a, b)
+        self.check(not found, f"{what}: {found[:8]}")
+
+    def like(self, a, b, what, most=24, share=0.001):
+        """two pictures of the canvas. share: how many pixels may differ by more than `most`"""
+        d = np.abs(a - b).max(-1)
+        far = (d > most).mean()
+        self.notes[what] = [int(d.max()), round(float(far) * 100, 3)]
+        if 0 < (d > most).sum() < 200:
+            y, x = np.nonzero(d > most)
+            self.notes[what].append(f"in {x.min()}..{x.max()}, {y.min()}..{y.max()}")
+        self.check(far <= share, f"{what}: {far:.2%} of the canvas differ, by up to {d.max()}")
+
+    def end(self):
+        yield from close(self.doc)
+
+
+def seen(was, now=None):
+    """how much of the canvas has changed so much that a person sees it, from 0 to 1"""
+    return float((np.abs((look() if now is None else now) - was).max(-1) > 12).mean())
+
+
+def run_cases(kind):
+    """all of them, or those that ONLY names. kind: a Case"""
+    log("helper", on=kriter().helper.on, why=kriter().helper.why)
+    before = kriter().helper.call("kr_squares")
+    first, _ = open_drawing(OUT / "drawing.ora")  # with the first drawing Krita fills some caches of its own
+    yield 500
+    yield from close(first)
+    yield 1000
+    log("caches", squares=kriter().helper.call("kr_squares") - before)
+    only = os.environ.get("ONLY", "").split() or CASES
+    for name in filter(CASES.get, only):
+        t = kind(name)
+        yield 300
+        try:
+            yield from CASES[name](t)
+            yield from t.end()
+        except Exception:
+            t.problems.append(traceback.format_exc()[-1500:])
+        log(name, problems=t.problems, **t.notes)
+        yield 50

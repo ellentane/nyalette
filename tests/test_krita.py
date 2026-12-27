@@ -2,6 +2,8 @@
 """What only a real Krita can answer. Every test starts one."""
 
 import re
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -26,6 +28,14 @@ def run(job, tmp_path, **kw):
     return r
 
 
+@pytest.fixture
+def home():
+    """a home that stays between two starts of Krita, where a copy of its brushes takes no space"""
+    folder = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
+    yield folder
+    shutil.rmtree(folder)
+
+
 def test_the_panel_loads(tmp_path):
     r = run("loads", tmp_path)
     assert r.row("panel") == {"what": "panel", "there": True, "visible": True, "title": "Kriter"}
@@ -40,8 +50,7 @@ def test_the_helper_fits_or_stays_off(tmp_path):
     assert not r.row("missing")["on"]
 
 
-def test_a_crash_in_the_helper_switches_it_off(tmp_path):
-    home = tmp_path / "home"
+def test_a_crash_in_the_helper_switches_it_off(tmp_path, home):
     first = sandbox.krita(JOBS / "job_helper.py", tmp_path / "1", keep_home=home, env={"PART": "crash"})
     assert first.row("before")["on"]
     assert not first.ok
@@ -59,46 +68,54 @@ def test_a_flow_waits_without_blocking(tmp_path):
     assert r.row("flow")["failed"] == ["on purpose"]
 
 
-def in_halves(job):
-    """the cases of a job, half of them in one Krita and half in another that can run at the same time"""
+PARTS = {"keep": 2, "host": 2, "preview": 2, "request": 4}  # in how many Kritas the cases of a job run
+
+
+def shared(job):
+    """the cases of a job, shared out between several Kritas that can run at the same time"""
     return [
-        pytest.param(name, marks=pytest.mark.xdist_group(f"{job}-{i % 2}"))
+        pytest.param(name, marks=pytest.mark.xdist_group(f"{job}-{i % PARTS[job]}"))
         for i, name in enumerate(cases(job))
     ]
 
 
 @pytest.fixture(scope="session")
 def case(tmp_path_factory):
-    """what a case logged; all of its half run together, once"""
+    """what a case logged. The cases that share a Krita run together, once"""
     done = {}
 
     def row(job, name, drawing="flower"):
-        names = cases(job)
-        half = names.index(name) % 2
-        if (job, half) not in done:
+        names, parts = cases(job), PARTS[job]
+        part = names.index(name) % parts
+        if (job, part) not in done:
             folder = tmp_path_factory.mktemp(job)
-            only = {"ONLY": " ".join(names[half::2])}
-            done[job, half] = sandbox.krita(
+            only = {"ONLY": " ".join(names[part::parts])}
+            done[job, part] = sandbox.krita(
                 JOBS / f"job_{job}.py", folder / job, drawing=scene.make(drawing), env=only
             )
-        return done[job, half].row(name)
+        return done[job, part].row(name)
 
     return row
 
 
-@pytest.mark.parametrize("name", in_halves("keep"))
+@pytest.mark.parametrize("name", shared("keep"))
 def test_keep(case, name):
     assert case("keep", name)["problems"] == []
 
 
-@pytest.mark.parametrize("name", in_halves("host"))
+@pytest.mark.parametrize("name", shared("host"))
 def test_orders_of_the_worker(case, name):
     assert case("host", name)["problems"] == []
 
 
-@pytest.mark.parametrize("name", in_halves("preview"))
+@pytest.mark.parametrize("name", shared("preview"))
 def test_preview(case, name):
     assert case("preview", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("request"))
+def test_request(case, name):
+    assert case("request", name)["problems"] == []
 
 
 def test_the_line_to_the_worker(tmp_path):
@@ -119,6 +136,18 @@ def test_the_line_to_the_worker(tmp_path):
     assert r.row("closed") == {"what": "closed", "pid": False, "folder": False, "broke": []}
     assert "isn't installed" in r.row("missing")["broke"][0]
     assert r.row("yours")["differences"] == []
+
+
+@pytest.mark.parametrize("stage", ["idle", "thinking", "working", "showing", "keeping", "in the edit"])
+def test_quitting_in_the_middle(tmp_path, home, stage):
+    drawing = scene.make("flower-large" if stage == "keeping" else "flower")
+    r = run("quit", tmp_path, drawing=drawing, keep_home=home, env={"STAGE": stage}, timeout=60)
+    assert r.row("before")["problems"] == []
+    assert r.code == 0, f"Krita ended with {r.code}\n{r.tail()}"
+    kept = stage in ("keeping", "in the edit")
+    assert [x["what"] for x in r.rows] == ["before"] + ["asked"] * kept, "Krita has to ask only after Keep"
+    for f in (home / ".local/share/kriter/state").glob("busy-*"):
+        assert f.read_text() == "", "the next Krita would think that this one crashed"
 
 
 def test_many_edits_in_a_row(tmp_path):

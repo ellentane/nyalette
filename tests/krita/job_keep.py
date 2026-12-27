@@ -5,21 +5,17 @@ In every case Kriter changes its hidden copy, "you" change the drawing, and then
 undone and done again.
 """
 
-import os
 import time
-import traceback
 
 from PyQt6.QtCore import QRect
 
+from cases import Case, case, run_cases
 from inside import (
-    OUT,
     app,
     close,
     differences,
     kids,
-    log,
     nodes,
-    open_drawing,
     paint,
     press,
     sha,
@@ -29,26 +25,11 @@ from inside import (
 )
 from krita import Selection
 from kriter.copies import Changed, Copies
-from kriter.helper import Helper
 
-CASES = {}
 NAME = "Kriter: test"
 
 
-def case(f):
-    CASES[f.__name__] = f
-    return f
-
-
-class Case:
-    def __init__(self, helper):
-        self.helper, self.problems = helper, []
-        self.doc, self.view = open_drawing(OUT / "drawing.ora")
-
-    def check(self, true, text):
-        if not true:
-            self.problems.append(text)
-
+class Edit(Case):
     def same(self, a, b, text, but=()):
         found = [d for d in differences(a, b) if d not in but]
         if "active" in found:
@@ -453,18 +434,4 @@ def blur(size):
 
 
 def run():
-    helper = Helper()
-    log("helper", on=helper.on, why=helper.why)
-    only = os.environ.get("ONLY")
-    for name, f in CASES.items():
-        if only and name not in only.split():
-            continue
-        t = Case(helper)
-        yield 300
-        try:
-            yield from f(t)
-            yield from t.end()
-        except Exception:
-            t.problems.append(traceback.format_exc()[-1500:])
-        log(name, problems=t.problems)
-        yield 50
+    return run_cases(Edit)

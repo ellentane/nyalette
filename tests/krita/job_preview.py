@@ -1,23 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The preview over the canvas looks exactly like the drawing after Keep, and gives way where you paint."""
 
-import os
-import traceback
-
 import numpy as np
 from PyQt6.QtGui import QColor, QImage
 
-from inside import OUT, app, canvas, close, differences, log, look, open_drawing, paint, state, until
+from cases import Case, case, run_cases
+from inside import OUT, app, close, differences, look, paint, state, tabs, until
 from kriter.copies import Copies, idle
-from kriter.helper import Helper
 from kriter.preview import Preview
-
-CASES = {}
-
-
-def case(f):
-    CASES[f.__name__] = f
-    return f
 
 
 def save(name, pixels):
@@ -32,25 +22,8 @@ def box(node, colour, x, y, w, h):
     node.setPixelData(bytes([c.blue(), c.green(), c.red(), c.alpha()]) * (w * h), x, y, w, h)
 
 
-class Case:
-    def __init__(self, name, helper):
-        self.name, self.helper, self.problems, self.notes = name, helper, [], {}
-        self.doc, self.view = open_drawing(OUT / "drawing.ora")
-
-    def check(self, true, text):
-        if not true:
-            self.problems.append(text)
-
-    def compare(self, a, b, what, most=2, share=0.0):
-        """a and b: pictures of the canvas. share: how many pixels may differ by more than `most`"""
-        d = np.abs(a - b).max(-1)
-        far = (d > most).mean()
-        self.notes[what] = [int(d.max()), round(float(far) * 100, 3)]
-        if far > share:
-            self.problems.append(f"{what}: {far:.3%} of the pixels differ, the worst by {d.max()}")
-            save(
-                f"{self.name}-{len(self.problems)}.png", np.vstack([a, b, np.repeat(d[..., None] * 8, 3, 2)])
-            )
+class Over(Case):
+    """an edit that is shown over the canvas"""
 
     def settle(self):
         yield idle(self.helper, self.doc)
@@ -124,7 +97,7 @@ def the_same_as_kept(t):
         turn(c)
         yield 250
         # where the picture is made smaller, edges are smoothed a little differently
-        t.compare(seen[name], look(), name, most=2 if name in ("actual size", "large") else 24, share=0.001)
+        t.like(seen[name], look(), name, most=2 if name in ("actual size", "large") else 24, share=0.001)
     save("shown.png", seen["whole"])
 
 
@@ -136,13 +109,13 @@ def something_to_see(t):
     t.check(all(x + w <= 1600 and y + h <= 1200 for x, y, w, h in t.preview.rects), f"{t.preview.rects}")
     t.preview.before(True)
     yield 150
-    t.compare(look(), t.was, "before")
+    t.like(look(), t.was, "before")
     t.preview.before(False)
     yield 150
     t.check((np.abs(look() - t.was).max(-1) > 12).mean() == d.mean(), "it should be back")
     t.preview.close()
     yield 150
-    t.compare(look(), t.was, "discarded")
+    t.like(look(), t.was, "discarded")
     t.check(differences(t.before, state(t.doc)) == [], "the drawing changed")
 
 
@@ -155,7 +128,7 @@ def nothing_behind(t):
     yield 250
     shown = look()
     yield from t.keep()
-    t.compare(shown, look(), "chequered")
+    t.like(shown, look(), "chequered")
 
 
 @case
@@ -182,7 +155,7 @@ def you_paint_there(t):
         ((again[..., 0] > 180) & (again[..., 1] < 90)).sum() > 300, "your stroke is missing in the new one"
     )
     yield from t.keep()
-    t.compare(again, look(), "after both", most=24, share=0.002)
+    t.like(again, look(), "after both", most=24, share=0.002)
 
 
 @case
@@ -201,31 +174,16 @@ def you_paint_while_it_is_prepared(t):
 
 @case
 def two_windows_and_closing(t):
+    tab = tabs().activeSubWindow()
     other = app.activeWindow().addView(t.doc)
     app.activeWindow().showView(other)
     yield from t.begin(an_edit)
     first = look()
-    app.activeWindow().showView(t.view)
+    tabs().setActiveSubWindow(tab)
     yield 300
     t.check((np.abs(look() - t.was).max(-1) > 12).mean() > 0.02, "it is missing in the other window")
     t.check((np.abs(first - t.was).max(-1) > 12).mean() > 0.02, "it is missing in the window in front")
 
 
 def run():
-    helper = Helper()
-    log("helper", on=helper.on, why=helper.why)
-    only = os.environ.get("ONLY")
-    for name, f in CASES.items():
-        if only and name not in only.split():
-            continue
-        t = Case(name, helper)
-        yield 300
-        if name == next(iter(CASES)):
-            log("canvas", kind=canvas().metaObject().className(), size=[canvas().width(), canvas().height()])
-        try:
-            yield from f(t)
-            yield from t.end()
-        except Exception:
-            t.problems.append(traceback.format_exc()[-1500:])
-        log(name, problems=t.problems, **t.notes)
-        yield 50
+    return run_cases(Over)

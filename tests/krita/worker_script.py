@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The real worker with prepared answers instead of a model. It notes what the model would have been asked."""
+
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+
+from kriter_worker.ask import Partner
+from kriter_worker.find import Eye
+from kriter_worker.talk import Krita
+from script import Script, plan
+
+OUT = Path(os.environ["KRITER_OUT"])
+BEE = [0.672, 0.165, 0.79, 0.325]
+
+
+def copy(*by):
+    return "copy", {"what": "the bee", "box": BEE, "places": [{"by": by}]}
+
+
+NOTHING_THERE = "copy", {**copy(0.1, 0)[1], "box": [0.02, 0.9, 0.08, 0.98]}
+ANSWERS = {
+    "copy the bee": plan("I copied the bee.", copy(0.1, 0.5)),
+    "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
+    "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
+    "what is it?": plan("It is a flower with a bee."),
+    "copy the moon": plan("Done.", NOTHING_THERE),
+    "copy both": plan("Done.", copy(-0.62, 0.55), NOTHING_THERE),
+}
+
+
+class Brain(Script):
+    def ask(self, text, picture=None, schema=None, words=None):
+        with open(OUT / "asked.jsonl", "a") as f:
+            f.write(json.dumps(text) + "\n")
+        asked = text.rsplit("They ask: ", 1)[-1]
+        if asked == "think for long":
+            for _ in range(3000):
+                words("")
+                time.sleep(0.02)
+        if asked == "die":
+            os._exit(3)
+        if asked == "go wrong":
+            raise ValueError("on purpose")
+        return super().ask(text, picture, schema, words)
+
+
+def answer(text):
+    asked = text.rsplit("They ask: ", 1)[-1]
+    return ANSWERS.get(asked, ANSWERS["copy the moon"])
+
+
+partner = Partner(Brain(answer, pause=0.01), Eye())
+Krita().serve({"ask": partner.ask})
