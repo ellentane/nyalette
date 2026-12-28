@@ -77,6 +77,12 @@ class Rect(NamedTuple):
         return [Rect(self.x0, y, self.x1, min(y + rows, self.y1)) for y in range(self.y0, self.y1, rows)]
 
     @classmethod
+    def around_points(cls, points, more=0):
+        """around all points, and `more` pixels on every side"""
+        low, high = np.floor(points.min(0) - more), np.ceil(points.max(0) + more)
+        return cls(*map(int, low[:2]), *map(int, high[:2]))
+
+    @classmethod
     def of(cls, mask):
         """around everything that is set in a mask"""
         ys, xs = np.nonzero(mask.any(1))[0], np.nonzero(mask.any(0))[0]
@@ -216,12 +222,16 @@ class Drawing:
         return small[ys[:, None], xs[None, :]]
 
     # ---- changing
-    def put(self, layer, rect, rgba):
-        """replaces a part of a layer"""
+    def file(self, numbers):
+        """puts something large where Krita finds it, and nobody else"""
         file = self.krita.folder / f"write-{next(self.names)}"
         with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-            f.write(np.ascontiguousarray(rgba, np.uint8))
-        self.krita.do("write", id=layer.id, rect=rect.wire, file=file.name)
+            f.write(np.ascontiguousarray(numbers))
+        return file.name
+
+    def put(self, layer, rect, rgba):
+        """replaces a part of a layer"""
+        self.krita.do("write", id=layer.id, rect=rect.wire, file=self.file(rgba.astype(np.uint8, copy=False)))
         old, inside = self.seen.get((layer.id, "work")), rect.both(self.all)
         self.changed(layer)
         if self.k == 1 and old is not None:  # no need to read again what we have just written
@@ -231,6 +241,14 @@ class Drawing:
             self.seen[layer.id, "work"] = new
         if not rect.empty:
             layer.bounds = layer.bounds.around(rect)
+
+    def draw(self, layer, brush, size, opacity, colour, lines):
+        """draws lines with one of Krita's brushes. lines: x, y and pressure of every point, in pixels"""
+        points = np.vstack([np.column_stack([x, 5.0 * np.arange(len(x))]) for x in lines])  # 5 ms each
+        how = {"brush": brush, "size": float(size), "opacity": float(opacity), "colour": int(colour)}
+        self.krita.do("strokes", id=layer.id, counts=[len(x) for x in lines], file=self.file(points), **how)
+        self.changed(layer)
+        layer.bounds = layer.bounds.around(Rect.around_points(points, size))
 
     def changed(self, *layers):
         """these have to be read again, and the picture too"""

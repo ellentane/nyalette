@@ -26,7 +26,7 @@ class FakeKrita:
         self.temporary = tempfile.TemporaryDirectory(prefix="fake-krita-")
         self.folder = Path(self.temporary.name)
         self.asked, self.marked, self.files = Counter(), None, 0
-        self.said = []
+        self.said, self.drawn = [], []
 
     def do(self, order, **details):
         self.asked[order] += 1
@@ -94,6 +94,28 @@ class FakeKrita:
         x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, self.work.w), min(y + h, self.work.h)
         if x1 > x0 and y1 > y0:
             rgba[y0:y1, x0:x1] = new[y0 - y : y1 - y, x0 - x : x1 - x]
+
+    def do_strokes(self, id, brush, size, opacity, colour, counts, file):
+        """round dots along every line, which is roughly what the ink brush does"""
+        file = self.folder / Path(file).name
+        points = np.fromfile(file, np.float64).reshape(-1, 4)
+        file.unlink()
+        assert sum(counts) == len(points)
+        layer, rgb = self.layer(id), [colour >> 16, colour >> 8 & 255, colour & 255]
+        lines = np.split(points, np.cumsum(counts)[:-1])
+        self.drawn.append({"brush": brush, "size": size, "opacity": opacity, "lines": lines})
+        for line in lines:
+            mask = np.zeros((self.work.h, self.work.w), np.float32)
+            way = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
+            close = np.linspace(0, way[-1], int(way[-1]) + 2)  # one dot every pixel
+            for x, y, pressure, _ in np.stack([np.interp(close, way, v) for v in line.T], 1):
+                r = size * pressure / 2
+                x0, y0 = (max(0, int(v - r - 1)) for v in (x, y))
+                part = mask[y0 : max(0, int(y + r + 2)), x0 : max(0, int(x + r + 2))]
+                ys, xs = np.ogrid[: part.shape[0], : part.shape[1]]
+                inside = r - np.hypot(xs + x0 + 0.5 - x, ys + y0 + 0.5 - y)
+                np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
+            scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
 
     def with_all(self, id):
         """a layer and everything in it"""

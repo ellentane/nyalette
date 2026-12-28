@@ -75,6 +75,27 @@ def another_colour(t):
 
 
 @case
+def lines(t):
+    """real strokes on a new layer, others only in the hole that the bee has left, and one undo for all"""
+    yield from t.ready()
+    ink = {"brush": "ink", "size": 0.006, "colour": "#203040"}
+    yield from t.have(
+        ["draw", {"layer": "Ink", "strokes": ["100,950,1 500,970,9 900,950,1"], **ink}],
+        ["remove", {"what": "the bee", "box": BEE, "mend": {"strokes": ["600,280,9 900,280,9"], **ink}}],
+    )
+    x, y, w, h = t.bounds("Ink")
+    t.check(abs(x - 160) < 5 and abs(x + w - 1440) < 5 and 24 < h < 40, f"the line is at {x, y, w, h}")
+    a = np.frombuffer(bytes(t.layer("Ink").pixelData(0, 1100, 1600, 100)), np.uint8).reshape(100, 1600, 4)
+    thick = (a[..., 3] > 100).sum(0)
+    t.check(thick[200] < 4 and 8 <= thick[800] <= 11, f"{thick[200]} and {thick[800]} pixels thick")
+    t.check((a[..., :3][a[..., 3] == 255] == [0x40, 0x30, 0x20]).all(), "another colour")
+    x, y, w, h = t.bounds("Bee")
+    t.check(x > 1090 and x + w < 1270 and y > 330 and h < 14, f"the repair is at {x, y, w, h}")
+    yield from t.undo()
+    t.same(t.before, state(t.doc), "after undo")
+
+
+@case
 def blend_modes(t):
     """a copy looks exactly like the object, however Krita mixed it"""
     modes = "normal multiply screen add linear_dodge darken lighten overlay soft_light"

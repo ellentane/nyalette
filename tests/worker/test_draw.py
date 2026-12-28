@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Drawing lines, along others and on their own, and mending those that a removal has interrupted."""
+
+import numpy as np
+import pytest
+from start import BEE, start, untouched
+
+import scene
+from kriter_worker import drawing
+
+LINE = {"brush": "ink", "size": 0.005, "colour": "#203040", "strokes": ["200,900,2 500,950,8 800,900,2"]}
+
+
+def middle(layer, x):
+    """at which height a line crosses a column"""
+    alpha = layer.rgba[:, x, 3].astype(float)
+    return (alpha * (np.arange(len(alpha)) + 0.5)).sum() / alpha.sum()
+
+
+def test_on_a_new_layer(eye):
+    krita, t = start(eye)
+    said = t.run("draw", {"layer": "Ink", **LINE})
+    ink = krita.work.layers[-1]
+    assert ink.name == "Ink" and untouched(krita)
+    assert said == "drew 1 strokes on 'Ink'"
+    [drawn] = krita.drawn
+    assert (drawn["brush"], drawn["size"], drawn["opacity"]) == ("ink", 8.0, 1.0)
+    solid = ink.rgba[ink.rgba[..., 3] == 255]
+    assert len(solid) > 1000 and (solid == [0x20, 0x30, 0x40, 255]).all()
+    assert middle(ink, 800) == pytest.approx(1140, abs=0.5)
+    assert middle(ink, 330) == pytest.approx(1080, abs=2)
+    thick = (ink.rgba[..., 3] > 127).sum(0)
+    assert thick[340] < 5 and 6 <= thick[800] <= 8
+    assert (t.area | (ink.rgba[..., 3] == 0)).all() and t.area.mean() < 0.02
+
+
+def test_on_a_layer_that_is_there(eye):
+    krita, t = start(eye)
+    t.run("draw", {"layer": "lines", **LINE, "opacity": 0.5})
+    assert untouched(krita, but="Lines")
+    assert len(krita.work.layers) == 4
+    old, new = krita.start["Lines"].rgba, krita.work["Lines"].rgba
+    assert (new[1140, 800] == [0x20, 0x30, 0x40, 128]).all()
+    assert (new[:1000] == old[:1000]).all()
+
+
+@pytest.mark.parametrize(
+    ("wrong", "why"),
+    [
+        ({"layer": "Paper"}, "'Paper' is locked"),
+        ({"size": 5}, "size has to be from 0 to 0.2"),
+        ({"brush": "crayon"}, "brush has to be one of"),
+        ({"strokes": ["500,500,5"]}, "at least 2 points"),
+        ({"strokes": []}, "at least 2 points"),
+        ({"strokes": ["here and there"]}, "every point is x,y,p"),
+        ({"colour": "blue"}, "colour has to be like"),
+    ],
+)
+def test_what_does_not_work(eye, wrong, why):
+    krita, t = start(eye)
+    with pytest.raises(ValueError, match=why):
+        t.run("draw", {"layer": "Ink", **LINE, **wrong})
+    assert untouched(krita) and len(krita.work.layers) == 4
+
+
+@pytest.mark.parametrize("times", [1, 2])
+def test_inking_a_sketch(eye, times, monkeypatch):
+    """also when it is looked at in a smaller version"""
+    monkeypatch.setattr(drawing, "LONG", 1600 // times)
+    d = scene.Drawing(1600, 1200)
+    d.layer("Paper", locked=True).rgba[:] = 255
+    way = [(200, 700), (500, 420), (900, 520), (1300, 300)]
+    scene.stroke(d.layer("Sketch"), way, 5, (120, 120, 130), taper=False)
+    krita, t = start(eye, d)
+    assert t.d.k == times
+    points = scene.curve(way)[::60]
+    points = points + np.random.default_rng(5).uniform(-7, 7, points.shape)
+    text = " ".join(f"{x / 1.6:.0f},{y / 1.2:.0f},6" for x, y in points)
+    t.run("draw", {"layer": "Ink", **LINE, "strokes": [text], "follow": True})
+    [line] = krita.drawn[0]["lines"]
+    line = line[(line[:, 0] > 205) & (line[:, 0] < 1295), :2]
+    off = np.hypot(*(line[:, None] - scene.curve(way)[None]).T).min(0)
+    assert off.max() < 1.5
+
+
+def interrupted():
+    """a ball that covers a part of the edge of a table. Both are on the same layer"""
+    d = scene.Drawing(1600, 1200)
+    d.layer("Paper", locked=True).rgba[:] = 255
+    colour, lines = d.layer("Colour"), d.layer("Lines")
+    scene.stroke(lines, [(150, 800), (1450, 812)], 8, taper=False)
+    table = lines.rgba.copy()
+    ball = scene.ring(800, 700, 160, 160)
+    lines.rgba[np.hypot(*(np.mgrid[:1200, :1600] - np.array([700, 800])[:, None, None])) < 160] = 0
+    scene.fill(colour, ball, (220, 90, 80))
+    scene.stroke(lines, ball, 7, closed=True)
+    return d, table
+
+
+def test_mending_a_line(eye):
+    d, table = interrupted()
+    krita, t = start(eye, d)
+    line = {**LINE, "strokes": ["380,666,9 500,671,9 620,674,9"], "colour": "#222028"}
+    said = t.run("remove", {"what": "the ball", "box": [0.395, 0.445, 0.605, 0.72], "mend": line})
+    assert said == "removed the ball from Colour, Lines; drew 1 strokes on 'Lines'"
+    assert not krita.work["Colour"].rgba.any()
+    lines, hole = krita.work["Lines"].rgba, t.holes[t.d.named("Lines")]
+    assert (lines == krita.start["Lines"].rgba)[~hole].all()
+    apart = np.abs(lines[..., 3].astype(int) - table[..., 3])
+    assert (apart > 128)[:, 600:1000].sum() < 900  # it is a little thicker or thinner than the old one
+    assert ((lines[..., 3] > 0).any(0))[160:1440].all(), "there is still a gap"
+    assert (t.area | (lines == krita.start["Lines"].rgba).all(-1)).all()
+
+
+def test_a_later_step_stays_in_the_hole_as_well(eye):
+    krita, t = start(eye)
+    t.run("remove", {"what": "the bee", "box": BEE})
+    t.run("draw", {"layer": "Bee", **LINE, "strokes": ["600,250,8 900,250,8"]})
+    hole = t.holes[t.d.named("Bee")]
+    assert krita.work["Bee"].rgba[hole].any() and not krita.work["Bee"].rgba[~hole].any()
+
+
+def test_beyond_the_edge(eye):
+    krita, t = start(eye)
+    t.run("draw", {"layer": "Ink", **LINE, "strokes": ["-100,500,9 1100,500,9"]})
+    assert (krita.work.layers[-1].rgba[600, :, 3] == 255).all()

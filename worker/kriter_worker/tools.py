@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage as ndi
 
-from . import find
+from . import find, pen
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
@@ -32,17 +32,41 @@ def fields(need, **properties):
 
 
 BOX = {**several(NUMBER, 4), "description": "tight box around the object: left, top, right, bottom"}
+STROKES = {
+    "brush": {**TEXT, "enum": ["ink", "pencil", "soft", "marker"]},
+    "size": {
+        **NUMBER,
+        "description": "width at full pressure, fraction of the picture's width; a pencil line is about "
+        "0.004, bold ink about 0.008",
+    },
+    "colour": TEXT,
+    "opacity": NUMBER,
+    "strokes": {
+        **several(TEXT),
+        "description": "one text per stroke, points separated by spaces, each point x,y,p: x and y in "
+        "thousandths of the picture (0 to 1000), p is pressure 0 to 9, for example "
+        '"120,340,2 180,322,6 260,330,3". The curve through the points is smooth, so few points are enough; '
+        "let pressure rise and fall",
+    },
+    "follow": {
+        **YES_OR_NO,
+        "description": "pull every stroke exactly onto the existing line it runs along; use it to ink, "
+        "strengthen or clean up lines",
+    },
+}
 
 # The words here are read by the model. They are the ones that were tried on the 22 requests.
 SPEC = {
     "remove": (
         "Remove an object. Its exact lines and paint are found inside the box; what other layers show behind "
-        "it stays.",
+        "it stays. If it interrupts a line of something else, redraw that line with mend; only the hole is "
+        "painted.",
         fields(
             ["what", "box"],
             what=TEXT,
             box=BOX,
             layer={**TEXT, "description": "only on this layer"},
+            mend=fields(["brush", "size", "colour", "strokes"], **STROKES),
         ),
     ),
     "copy": (
@@ -102,6 +126,14 @@ SPEC = {
             },
             only_on={**BOX, "description": "box of the object to stay inside"},
             under={**TEXT, "description": "a new layer goes below this layer instead of on top"},
+        ),
+    ),
+    "draw": (
+        "Draw smooth strokes with a real Krita brush.",
+        fields(
+            ["layer", "brush", "size", "colour", "strokes"],
+            layer={**TEXT, "description": "an existing layer or the name of a new one"},
+            **STROKES,
         ),
     ),
     "layer": (
@@ -167,6 +199,7 @@ DOING = {
     "move": "Moving the {what}",
     "recolour": "Recolouring the {what}",
     "paint": "Painting on {layer}",
+    "draw": "Drawing on {layer}",
     "layer": "Changing the layer {layer}",
 }
 
@@ -347,11 +380,22 @@ class Tools:
         return layer
 
     # ---- the tools
-    def remove(self, what, box, layer=None):
+    def remove(self, what, box, layer=None, mend=None):
         found = self.find(box, layer)
         self.free(found.masks)
         self.cut(found, gone=True)
-        return f"removed {what} from {', '.join(x.name for x in found.masks)}"
+        said = f"removed {what} from {', '.join(x.name for x in found.masks)}"
+        if mend:
+            layer = max(reversed(found.masks), key=lambda x: self.cut_lines(found, x))
+            said += f"; drew {self.draw_on(layer, **mend)} strokes on {layer.name!r}"
+        return said
+
+    def cut_lines(self, found, layer):
+        """how many pixels of other lines end at what was taken away from this layer"""
+        if layer in found.painted:
+            return -1  # there it is all paint
+        hole = found.masks[layer]
+        return (find.wider(hole, 1) & ~hole & (self.d.small(layer)[..., 3] > 0)).sum()
 
     def copy(self, what, box, places):
         found = self.find(box)
@@ -446,8 +490,7 @@ class Tools:
             raise ValueError("an area needs at least 3 points")
         points = np.array(points, float) * [self.d.w, self.d.h]
         blur = softness * self.d.w
-        low, high = np.floor(points.min(0) - 3 * blur), np.ceil(points.max(0) + 3 * blur)
-        rect = Rect(*low.astype(int), *high.astype(int)).both(self.d.all)
+        rect = Rect.around_points(points, 3 * blur).both(self.d.all)
         if rect.empty:
             raise ValueError("this area is outside the picture")
         inside = None
@@ -471,6 +514,42 @@ class Tools:
         if not done:
             raise ValueError("this area does not reach what it should stay inside of")
         return f"painted on {target.name!r}"
+
+    def draw(self, layer, **how):
+        return f"drew {self.draw_on(self.layer_for(layer), **how)} strokes on {layer!r}"
+
+    def draw_on(self, layer, brush, size, colour, strokes, opacity=1, follow=False):
+        """returns how many strokes it were. Where something was taken away, only the hole is painted"""
+        between(size, 0, 0.2, "size")
+        between(opacity, 0.004, 1, "opacity")
+        red, green, blue = colour_of(colour).astype(int)
+        lines, size, k = self.lines(strokes, follow), max(1, size * self.d.w), self.d.k
+        reached, hole = pen.reached([x / k for x in lines], size / k, self.d.shape), self.holes.get(layer)
+        before = []
+        if hole is not None:
+            before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
+            reached &= hole
+        self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
+        for part, old in before:
+            new, inside = np.zeros((part.h, part.w, 1), bool), part.both(self.d.all)
+            if not inside.empty:
+                new[inside.moved(-part.x0, -part.y0).cut] = self.d.enlarge(hole, inside)[..., None]
+            self.d.put(layer, part, np.where(new, self.d.crop(layer, part), old))
+        self.area |= reached
+        return len(lines)
+
+    def lines(self, texts, follow):
+        """what the model has written as smooth lines in full size"""
+        lines = [x for x in (pen.read(text, self.d.w, self.d.h) for text in texts) if len(x) > 1]
+        if not lines:
+            raise ValueError("a stroke needs at least 2 points")
+        k = self.d.k
+        lines = [pen.smooth(x, pen.STEP * k) for x in lines]
+        if follow:
+            dark, reach = pen.darkness(self.rgb), max(1, round(0.011 * self.d.shape[1]))
+            size, half = np.array([k, k, 1]), np.array([0.5, 0.5, 0])  # the middle of the first pixel is at 0
+            lines = [(pen.follow(x / size - half, dark, reach) + half) * size for x in lines]
+        return lines
 
     def layer(self, layer, rename=None, put=None, **settings):
         if not settings and rename is None and put is None:
