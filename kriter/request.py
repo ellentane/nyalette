@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, QObject, QTimer, pyqtSignal
+from PyQt6.QtCore import QCoreApplication, QObject, QTimer, QUuid, pyqtSignal
 from PyQt6.sip import isdeleted
 
 from krita import Krita
@@ -35,10 +35,22 @@ COLOURS = (
 BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
 WRONG = "Something in Kriter went wrong. Your drawing is as it was."
 KEPT = "Kept. One Ctrl+Z takes all of it back."
-SNAPS = " Your brush now snaps to the vanishing points; {how} switches that off."
+SNAPS = "Your brush now snaps to the vanishing points; {how} switches that off."
 TAKEN = "Taken back."
-PAINTED = "Where you have painted since, yours stays."
+NOTHING = "Nothing changed. It was like that already."
+MEANWHILE = {  # what you did while Kriter was working, and what became of its part
+    "clash": "Where you have painted since, yours stays.",
+    "gone": "You deleted {names}, so what Kriter did there is left out.",
+    "locked": "You locked {names}, so what Kriter did there is left out.",
+    "moved": "You moved {names}, so what Kriter did there is left out.",
+    "yours": "What you have changed about {names} stays.",
+}
 UNDECIDED = "not decided yet"
+
+
+def arrived(report):
+    """is anything of the edit in the drawing? Not if it was like that already, or if you are in its way"""
+    return any(report[x] for x in ("added", "changed", "guides"))
 
 
 @dataclass
@@ -56,7 +68,8 @@ class Turn:
     you: str
     steps: list[Step] = field(default_factory=lambda: [Step("Looking at the drawing")])
     words: str = ""  # Kriter's answer
-    note: str = ""  # what you should know about it
+    hints: list[str] = field(default_factory=list)  # what the worker has found out about it
+    note: str = ""  # what you should know at the moment
     became: str = UNDECIDED  # the same for the model
 
 
@@ -138,7 +151,7 @@ class Request(QObject):
         self.edit = []  # the turns that this edit is about: the first words, then the changes
         self.kept, self.under = b"", b""  # the undo step of the last edit you kept, and the one before it
         self.kept_in = None  # the turn in which that was
-        self.kept_note = KEPT
+        self.kept_note, self.snaps = KEPT, False  # snaps: with it your brush began to snap to guides
 
     @property
     def open(self):
@@ -172,7 +185,7 @@ class Request(QObject):
         if self.state != "working":
             return
         self.kriter.free(self, stop=True)
-        self.turn.note, self.turn.became = "Stopped.", "they stopped you"
+        self.turn.hints, self.turn.became = ["Stopped."], "they stopped you"
         self._finish()
 
     def keep(self):
@@ -233,7 +246,7 @@ class Request(QObject):
             if note != turn.note:
                 turn.note = note
                 turn.became = "they took it back" if note == TAKEN else "they kept it"
-                if self.kept_note != KEPT:
+                if self.snaps:
                     self.helper.call("kr_snap", self.doc, note != TAKEN)
                 self.changed.emit()
 
@@ -267,18 +280,19 @@ class Request(QObject):
         yield Until(lambda: self.end, FOREVER)
         self.kriter.free(self)
         if self.end["what"] == "done":
-            self.turn.words = self.end["message"]
-            if self.end["changed"]:
+            self.turn.words, self.turn.hints = self.end["message"], self.end["notes"]
+            if self.end["edit"]:
                 yield from self._offer()
+                return
             self.turn.became = "that was all"
         else:
-            self.turn.note, self.turn.became = self.end.get("why", "Stopped."), "it did not work"
+            self.turn.hints, self.turn.became = [self.end.get("why", "Stopped.")], "it did not work"
         self._finish()
 
     def _finish(self):
         """nothing new came of it. If you were looking at an edit, you are again"""
         if not self.shown:
-            self._over(self.turn.note, self.turn.became)
+            self._over(" ".join(self.turn.hints), self.turn.became)
             return
         self._tidy(self.host)
         self.host = None
@@ -290,7 +304,14 @@ class Request(QObject):
     def _offer(self):
         """over the canvas until you have decided, always on top of the drawing as it is at the moment"""
         while True:
-            if (yield from self._put_over()):
+            shown = yield from self.copies.show()
+            meanwhile = list(self._meanwhile(shown.report))
+            if not arrived(shown.report):
+                self._tidy(shown)
+                self._over(" ".join(meanwhile) or NOTHING, "nothing changed")
+                return
+            if (yield from self._put_over(shown)):
+                self.turn.note = " ".join([*self.turn.hints, *meanwhile])
                 self.copies.accept()  # not earlier: until you see it, Stop brings back what was before
                 self.state = "showing"
                 self.changed.emit()
@@ -300,19 +321,24 @@ class Request(QObject):
                 last = now
                 yield PAUSE
 
-    def _put_over(self):
+    def _put_over(self, shown):
         """False if you have painted while it was being prepared"""
-        shown = yield from self.copies.show()
         with otherwise(lambda: self._tidy(shown)):
             fits = yield from self.preview.show(shown)
         self._tidy(self.shown if fits else shown)
-        if fits:
-            self.shown = shown
-            if shown.report["clash"]:
-                self.turn.note = PAINTED
-            elif self.turn.note == PAINTED:
-                self.turn.note = ""
+        self.shown = shown if fits else self.shown
         return fits
+
+    def _meanwhile(self, report):
+        """what of the edit doesn't fit any more, because of something that you have done since"""
+        for what, text in MEANWHILE.items():
+            if report[what]:
+                yield text.format(names=" and ".join(map(self._name_of, report[what])))
+
+    def _name_of(self, layer):
+        """as you call it now, or as you did before you deleted it"""
+        found = (d.nodeByUniqueID(QUuid(layer)) for d in (self.doc, self.copies.start))
+        return next((x.name() for x in found if x), "a layer")
 
     def _keep(self):
         self.under = top_step(self.helper, self.doc)
@@ -321,12 +347,14 @@ class Request(QObject):
         report = yield from self.copies.keep(f"Kriter: {name}")
         yield idle(self.helper, self.doc)
         self.kept, self.kept_in = top_step(self.helper, self.doc), self.turn
-        self.kept_note = KEPT
-        if report["guides"] and self.helper.call("kr_snap", self.doc, 1) == 1:
+        self.snaps = bool(report["guides"]) and self.helper.call("kr_snap", self.doc, 1) == 1
+        said = [KEPT] if arrived(report) else []
+        said += self._meanwhile(report)
+        if self.snaps:
             action = Krita.instance().action("toggle_assistant")
             key = action.shortcut().toString() if action else ""
-            option = f"its option {Krita.krita_i18n('Snap to Assistants')!r}"
-            self.kept_note += SNAPS.format(how=key or option)
+            said.append(SNAPS.format(how=key or f"its option {Krita.krita_i18n('Snap to Assistants')!r}"))
+        self.kept_note = " ".join(said) or NOTHING
         self._over(self.kept_note, "they kept it")
 
     def _undo(self):

@@ -85,10 +85,10 @@ class Person(Case):
         self.check(self.request.state == "working", f"it doesn't work on {words!r}")
         yield from self.becomes(then)
 
-    def have(self, *steps, keep=True):
+    def have(self, *steps, keep=True, then="showing"):
         """asks for something and keeps it. steps: the plan that the model would make of it"""
         (OUT / "steps.json").write_text(json.dumps(steps))
-        yield from self.ask("carry it out")
+        yield from self.ask("carry it out", then)
         if keep:
             self.click(self.panel.keep)
             yield from self.becomes("idle")

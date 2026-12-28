@@ -202,6 +202,56 @@ def you_drew_there(t):
 
 
 @case
+def meanwhile(t):
+    """what you do yourself in the same place stays, and Kriter says so"""
+    bee = ["remove", {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325]}]
+    petals = ["recolour", {"what": "it", "box": [0.21, 0.11, 0.565, 0.905], "colour": "#3060d0"}]
+    name = ["layer", {"layer": "Bee", "rename": "Biene"}]
+    out = "{} Bee, so what Kriter did there is left out."
+    yield from t.ready()
+
+    def ends(what, note, keep=False):
+        if keep:
+            t.click(t.panel.keep)
+        yield from t.becomes("idle")
+        yield t.idle()
+        t.check(t.reads()[-1] == note, f"{what}: {t.reads()[-1]!r}")
+
+    yield from t.have(bee, keep=False)
+    t.layer("Bee").setLocked(True)
+    yield from ends("locked", out.format("You locked"), keep=True)
+    t.layer("Bee").setLocked(False)
+
+    yield from t.have(bee, petals, keep=False)
+    t.layer("Bee").setLocked(True)
+    yield from ends("one of two locked", f"{r.KEPT} {out.format('You locked')}", keep=True)
+    now, was = ({n["name"]: n["pixels"] for n in x["layers"]} for x in (state(t.doc), t.before))
+    t.check([x for x in was if was[x] != now[x]] == ["Colour"], "the wrong layers changed")
+    yield from t.undo()
+    t.layer("Bee").setLocked(False)
+
+    yield from t.have(petals, keep=False)
+    paint(t.view, t.doc.nodeByName("Colour"), [(560, 400), (680, 420)], size=30, colour="#20a040")
+    yield until(lambda: t.request.preview.old, 3)
+    yield until(lambda: not t.request.preview.old, 5)
+    yield 100
+    t.check(t.reads()[-1] == r.MEANWHILE["clash"], f"you painted there: {t.reads()[-1]!r}")
+    yield from ends("painted", f"{r.KEPT} {r.MEANWHILE['clash']}", keep=True)
+    yield from t.undo(2)
+    t.same(t.before, state(t.doc), "after undo")
+
+    yield from t.have(name, keep=False)
+    t.layer("Bee").setName("Hummel")
+    yield from ends("renamed", "What you have changed about Hummel stays.", keep=True)
+    t.layer("Hummel").setName("Bee")
+
+    yield from t.have(bee, keep=False)
+    t.layer("Bee").remove()
+    yield from ends("deleted", out.format("You deleted"))
+    t.check(not t.panel.choice.isVisible(), "there is nothing left to keep, but the buttons are there")
+
+
+@case
 def stop(t):
     yield from t.ready()
     yield from t.ask("copy the bee")

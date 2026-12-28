@@ -197,7 +197,7 @@ class Partner:
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
-            words, scope, plan = self.think(krita, steps, said, sent)
+            words, _, plan = self.think(krita, steps, said, sent)
             first = steps.n
             wrong = self.carry_out(krita, tools, steps, plan)
             if not wrong:
@@ -210,8 +210,7 @@ class Partner:
             steps.back(first)
             said = f"{wrong}\nNothing was changed. Send the whole corrected answer again."
             sent = None  # it has seen the picture
-        changed = bool(plan) and bool(drawing.edited())
-        krita.tell("done", message=words, scope=scope, changed=changed)
+        krita.tell("done", message=words, edit=bool(plan), notes=[])
 
     def think(self, krita, steps, said, picture):
         start = time.monotonic()

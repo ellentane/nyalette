@@ -50,8 +50,8 @@ def test_a_request(eye):
     assert krita.said[-1] == {
         "what": "done",
         "message": "I copied the bee.",
-        "scope": "object",
-        "changed": True,
+        "edit": True,
+        "notes": [],
     }
     assert [x.name for x in krita.work.layers][-1] == "Copy of bee"
     written = [m["text"] for m in krita.said if m["what"] == "words"]
@@ -63,7 +63,7 @@ def test_a_request(eye):
 
 def test_only_an_answer(eye):
     krita = ask(eye, plan("It is a flower."))
-    assert krita.said[-1]["changed"] is False
+    assert krita.said[-1]["edit"] is False
     assert krita.work.layers[-1].name == krita.start.layers[-1].name
 
 
@@ -93,7 +93,7 @@ def test_an_answer_that_makes_no_sense(eye, answer):
 def test_a_tool_that_does_not_exist(eye):
     krita = ask(eye, plan("Done.", ("erase", {"what": "x"})), plan("I copied the bee.", COPY))
     assert "there is no tool 'erase'" in krita.brain.asked[1][0]
-    assert krita.said[-1]["changed"]
+    assert krita.said[-1]["edit"]
 
 
 def test_a_message_that_is_still_being_written():

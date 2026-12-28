@@ -4,7 +4,8 @@
 import numpy as np
 
 from cases import case, run_cases
-from inside import box, kids, state
+from inside import box, differences, kids, state
+from kriter.request import NOTHING
 from person import Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -57,6 +58,22 @@ def shading_in_a_group(t):
     t.check((red, green, blue) == (0x40, 0x20, 0x60), f"{red, green, blue}")
     yield from t.undo()
     t.same(t.before, state(t.doc), "after undo")
+
+
+@case
+def only_settings(t):
+    """nothing is painted, and still there is something to keep"""
+    yield from t.ready()
+    bee = {"layer": "Bee"}
+    settings = ("rename", "Biene"), ("opacity", 0.5), ("put", "bottom"), ("visible", False), ("locked", True)
+    for name, new in settings:
+        yield from t.have(["layer", {**bee, name: new}])
+        t.check(differences(t.before, state(t.doc)), f"{name} hasn't arrived")
+        yield from t.undo()
+        t.same(t.before, state(t.doc), f"after the undo of {name}")
+    yield from t.have(["layer", {**bee, "opacity": 1}], keep=False, then="idle")
+    t.check(t.reads()[-1] == NOTHING and not t.panel.choice.isVisible(), f"{t.reads()[-1]}")
+    t.check(t.request.shown is None and t.request.copies is None, "hidden copies are still there")
 
 
 @case
