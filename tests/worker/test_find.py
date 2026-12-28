@@ -109,12 +109,12 @@ def test_where_the_object_is_painted():
     assert find.painted_into(np.zeros_like(paper), outline) is None
 
 
-def test_the_model_sees_a_bee(eye):
+def test_the_model_sees_a_bee(real_eye):
     d = scene.read(scene.make("flower"))
     rgb = scene.flat(d)[..., :3]
     bee = d["Bee"].rgba[..., 3] > 0
     ys, xs = np.nonzero(bee)
-    outline = eye.outline(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
+    outline = real_eye.outline(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
     assert (outline & bee).sum() / (outline | bee).sum() > 0.85
 
 
@@ -130,7 +130,7 @@ print(used() - before)
 """
 
 
-def test_it_gives_memory_back(eye):
+def test_it_gives_memory_back(real_eye):
     around = {**os.environ, "PYTHONPATH": str(Path(find.__file__).parents[1])}
     r = subprocess.run([sys.executable, "-c", LOOK], env=around, capture_output=True, text=True, check=True)
     assert int(r.stdout) < 700  # megabytes, for as long as Krita is open
