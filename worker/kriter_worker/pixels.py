@@ -6,6 +6,7 @@ each colour is multiplied with its alpha first ("light"), in floating point.
 """
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -51,17 +52,25 @@ def lay(piece, below):
     return out
 
 
+def exact(scale=1.0, rotate=0.0, mirror=False):
+    """does every pixel stay what it was?"""
+    return scale == 1 and not rotate
+
+
 def placed(piece, rect, about, to, room, scale=1.0, rotate=0.0, mirror=False):
     """moves a piece of light that lies at rect. The point `about` ends up at `to`, everything else is scaled,
     turned (degrees clockwise) and mirrored around it. Returns its new place, at most as large as room, and
-    the piece there. Without scaling and turning every pixel stays exactly what it was."""
-    if scale == 1 and not rotate:
+    the piece there. Without scaling and turning every pixel stays exactly what it was, and then there
+    may be no room given, which means no limit."""
+    if not 0.01 <= scale <= 100:
+        raise ValueError(f"scale has to be between 0.01 and 100, not {scale}")
+    if exact(scale, rotate):
         x, y = round(to[0] - about[0]), round(to[1] - about[1])
         if mirror:
             piece = piece[:, ::-1]
             rect = Rect(round(2 * about[0]) - rect.x1, rect.y0, round(2 * about[0]) - rect.x0, rect.y1)
         new = rect.moved(x, y)
-        seen = new.both(room)
+        seen = new.both(room) if room else new
         return seen, piece[seen.moved(-new.x0, -new.y0).cut]
 
     a = math.radians(rotate)
@@ -82,12 +91,12 @@ def placed(piece, rect, about, to, room, scale=1.0, rotate=0.0, mirror=False):
         rect = rect.grown(2)
     back = np.linalg.inv(there)
     first = back @ (np.array([new.x0, new.y0]) + 0.5 - to) + about - 0.5 - [rect.x0, rect.y0]
-    out = np.dstack(
-        [
-            ndi.affine_transform(piece[..., c], back[::-1, ::-1], first[::-1], (new.h, new.w), order=3)
-            for c in range(4)
-        ]
-    )
+
+    def turned(c):
+        return ndi.affine_transform(piece[..., c], back[::-1, ::-1], first[::-1], (new.h, new.w), order=3)
+
+    with ThreadPoolExecutor(4) as at_once:
+        out = np.dstack(list(at_once.map(turned, range(4))))
     alpha = out[..., 3] = out[..., 3].clip(0, 1)
     out[..., :3] = out[..., :3].clip(0, 255 * alpha[..., None])
     return new, out

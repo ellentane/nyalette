@@ -8,7 +8,7 @@ import hashlib
 import io
 import os
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -21,13 +21,15 @@ FINE = 3  # strokes are drawn three times as large and averaged down, which give
 INK, WHITE = (34, 32, 40), (255, 255, 255)
 
 
-@dataclass
+@dataclass(eq=False)
 class Layer:
     name: str
     rgba: np.ndarray  # height x width x 4, 8 bit, not premultiplied, as Krita keeps it
     visible: bool = True
     locked: bool = False
     opacity: float = 1.0
+    depth: int = 1  # everything that is in a group comes right after it and is one deeper
+    type: str = "KisPaintLayer"
 
 
 @dataclass
@@ -35,6 +37,14 @@ class Drawing:
     w: int
     h: int
     layers: list[Layer] = field(default_factory=list)  # from the bottom to the top
+
+    def group(self, name, *inside):
+        """puts these layers into a group, where the first of them was"""
+        inside = [self[x] for x in inside]
+        at = self.layers.index(inside[0])
+        new = Layer(name, np.zeros_like(inside[0].rgba), type="KisGroupLayer")
+        self.layers = [x for x in self.layers if x not in inside]
+        self.layers[at:at] = [new, *(replace(x, depth=2) for x in inside)]
 
     def layer(self, name, **more) -> Layer:
         self.layers.append(Layer(name, np.zeros((self.h, self.w, 4), np.uint8), **more))

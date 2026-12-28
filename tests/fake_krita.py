@@ -53,14 +53,14 @@ class FakeKrita:
                 {
                     "id": x.id,
                     "name": x.name,
-                    "type": "KisPaintLayer",
-                    "depth": 1,
+                    "type": x.type,
+                    "depth": x.depth,
                     "visible": x.visible,
                     "locked": x.locked,
                     "opacity": round(x.opacity * 255),
                     "blend": "normal",
                     "bounds": [int(v) for v in b],
-                    "plain": True,
+                    "plain": x.type == "KisPaintLayer",
                 }
             )
         return {"w": self.work.w, "h": self.work.h, "active": self.active, "layers": rows}

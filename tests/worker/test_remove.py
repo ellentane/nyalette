@@ -3,12 +3,10 @@
 
 import numpy as np
 import pytest
-from start import BEE, FLOWER, start, untouched
+from start import BEE, FLOWER, THERE, start, untouched
 
 import scene
 from kriter_worker import find
-
-THERE = [0.437, 0.405, 0.539, 0.555]  # the bee in the meadow
 
 
 def apart(a, b):

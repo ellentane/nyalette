@@ -77,7 +77,8 @@ def test_a_flow_waits_without_blocking(tmp_path):
     assert r.row("flow")["failed"] == ["on purpose"]
 
 
-PARTS = {"keep": 2, "host": 2, "preview": 2, "request": 4}  # in how many Kritas the cases of a job run
+# in how many Kritas the cases of a job run
+PARTS = {"keep": 2, "host": 2, "preview": 2, "request": 4, "tools": 2}
 
 
 def shared(job):
@@ -125,6 +126,11 @@ def test_preview(case, name):
 @pytest.mark.parametrize("name", shared("request"))
 def test_request(case, name):
     assert case("request", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("tools"))
+def test_tools(case, name):
+    assert case("tools", name)["problems"] == []
 
 
 def test_the_line_to_the_worker(tmp_path):

@@ -51,6 +51,8 @@ class Brain(Script):
 
 def answer(text):
     asked = text.rsplit("They ask: ", 1)[-1]
+    if asked == "carry it out":
+        return plan("Done.", *json.loads((OUT / "steps.json").read_text()), scope="anywhere")
     return ANSWERS.get(asked, ANSWERS["copy the moon"])
 
 

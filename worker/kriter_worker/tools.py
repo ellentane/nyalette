@@ -2,6 +2,7 @@
 """What the model may do to the hidden copy. It says which object and what should happen; finding the exact
 pixels and changing them is done here. Coordinates are fractions of the picture."""
 
+import functools
 import re
 from dataclasses import dataclass
 
@@ -11,7 +12,7 @@ from scipy import ndimage as ndi
 from . import find
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
-from .pixels import lay, light, on_white, placed, stretch
+from .pixels import exact, lay, light, on_white, placed, stretch
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -60,6 +61,20 @@ SPEC = {
             ),
         ),
     ),
+    "move": (
+        "Move, enlarge, shrink, turn or mirror an object where it is. Give a layer without a box to take "
+        "everything on that layer.",
+        fields(
+            ["what"],
+            what=TEXT,
+            box=BOX,
+            layer=TEXT,
+            by={**several(NUMBER, 2), "description": "how far to move: right, down"},
+            scale=NUMBER,
+            rotate=NUMBER,
+            mirror=YES_OR_NO,
+        ),
+    ),
 }
 
 KINDS = {"number": (int, float), "string": str, "boolean": bool, "array": list, "object": dict}
@@ -103,6 +118,7 @@ def short(what, most=40):
 DOING = {
     "remove": "Removing the {what}",
     "copy": "Copying the {what}",
+    "move": "Moving the {what}",
 }
 
 
@@ -172,13 +188,12 @@ class Tools:
 
     def find(self, box, layer=None) -> Found:
         """what belongs to the object in the box, on every visible layer or on one"""
-        only = self.d.named(layer) if layer else None
-        if only and not only.visible:
-            raise ValueError(f"{only.name!r} is hidden; show it first")
+        layers = self.d.within(self.d.named(layer)) if layer else [x for x in self.d.layers if x.plain]
+        visible = [x for x in layers if x.visible]
+        if layer and not visible:
+            raise ValueError(f"{layer!r} is hidden; show it first")
         found = Found(self.outline(box), {}, set())
-        for x in self.d.layers:
-            if not x.plain or not x.visible or (only and x is not only):
-                continue
+        for x in visible:
             pixels = self.d.small(x)
             painted = find.painted_into(pixels, found.outline)
             if painted:
@@ -214,11 +229,15 @@ class Tools:
             rect = self.d.full(found.rect(x))
             out[x] = rect, light(self.d.crop(x, rect), self.weight(found, x, rect))
             around = around.around(rect)
-        return out, np.array([(around.x0 + around.x1) / 2, (around.y0 + around.y1) / 2])
+        return out, around.middle
 
-    def cut(self, found):
-        """takes the object away. Out of a painting it can't just disappear: something is painted there"""
+    def cut(self, found, gone=False):
+        """takes the object away. Out of a painting it can't just disappear: something is painted there.
+        gone: for good, so that lines which end at its outline now may be repaired inside of it"""
         for x, mask in found.masks.items():
+            hole = mask | found.outline if gone else mask
+            self.holes[x] = self.holes.get(x, False) | hole
+            self.area |= hole
             if x in found.painted:
                 self.paint_over(x, find.wider(mask, round(max(mask.shape) / find.DOTS)))
                 continue
@@ -229,7 +248,7 @@ class Tools:
 
     def paint_over(self, layer, hole):
         new = fill(on_white(self.d.small(layer)), hole)
-        rect = self.d.full(Rect.of(hole).grown(2))
+        rect = self.d.full(Rect.of(hole).grown(3))
         there = self.smooth(hole, rect)[..., None]
         colours = stretch(new, self.d.k, rect)
         self.lay(layer, rect, np.dstack([colours * there, there]))
@@ -257,11 +276,7 @@ class Tools:
     def remove(self, what, box, layer=None):
         found = self.find(box, layer)
         self.free(found.masks)
-        self.cut(found)
-        for x, mask in found.masks.items():
-            hole = mask | found.outline
-            self.holes[x] = self.holes.get(x, False) | hole
-            self.area |= hole
+        self.cut(found, gone=True)
         return f"removed {what} from {', '.join(x.name for x in found.masks)}"
 
     def copy(self, what, box, places):
@@ -270,8 +285,50 @@ class Tools:
         new = self.d.add(f"Copy of {short(what)}")
         for p in places:
             to = middle + np.array(p["by"]) * [self.d.w, self.d.h]
-            how = {k: p[k] for k in ("scale", "rotate", "mirror") if p.get(k)}
+            how = {k: v for k, v in p.items() if k != "by"}
             for x, (rect, piece) in pieces.items():
                 piece = piece * (x.opacity / 255) if x.opacity < 255 else piece
                 self.lay(new, *placed(piece, rect, middle, to, self.room, **how))
         return f"{len(places)} copies of {what} on layer {new.name!r}"
+
+    def move(self, what, box=None, layer=None, by=None, **how):
+        if by is None and not how:
+            raise ValueError("say how it should change: by, scale, rotate or mirror")
+        by = np.array(by or [0, 0]) * [self.d.w, self.d.h]
+        if box:
+            found = self.find(box, layer)
+            self.free(found.masks)
+            pieces, middle = self.pieces(found)
+            self.cut(found)
+            for x, (rect, piece) in pieces.items():
+                self.lay(x, *placed(piece, rect, middle, middle + by, self.room, **how))
+        elif layer:
+            self.move_all(layer, by, how)
+        else:
+            raise ValueError("give a box or a layer")
+        return f"moved {what}"
+
+    def move_all(self, name, by, how):
+        """everything on a layer or in a group, also what lies outside the picture"""
+        layers = {}
+        for x in self.d.within(self.d.named(name)):
+            drawn = Rect.of(self.d.crop(x, x.bounds)[..., 3]) if not x.bounds.empty else x.bounds
+            if not drawn.empty:
+                layers[x] = drawn.moved(x.bounds.x0, x.bounds.y0)
+        if not layers:
+            raise ValueError(f"there is nothing on {name!r}")
+        self.free(layers)
+        around = functools.reduce(Rect.around, layers.values())
+        same = exact(**how)
+        for x, rect in layers.items():  # one after the other, they can be large
+            rgba = self.d.crop(x, rect)
+            self.touch(rect, rgba[..., 3] > 0)
+            self.d.put(x, rect, np.zeros_like(rgba))
+            piece = rgba if same else light(rgba)
+            room = None if same else self.room.around(around)
+            new, piece = placed(piece, rect, around.middle, around.middle + by, room, **how)
+            if same:
+                self.d.put(x, new, piece)
+                self.touch(new, piece[..., 3] > 0)
+            else:
+                self.lay(x, new, piece)

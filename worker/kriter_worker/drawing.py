@@ -39,6 +39,10 @@ class Rect(NamedTuple):
         return self.w == 0 or self.h == 0
 
     @property
+    def middle(self):
+        return np.array([(self.x0 + self.x1) / 2, (self.y0 + self.y1) / 2])
+
+    @property
     def cut(self):
         """for taking this part out of an array"""
         return slice(self.y0, self.y0 + self.h), slice(self.x0, self.x0 + self.w)
@@ -135,6 +139,15 @@ class Drawing:
         """the group or layer that this one is in, if any"""
         before = self.layers[: self.layers.index(layer)]
         return next((x for x in reversed(before) if x.depth < layer.depth), None)
+
+    def within(self, layer):
+        """the paint layers of a group, or the layer itself"""
+        rest = self.layers[self.layers.index(layer) + 1 :]
+        all = [layer, *itertools.takewhile(lambda x: x.depth > layer.depth, rest)]
+        for x in all:
+            if not x.plain and x.type != "KisGroupLayer":
+                raise ValueError(f"{x.name!r} is not a paint layer with 8-bit colours and can't be changed")
+        return [x for x in all if x.plain]
 
     def small(self, layer=None, of="work"):
         """a layer, or the finished picture, at 1/k of its size. Don't change what you get"""

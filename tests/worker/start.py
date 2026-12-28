@@ -10,6 +10,7 @@ from kriter_worker.tools import Tools
 
 BEE = [0.672, 0.165, 0.79, 0.325]
 FLOWER = [0.21, 0.11, 0.565, 0.905]
+THERE = [0.437, 0.405, 0.539, 0.555]  # the bee in the meadow
 
 
 def start(eye, d=None):

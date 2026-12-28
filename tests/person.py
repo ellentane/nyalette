@@ -2,6 +2,7 @@
 """For jobs in which somebody uses Kriter: types, presses and looks."""
 
 import gc
+import json
 import os
 from pathlib import Path
 
@@ -9,7 +10,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
 from cases import Case
-from inside import app, close, kids, look, outdated, state, until
+from inside import OUT, app, close, kids, look, nodes, outdated, press, state, until
 from kriter.copies import Copies, Shown, top_step
 from kriter.request import kriter
 
@@ -84,9 +85,24 @@ class Person(Case):
         self.check(self.request.state == "working", f"it doesn't work on {words!r}")
         yield from self.becomes(then)
 
+    def have(self, *steps, keep=True):
+        """asks for something and keeps it. steps: the plan that the model would make of it"""
+        (OUT / "steps.json").write_text(json.dumps(steps))
+        yield from self.ask("carry it out")
+        if keep:
+            self.click(self.panel.keep)
+            yield from self.becomes("idle")
+            yield self.idle()
+
     def keys(self):
         """where in the window the keys go"""
         return app.activeWindow().qwindow().focusWidget()
+
+    def undo(self, times=1):
+        for _ in range(times):
+            yield self.idle()  # Krita ignores the keys while it is busy
+            press("edit_undo")
+        yield self.idle()
 
     def reads(self):
         """what can be read in the panel, line by line"""
@@ -105,6 +121,23 @@ class Person(Case):
 
     def layers(self):
         return [n.name() for n in kids(self.doc.rootNode())]
+
+    def layer(self, name):
+        return next(n for n in nodes(self.doc.rootNode()) if n.name() == name)
+
+    def bounds(self, name):
+        """where something is painted on a layer: left, top, width, height"""
+        return self.layer(name).bounds().getRect()
+
+    def group(self, name, *inside):
+        """puts layers into a new group, above the first of them"""
+        group = self.doc.createGroupLayer(name)
+        layers = [self.layer(x) for x in inside]
+        layers[0].parentNode().addChildNode(group, layers[0])
+        for x in layers:
+            x.remove()
+            group.addChildNode(x, (kids(group) or [None])[-1])
+        self.doc.refreshProjection()
 
     def did(self, text):
         """has the last request got a tick at this line?"""
