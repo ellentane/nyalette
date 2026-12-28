@@ -28,6 +28,7 @@ class FakeKrita:
         self.folder = Path(self.temporary.name)
         self.asked, self.marked, self.files = Counter(), None, 0
         self.said, self.drawn = [], []
+        self.brushes = ["ink", "pencil", "soft", "marker", "bristles", "flat", "round", "air"]
 
     def do(self, order, **details):
         self.asked[order] += 1
@@ -120,6 +121,9 @@ class FakeKrita:
                 np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
             rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
             scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
+
+    def do_brushes(self):
+        return {"there": self.brushes}
 
     def do_guides(self, points):
         self.work.guides = [*getattr(self.start, "guides", []), *points]

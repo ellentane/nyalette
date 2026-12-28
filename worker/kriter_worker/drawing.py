@@ -264,6 +264,10 @@ class Drawing:
         self.changed(layer)
         layer.bounds = layer.bounds.around(Rect.around_points(points, np.max(size)))
 
+    def brushes(self):
+        """the names of those brushes that Krita really has"""
+        return self.krita.do("brushes")["there"]
+
     def guides(self, points):
         """vanishing points for the pen, in pixels, instead of those that this edit has added before"""
         self.krita.do("guides", points=[[float(x), float(y)] for x, y in points])

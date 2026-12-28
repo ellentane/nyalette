@@ -18,6 +18,10 @@ BRUSHES = {
     "pencil": "c) Pencil-2",
     "soft": "b) Basic-2 Opacity",
     "marker": "b) Basic-1",
+    "bristles": "f) Bristles-3 Large Smooth",
+    "flat": "f) Bristles-5 Flat",
+    "round": "b) Basic-5 Size Opacity",
+    "air": "b) Airbrush Soft",
 }
 POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
 AT_ONCE = 4000  # points that are handed over in one go, so that Krita never stands still for long
@@ -29,7 +33,7 @@ class Refused(Exception):
 
 class Host:
     ORDERS = (
-        *("state", "read", "changed"),
+        *("state", "read", "changed", "brushes"),
         *("write", "strokes", "guides", "add", "set", "put"),
         *("mark", "back", "restart"),
     )
@@ -87,6 +91,10 @@ class Host:
             yield from self._job("kr_write", self.copies.work, id, *map(int, rect), file)
         finally:
             file.unlink(missing_ok=True)
+
+    def brushes(self):
+        """those of BRUSHES that this Krita has; you may have deleted some"""
+        return {"there": [name for name, full in BRUSHES.items() if self.helper.call("kr_brush", full)]}
 
     def strokes(self, id, brush, size, opacity, colour, counts, file):
         """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds

@@ -149,6 +149,17 @@ def each_line_has_its_own(t):
 
 
 @case
+def which_brushes_there_are(t):
+    yield from t.begin()
+    BRUSHES["gone"] = "one that you have deleted"
+    try:
+        there = (yield from t.host.carry("brushes"))["there"]
+    finally:
+        del BRUSHES["gone"]
+    t.check(there == list(BRUSHES), f"{there}")
+
+
+@case
 def refused(t):
     group = t.doc.createGroupLayer("Group")
     t.doc.rootNode().addChildNode(group, None)
