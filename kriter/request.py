@@ -101,7 +101,7 @@ class Kriter(QObject):
         self.jobs += 1
         request.job = self.jobs
         self.link.wake()
-        request.host = Host(self.helper, request.copies, self.link.folder)
+        request.host = Host(self.helper, request.copies, self.link.folder, request.watch)
         self.link.send("ask", job=self.jobs, **store.settings(), **message)
 
     def free(self, request, stop=False):
@@ -216,6 +216,11 @@ class Request(QObject):
         store.set_private(self.doc, on)
         self.private = on
         self.changed.emit()
+
+    def watch(self):
+        """you can watch the work while it goes on"""
+        if self.state == "working":
+            self.preview.grow(self.copies)
 
     def cover(self):
         """your drawing as it is, while you hold Before or have put away the panel with the buttons"""

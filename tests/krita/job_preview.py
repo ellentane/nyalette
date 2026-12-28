@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The preview over the canvas looks exactly like the drawing after Keep, and gives way where you paint."""
 
+from itertools import pairwise
+
 import numpy as np
 
-from cases import Case, case, run_cases
+from cases import Case, case, run_cases, seen
 from inside import app, box, close, differences, look, paint, save, state, tabs, until
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
@@ -25,6 +27,15 @@ class Over(Case):
         self.copies.work.refreshProjection()
         self.preview = Preview(self.helper, self.doc)
         yield from self.show()
+
+    def grow(self, *where, colour="#3060c0"):
+        """one more thing on the hidden copy, while the edit is still being made"""
+        box(self.copies.work.nodeByName("Lines"), colour, *where)
+        self.copies.work.refreshProjection()
+        yield idle(self.helper, self.copies.work)
+        self.preview.grow(self.copies)
+        yield until(lambda: not self.preview.growing.running, 5)
+        yield 150
 
     def show(self):
         self.shown = yield from self.copies.show()
@@ -86,6 +97,57 @@ def the_same_as_kept(t):
         # where the picture is made smaller, edges are smoothed a little differently
         t.like(seen[name], look(), name, most=2 if name in ("actual size", "large") else 24, share=0.001)
     save("shown.png", seen["whole"])
+
+
+@case
+def it_grows(t):
+    """you can watch it, and in the end it looks as if it had been shown all at once"""
+    yield from t.begin(lambda doc: None)
+    t.view.canvas().setZoomLevel(0.5)
+    yield 250
+    was, much = look(), [0]
+    for where in ((100, 100, 200, 150), (700, 500, 220, 300), (180, 160, 240, 100), (1250, 900, 200, 150)):
+        yield from t.grow(*where)
+        much.append(seen(was))
+    t.check(all(b > a + 0.002 for a, b in pairwise(much)), f"it doesn't grow: {much}")
+    yield from t.grow(700, 500, 220, 300, colour="#00000000")
+    yield from t.grow(0, 0, 60, 60, colour="#c03030")
+    grown, old = look(), t.shown
+    t.check(differences(t.before, state(t.doc)) == [], "the drawing changed")
+    yield from t.show()
+    yield from old.close()
+    t.like(grown, look(), "grown and all at once", most=0, share=0)
+
+
+@case
+def you_paint_while_it_grows(t):
+    """the preview keeps away from there, and in the end the edit is around what you have painted"""
+
+    def much(red, blue):
+        c = look()
+        return int((((c[..., 0] > 180) == red) & ((c[..., 2] > 150) == blue) & (c[..., 1] < 110)).sum())
+
+    yield from t.begin(lambda doc: None)
+    t.view.canvas().setZoomLevel(0.5)
+    yield 250
+    yield from t.grow(1250, 900, 200, 150)
+    paint(t.view, t.doc.nodeByName("Lines"), [(320, 720), (480, 760)], size=30, colour="#e01010")
+    yield from t.settle()
+    yours = much(red=True, blue=False)
+    t.check(yours > 300, f"your stroke can't be seen: {yours}")
+    yield from t.grow(280, 680, 260, 140)
+    yield from t.grow(900, 100, 200, 150)
+    now, edit = much(red=True, blue=False), much(red=False, blue=True)
+    t.check(now == yours, f"the edit covers what you have painted: {now} of {yours}")
+    old = t.shown
+    yield from t.show()
+    yield from old.close()
+    now, whole = much(red=True, blue=False), much(red=False, blue=True)
+    # its soft edge lies on blue now instead of white
+    t.check(
+        abs(now / yours - 1) < 0.05, f"in the end the edit covers what you have painted: {now} of {yours}"
+    )
+    t.check(whole > edit + 3000, f"the edit isn't around it in the end: {whole}, before that {edit}")
 
 
 @case

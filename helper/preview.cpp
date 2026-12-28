@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Shows over the canvas what the drawing would look like with an edit. Krita's canvas draws it itself, like its
-// reference pictures, so it stays under the outline of the brush and moves with every turn and zoom. Only what
-// really differs is drawn. Where you go on painting, it gives way at once.
+// Shows over the canvas what the drawing would look like with an edit, also while the edit is still being made.
+// Krita's canvas draws it itself, like its reference pictures, so it stays under the outline of the brush and moves
+// with every turn and zoom. Only what really differs is drawn. Where you go on painting, it gives way at once.
 #include "kriter.h"
 
 #include <QHash>
@@ -10,7 +10,9 @@
 #include <QMap>
 #include <QPainter>
 #include <QPointer>
+#include <QSet>
 #include <QtConcurrent>
+#include <QtMath>
 
 #include <KisDisplayConfig.h>
 #include <KisPart.h>
@@ -24,7 +26,7 @@
 
 namespace kriter
 {
-constexpr int BLOCK = 4; // squares of Krita, in each direction, that become one part of the preview
+constexpr int BLOCK = 4 * SQUARE; // a part of the preview has this many pixels in each direction
 constexpr int SIZES = 5; // each part is kept whole, at a half, a quarter, ... for looking from further away
 static const QString NAME = QStringLiteral("kriter");
 
@@ -37,12 +39,19 @@ struct Part {
 
 struct Picture {
     QVector<Part> parts;
+    KisPaintDeviceSP of; // the whole picture that they were made from
     QBrush pattern;
     bool scrolls = false; // the pattern moves with the picture, instead of standing still
-    bool veiled = false;  // while you look at the drawing as it was
-    bool old = false;     // the drawing has changed since then
+    bool veiled = false;
+    bool old = false; // the drawing has changed since then
 };
 using PictureSP = std::shared_ptr<Picture>;
+
+// in which part a pixel is, as column and row
+static QPoint block(QPoint pixel)
+{
+    return QPoint(qFloor(pixel.x() / double(BLOCK)), qFloor(pixel.y() / double(BLOCK)));
+}
 
 class Overlay : public KisCanvasDecoration
 {
@@ -128,6 +137,9 @@ public:
 
     void painted(const QRect &rect)
     {
+        const QPoint from = block(rect.topLeft()), to = block(rect.bottomRight());
+        for (int y = from.y(); y <= to.y(); y++)
+            for (int x = from.x(); x <= to.x(); x++) yours << QPoint(x, y);
         if (!shown) return;
         shown->old = true;
         bool more = false;
@@ -141,6 +153,8 @@ public:
 
     QPointer<KisImage> image;
     std::atomic<int> updates{0};
+    QSet<QPoint> yours; // blocks in which something has changed since kr_watch
+    bool veiled = false; // while you look at the drawing as it was
     PictureSP next, shown;
 };
 
@@ -197,9 +211,18 @@ int kr_updates(void *document)
     return w ? w->updates.load() : -1;
 }
 
-// Prepares what to show over `document`: where the finished pictures of `now` and `after` differ. Returns a job.
-// Report: {"rects": [[x, y, w, h], ...]}
-int kr_compare(void *document, void *now, void *after)
+// From now on, what you paint counts as done in the meantime. Returns the same as kr_updates.
+int kr_watch(void *document)
+{
+    Watch *w = watcher(document);
+    if (w) w->yours.clear();
+    return kr_updates(document);
+}
+
+// Prepares what to show over `document`: where the finished pictures of `now` and `after` differ. Both have to be
+// at rest. growing: `after` isn't finished yet. Then only what is new since the last time is prepared, and nothing
+// where you have painted in the meantime. Returns a job. Report: {"rects": [[x, y, w, h], ...]}
+int kr_compare(void *document, void *now, void *after, int growing)
 {
     Watch *w = watcher(document);
     KisImageSP a = image(now), b = image(after);
@@ -215,21 +238,32 @@ int kr_compare(void *document, void *now, void *after)
     KisConfig settings(true);
     picture->pattern = QBrush(KisCanvasWidgetBase::createCheckersImage());
     picture->scrolls = settings.scrollCheckers();
+    picture->of = new KisPaintDevice(*b->projection()); // shares its pixels; painting can go on meanwhile
     w->next = picture;
-    return background([a, b, picture, screen](QJsonObject &report) {
+    const PictureSP last = growing && w->shown ? w->shown : std::make_shared<Picture>();
+    const QSet<QPoint> yours = growing ? w->yours : QSet<QPoint>();
+    return background([=, was = last->of, old = last->parts, all = b->bounds()](QJsonObject &report) {
         QMap<QPair<int, int>, QRect> blocks;
-        for (const QPoint &s : differing(a->projection(), b->projection())) {
-            const QRect r = QRect(s * SQUARE, QSize(SQUARE, SQUARE)) & b->bounds();
-            if (!r.isEmpty()) blocks[{r.y() / (SQUARE * BLOCK), r.x() / (SQUARE * BLOCK)}] |= r;
+        for (const QPoint &s : differing(a->projection(), picture->of)) {
+            const QRect r = QRect(s * SQUARE, QSize(SQUARE, SQUARE)) & all;
+            const QPoint at = block(s * SQUARE);
+            if (!r.isEmpty() && !yours.contains(at)) blocks[{at.y(), at.x()}] |= r;
         }
+        QHash<QPoint, Part> known;
+        for (const Part &p : old) known[block(p.rect.topLeft())] = p;
+        if (was)
+            for (const QPoint &s : differing(was, picture->of)) known.remove(block(s * SQUARE));
         QJsonArray rects;
-        for (const QRect &r : blocks) {
-            Part p;
-            p.rect = r;
+        for (auto r = blocks.cbegin(); r != blocks.cend(); ++r) {
+            Part p = known.value(QPoint(r.key().second, r.key().first));
+            if (p.rect != *r) p = Part();
+            p.rect = *r;
             picture->parts << p;
-            rects << QJsonArray{r.x(), r.y(), r.width(), r.height()};
+            rects << QJsonArray{r->x(), r->y(), r->width(), r->height()};
         }
-        QtConcurrent::blockingMap(picture->parts, [b, screen](Part &p) { fill(p, b->projection(), screen); });
+        QtConcurrent::blockingMap(picture->parts, [picture, screen](Part &p) {
+            if (p.sizes.isEmpty()) fill(p, picture->of, screen);
+        });
         report["rects"] = rects;
         return true;
     });
@@ -241,7 +275,7 @@ int kr_show(void *document, int updates)
 {
     Watch *w = watcher(document);
     if (!w || !w->next || w->updates != updates) return 0;
-    w->next->veiled = w->shown && w->shown->veiled; // you may be holding the button right now
+    w->next->veiled = w->veiled; // you may be holding the button right now
     w->show(w->next);
     w->next.reset();
     return 1;
@@ -254,13 +288,14 @@ int kr_shown(void *document)
     return !w || !w->shown ? 0 : w->shown->old ? 2 : 1;
 }
 
-// for a look at the drawing as it was
+// for a look at the drawing as it was, now and with everything that is shown later
 int kr_veil(void *document, int on)
 {
     Watch *w = watcher(document);
-    if (!w || !w->shown) return 0;
-    if (w->shown->veiled == bool(on)) return 1;
-    w->shown->veiled = on;
+    if (!w) return 0;
+    w->veiled = on;
+    if (!w->shown || w->shown->veiled == w->veiled) return bool(w->shown);
+    w->shown->veiled = w->veiled;
     w->repaint();
     return 1;
 }
@@ -268,7 +303,9 @@ int kr_veil(void *document, int on)
 int kr_hide(void *document)
 {
     Watch *w = watcher(document);
-    if (w) w->show(nullptr);
-    return bool(w);
+    if (!w) return 0;
+    w->next.reset();
+    w->show(nullptr);
+    return 1;
 }
 }

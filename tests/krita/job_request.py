@@ -89,6 +89,32 @@ def ask_see_keep(t):
 
 
 @case
+def you_can_watch(t):
+    """every step can be seen as soon as it is done, and when you stop it, all of it is gone"""
+    yield from t.ready()
+    line = lambda x: f"{x},100,9 {x},500,9 {x},900,9"  # noqa: E731
+    how = {"layer": "New", "brush": "marker", "size": 0.03, "colour": "#c03030"}
+    steps = [("draw", {**how, "strokes": [line(40 + 23 * i)]}) for i in range(40)]
+    (OUT / "steps.json").write_text(json.dumps(steps))
+    much = []
+    for stop in (False, True):
+        t.type("carry it out")
+        while t.request.state == "working":
+            much.append(seen(t.was))
+            if stop and much[-1] > 0.05:
+                t.click(t.panel.go)
+            yield 20
+        if not stop:
+            t.check(len(set(much)) > 5, f"it can't be watched: {sorted(set(much))}")
+            t.check(much == sorted(much), f"it doesn't only grow: {much}")
+            yield from t.becomes("showing")
+            t.click(t.panel.discard)
+        yield from t.becomes("idle")
+        t.like(look(), t.was, "nothing of it is left")
+    t.same(t.before, state(t.doc), "the drawing changed")
+
+
+@case
 def discard(t):
     yield from t.ready()
     yield from t.ask("copy the bee")

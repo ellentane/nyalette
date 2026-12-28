@@ -88,6 +88,7 @@ class Copies:
     def make(cls, helper, doc):
         helper.call("kr_settle", doc)
         start, work = yield from copy(helper, doc, 2)
+        helper.call("kr_watch", doc)
         return cls(helper, doc, start, work, active_layer(helper, doc))
 
     def go_on(self, shown):
@@ -137,7 +138,7 @@ class Copies:
         updates, now, after = yield from at_rest(
             self.helper,
             self.doc,
-            lambda: (self.helper.call("kr_updates", self.doc), self.doc.clone(), self.doc.clone()),
+            lambda: (self.helper.call("kr_watch", self.doc), self.doc.clone(), self.doc.clone()),
         )
         with otherwise(lambda: self._drop(now, after)):
             report = yield from self._carry(after)

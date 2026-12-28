@@ -38,9 +38,12 @@ class Host:
         *("mark", "back", "restart"),
     )
 
-    def __init__(self, helper, copies, folder):
-        self.helper, self.copies, self.folder = helper, copies, Path(folder)
-        self.files, self.flows = [], []
+    CHANGES = ("write", "strokes", "add", "set", "put", "back", "restart")
+
+    def __init__(self, helper, copies, folder, look=lambda: None):
+        """look() is called when the hidden copy has changed and is at rest again"""
+        self.helper, self.copies, self.folder, self.look = helper, copies, Path(folder), look
+        self.files, self.flows, self.changes = [], [], False
 
     def answer(self, link, message, failed):
         """one order that the worker has sent, from its arrival until the worker knows how it went"""
@@ -68,6 +71,9 @@ class Host:
         if order not in self.ORDERS:
             raise Refused(f"there is no order {order!r}")
         yield idle(self.helper, self.copies.work)
+        if self.changes:
+            self.look()
+        self.changes = order in self.CHANGES
         said = getattr(self, order)(**details)
         if hasattr(said, "send"):  # it takes a while
             said = yield from said
