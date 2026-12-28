@@ -240,7 +240,9 @@ class Partner:
 
         with steps.on("Thinking" if picture else "Thinking again") as line:
             reply = self.brain.ask(said, picture, PLAN, words)
-            line["more"] = f"{time.monotonic() - start:.0f} s"
+            seconds = time.monotonic() - start
+            line["more"] = f"{seconds:.0f} s"
+        krita.tell("log", answer=reply, seconds=round(seconds, 1), **self.brain.used)
         try:
             plan = read(reply)
         except (ValueError, KeyError, TypeError):

@@ -329,7 +329,7 @@ class Panel(DockWidget):
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setIcon(drawn(dots))
-        b.setToolTip("Private drawings and safety copies")
+        b.setToolTip("Private drawings, safety copies, the log")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator { image: none }")
         menu = QMenu(b)
@@ -337,6 +337,8 @@ class Panel(DockWidget):
         self.private.setCheckable(True)
         self.private.triggered.connect(lambda on: self.request.keep_private(on))
         self.saved = menu.addMenu("Open a safety copy")
+        self.unlog = menu.addAction("Delete the log")
+        self.unlog.triggered.connect(lambda: self.kriter.log.delete())
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
@@ -348,6 +350,7 @@ class Panel(DockWidget):
         for f in store.copies():
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
+        self.unlog.setEnabled(not self.kriter.log.empty)
 
     # ---- Krita
     def canvasChanged(self, canvas):

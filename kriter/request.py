@@ -78,7 +78,7 @@ class Turn:
 class Kriter(QObject):
     def __init__(self):
         super().__init__()
-        self.helper, self.link = Helper(), Link(self)
+        self.helper, self.link, self.log = Helper(), Link(self), store.Log()
         self.link.said.connect(self._said)
         self.link.broke.connect(self._broke)
         self.requests, self.panels = [], []
@@ -165,8 +165,12 @@ class Request(QObject):
         return bool(self.helper.call("kr_fits", self.doc, self.doc)) if self.helper.on else True
 
     @property
+    def file(self):
+        return Path(self.doc.fileName()).name
+
+    @property
     def name(self):
-        return Path(self.doc.fileName()).name or "another drawing"
+        return self.file or "another drawing"
 
     @property
     def turn(self):
@@ -180,6 +184,7 @@ class Request(QObject):
         if problem := self._problem():
             return problem
         change = self.state == "showing"
+        self.kriter.log.add("asked", drawing=self.file, words=words, change=change)
         self.kriter.busy = self
         self.turns.append(Turn(words))
         self.edit = [*(self.edit if change else []), self.turn]
@@ -191,7 +196,8 @@ class Request(QObject):
         if self.state != "working":
             return
         self.kriter.free(self, stop=True)
-        self.turn.hints, self.turn.became = ["Stopped."], "they stopped you"
+        self.turn.hints = ["Stopped."]
+        self._came_to(self.turn, "they stopped you")
         self._finish()
 
     def keep(self):
@@ -248,6 +254,8 @@ class Request(QObject):
             del turn.steps[message["n"] :]
         elif what == "words":
             turn.words = message["text"]
+        elif what == "log":
+            self.kriter.log.add("answered", **{k: v for k, v in message.items() if k not in ("what", "job")})
         elif what in ("done", "sorry", "stopped"):
             self.end = message
         self.changed.emit()
@@ -259,7 +267,7 @@ class Request(QObject):
             note = {self.kept: self.kept_note, self.under: TAKEN}.get(top, turn.note)
             if note != turn.note:
                 turn.note = note
-                turn.became = "they took it back" if note == TAKEN else "they kept it"
+                self._came_to(turn, "they took it back" if note == TAKEN else "they kept it")
                 if self.snaps:
                     self.helper.call("kr_snap", self.doc, note != TAKEN)
                 self.changed.emit()
@@ -301,10 +309,16 @@ class Request(QObject):
             if self.end["edit"]:
                 yield from self._offer()
                 return
-            self.turn.became = "that was all"
+            self._came_to(self.turn, "that was all")
         else:
-            self.turn.hints, self.turn.became = [self.end.get("why", "Stopped.")], "it did not work"
+            self.turn.hints = [self.end.get("why", "Stopped.")]
+            self._came_to(self.turn, "it did not work", why=self.turn.hints[0])
         self._finish()
+
+    def _came_to(self, turn, what, **more):
+        """for the model, when you ask the next time, and for the log"""
+        turn.became = what
+        self.kriter.log.add("ended", words=turn.you, how=what, **more)
 
     def _finish(self):
         """nothing new came of it. If you were looking at an edit, you are again"""
@@ -403,7 +417,7 @@ class Request(QObject):
         self.turn.steps = [s for s in self.turn.steps if s.done]
         for t in self.edit:
             if t.became == UNDECIDED:
-                t.became = became
+                self._came_to(t, became)
         self.state = "idle"
         self.changed.emit()
 

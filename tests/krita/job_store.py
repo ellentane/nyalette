@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on the computer: safety copies and the mark of a private drawing."""
+"""What Kriter keeps on the computer: safety copies, the log and the mark of a private drawing."""
 
+import json
 import os
 
 from PyQt6.QtWidgets import QApplication
@@ -30,6 +31,10 @@ def contents(file):
     found = loaded(state(doc))
     doc.close()
     return found
+
+
+def rows():
+    return [json.loads(x) for x in store.Log().file.read_text().splitlines()]
 
 
 def forget():
@@ -215,6 +220,31 @@ def a_private_drawing(t):
     yield from t.ask("copy the bee")
     yield from decide(t, t.panel.discard)
     yield from close(again)
+
+
+@case
+def the_log(t):
+    t.kriter.log.delete()
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield from decide(t, t.panel.keep)
+    yield from t.undo()
+    yield 600
+    yield from t.ask("copy the moon", then="idle")
+    found = [(r["what"], r.get("how")) for r in rows()]
+    want = [("asked", None), ("answered", None), ("ended", "they kept it"), ("ended", "they took it back")]
+    want += [("asked", None), ("answered", None), ("answered", None), ("ended", "it did not work")]
+    t.check(found == want, f"{found}")
+    first, second = rows()[:2]
+    t.check(first["words"] == "copy the bee" and first["drawing"] == "drawing.ora", f"{first}")
+    t.check(json.loads(second["answer"])["message"] == "I copied the bee." and second["model"], f"{second}")
+    longest = max(len(json.dumps(r)) for r in rows())
+    t.check(longest < 1000, f"a line with {longest} characters could hold a picture")
+    t.panel.more.menu().aboutToShow.emit()
+    t.check(t.panel.unlog.isEnabled(), "the log can't be deleted")
+    t.panel.unlog.trigger()
+    t.panel.more.menu().aboutToShow.emit()
+    t.check(t.kriter.log.empty and not t.panel.unlog.isEnabled(), "the log is still there")
 
 
 @case

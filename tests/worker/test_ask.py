@@ -136,6 +136,14 @@ def test_a_promise_about_a_change(eye):
     assert [x.name for x in krita.work.layers].count("Copy of bee") == 3
 
 
+def test_the_log_gets_every_answer(eye):
+    wrong, right = plan("Done.", ("copy", {**COPY[1], "box": [0.02, 0.9, 0.08, 0.98]})), plan("Done.", COPY)
+    krita = ask(eye, wrong, right)
+    logged = [x for x in krita.said if x["what"] == "log"]
+    assert [x["answer"] for x in logged] == [wrong, right]
+    assert all(x["model"] == "a script" and x["seconds"] >= 0 for x in logged)
+
+
 def test_a_line_that_was_promised_to_nobody(eye):
     krita = ask(eye, plan("Done.", COPY, LINE, scope="anywhere"))
     assert len(krita.brain.asked) == 1 and krita.said[-1]["edit"]

@@ -17,6 +17,7 @@ class Script:
         self.answers, self.pause = answers, pause
         self.asked = []  # (question, picture)
         self.begun = 0
+        self.used = {"model": "a script", "effort": "", "tokens": {}}
 
     def begin(self, rules):
         self.begun += 1

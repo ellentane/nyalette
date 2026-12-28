@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings."""
+"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings and a log of
+what was asked. Nothing of it is sent anywhere."""
 
+import contextlib
 import ctypes
+import json
 import re
 import time
 from datetime import datetime
@@ -13,7 +16,7 @@ from .copies import close, copy, top_step
 from .flow import Flow, Until
 from .helper import DATA
 
-SAFETY = DATA / "safety"
+SAFETY, LOG = DATA / "safety", DATA / "log"
 
 # ---- safety copies
 EVERY = 300  # seconds of painting that a crash may cost at most
@@ -110,3 +113,34 @@ def set_private(doc, on):
     else:
         doc.removeAnnotation(PRIVATE)
     doc.setModified(True)
+
+
+# ---- the log
+LONGEST = 1_000_000  # bytes, a few hundred requests
+
+
+class Log:
+    """what was asked and what came of it, as words. There is never a picture in it"""
+
+    def __init__(self, folder=LOG):
+        self.file, self.rest = Path(folder) / "requests.jsonl", Path(folder) / "worker.txt"
+
+    def add(self, what, **more):
+        when = f"{datetime.now():%Y-%m-%d %H:%M:%S}"
+        row = json.dumps({"when": when, "what": what, **more}, ensure_ascii=False)
+        with contextlib.suppress(OSError):  # a full disk is no reason to stop
+            self.file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            if self.file.exists() and self.file.stat().st_size > LONGEST:
+                rows = self.file.read_text().splitlines(keepends=True)
+                self.file.write_text("".join(rows[len(rows) // 2 :]))
+            with open(self.file, "a") as f:
+                f.write(row + "\n")
+
+    @property
+    def empty(self):
+        return not any(f.exists() and f.stat().st_size for f in (self.file, self.rest))
+
+    def delete(self):
+        self.file.unlink(missing_ok=True)
+        if self.rest.exists():
+            self.rest.write_text("")  # the worker may still be writing into it

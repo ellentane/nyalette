@@ -125,11 +125,12 @@ class Line:
 
 
 class Codex:
-    def __init__(self, folder, model="", effort=EFFORT):
+    def __init__(self, folder):
         """folder: an empty one for codex to be in"""
-        self.folder, self.wanted, self.effort = folder, model, effort
+        self.folder, self.offered = folder, []
         self.line = self.thread = None
-        self.model = self.provider = ""
+        self.model = self.effort = self.provider = ""
+        self.tokens = {}  # of the last answer
         self.opening = threading.Lock()
         self.stopped = threading.Event()
 
@@ -145,8 +146,7 @@ class Codex:
             about = {"name": "kriter", "title": "Kriter", "version": "0"}
             self._call(line, "initialize", clientInfo=about, capabilities={"experimentalApi": True})
             line.send(method="initialized")
-            offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
-            self.model = self.wanted or (TESTED if TESTED in offered else "")
+            self.offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
             self.settings = self._call(line, "config/read", includeLayers=False)["config"]
             return line
 
@@ -154,6 +154,8 @@ class Codex:
         """a new conversation, in which nothing of an earlier one is known"""
         self.stopped.clear()
         line = self.open()
+        self.model = TESTED if TESTED in self.offered else ""
+        self.effort = EFFORT
         servers = {name: {"enabled": False} for name in self.settings.get("mcp_servers") or {}}
         conversation = self._call(
             line,
@@ -181,6 +183,7 @@ class Codex:
         try:
             if not line:
                 raise Stopped
+            self.tokens = {}
             question = line.call(
                 "turn/start", threadId=self.thread, input=said, effort=self.effort, outputSchema=schema
             )
@@ -188,6 +191,11 @@ class Codex:
         except BaseException:
             self._end(line)  # or it goes on trying, and spending, where nobody sees it
             raise
+
+    @property
+    def used(self):
+        """for the log"""
+        return {"model": self.model, "effort": self.effort, "tokens": self.tokens}
 
     def stop(self):
         """ends whatever is going on, from any thread. The next conversation starts a new codex"""
@@ -239,6 +247,8 @@ class Codex:
                 words(answer)
             elif what == "item/completed" and details["item"]["type"] == "agentMessage":
                 answer = details["item"]["text"]
+            elif what == "thread/tokenUsage/updated":
+                self.tokens = details["tokenUsage"]["last"]
             elif what == "error" and details["willRetry"]:
                 if why := self._hopeless(details["error"]):
                     raise Sorry(why)
