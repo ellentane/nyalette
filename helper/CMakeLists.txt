@@ -39,7 +39,7 @@ foreach(name memory-leak-tracker safe-asserts hash-table-implementation hdr upda
 endforeach()
 file(CONFIGURE OUTPUT "${made}/KoConfig.h" CONTENT "#pragma once\n")
 
-add_library(kriter-helper SHARED jobs.cpp compare.cpp keep.cpp copy.cpp preview.cpp)
+add_library(kriter-helper SHARED jobs.cpp compare.cpp keep.cpp copy.cpp stroke.cpp preview.cpp)
 set_target_properties(kriter-helper PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET default)
 target_compile_definitions(kriter-helper PRIVATE USE_LOCK_FREE_HASH_TABLE)
 target_compile_options(kriter-helper PRIVATE -fno-operator-names -Wall)

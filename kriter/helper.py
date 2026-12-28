@@ -7,7 +7,7 @@ import json
 import os
 import sys
 import time
-from ctypes import c_char_p, c_int, c_void_p
+from ctypes import POINTER, c_char_p, c_double, c_int, c_void_p
 from pathlib import Path
 
 from PyQt6 import sip
@@ -50,6 +50,8 @@ FUNCTIONS = {
     "kr_add": [DOC, NAME, ID, ID, c_char_p],
     "kr_put": [DOC, ID, ID, ID],
     "kr_set": [DOC, ID, NAME, c_int, c_int, c_int],
+    "kr_brush": [NAME],
+    "kr_strokes": [DOC, ID, NAME, c_double, c_double, c_int, POINTER(c_double), POINTER(c_int), c_int],
     "kr_updates": [DOC],
     "kr_compare": [DOC, DOC, DOC],
     "kr_show": [DOC, c_int],
@@ -67,6 +69,7 @@ QUESTIONS = {
     "kr_fits",
     "kr_squares",
     "kr_plain",
+    "kr_brush",
     "kr_top",
     "kr_active",
     "kr_updates",

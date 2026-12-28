@@ -1,64 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The worker's orders do what they say, on the hidden copy and nowhere else.
-
-Needs numpy for Krita's own Python.
-"""
-
-from pathlib import Path
+"""The worker's orders do what they say, on the hidden copy and nowhere else."""
 
 import numpy as np
 from PyQt6.QtCore import QRect
 
-from cases import Case, case, run_cases
-from inside import OUT, close, differences, kids, state, uid
-from kriter.copies import Copies
-from kriter.host import Host, Refused
+from cases import case, run_cases
+from inside import kids, uid
+from orders import Orders
 from smaller import smaller
-
-
-class Orders(Case):
-    def begin(self):
-        self.before = state(self.doc)
-        self.copies = yield from Copies.make(self.helper, self.doc)
-        self.folder = OUT / "pixels"
-        self.folder.mkdir(exist_ok=True)
-        self.host = Host(self.helper, self.copies, self.folder)
-        yield from self.look()
-
-    def look(self):
-        s = yield from self.host.carry("state")
-        self.layers = {x["name"]: x for x in s["layers"]}
-        self.names = [x["name"] for x in s["layers"]]
-        return s
-
-    def id(self, name):
-        return self.layers[name]["id"]
-
-    def read(self, id, rect, step=1, of="work"):
-        file = Path((yield from self.host.carry("read", id=id, rect=rect, step=step, of=of))["file"])
-        _, _, w, h = rect
-        pixels = np.fromfile(file, np.uint8).reshape(-(-h // step), -(-w // step), 4)
-        file.unlink()
-        return pixels
-
-    def write(self, id, rect, pixels):
-        pixels.tofile(self.folder / "w")
-        yield from self.host.carry("write", id=id, rect=rect, file="w")
-
-    def refused(self, order, **details):
-        try:
-            yield from self.host.carry(order, **details)
-        except Refused as e:
-            return str(e)
-        self.problems.append(f"{order} {details} should have been refused")
-
-    def end(self):
-        left = [f.name for f in self.folder.iterdir()]
-        self.check(not left, f"files left behind: {left}")
-        d = differences(self.before, state(self.doc))
-        self.check(not d, f"your drawing changed: {d[:5]}")
-        yield from self.copies.close()
-        yield from close(self.doc)
 
 
 def of_krita(node, x, y, w, h):

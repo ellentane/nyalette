@@ -13,6 +13,14 @@ from .copies import Changed, idle
 from .flow import Flow, Until
 
 NUMBERS = itertools.count()  # of the files with pixels
+BRUSHES = {
+    "ink": "d) Ink-3 Gpen",
+    "pencil": "c) Pencil-2",
+    "soft": "b) Basic-2 Opacity",
+    "marker": "b) Basic-1",
+}
+POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
+AT_ONCE = 2000  # points that are handed over in one go, so that Krita never stands still for long
 
 
 class Refused(Exception):
@@ -20,7 +28,7 @@ class Refused(Exception):
 
 
 class Host:
-    ORDERS = ("state", "read", "write", "add", "set", "put", "mark", "back", "restart", "changed")
+    ORDERS = ("state", "read", "write", "strokes", "add", "set", "put", "mark", "back", "restart", "changed")
 
     def __init__(self, helper, copies, folder):
         self.helper, self.copies, self.folder = helper, copies, Path(folder)
@@ -75,6 +83,26 @@ class Host:
             yield from self._job("kr_write", self.copies.work, id, *map(int, rect), file)
         finally:
             file.unlink(missing_ok=True)
+
+    def strokes(self, id, brush, size, opacity, colour, counts, file):
+        """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds
+        of every point; counts says how many points each line has"""
+        file = self.folder / Path(file).name
+        points = file.read_bytes()
+        file.unlink()
+        if len(points) != POINT * sum(counts):
+            raise Refused("points are missing")
+        if not self.helper.call("kr_brush", BRUSHES[brush]):
+            raise Refused(f"Krita's brush {BRUSHES[brush]!r} isn't there")
+        done = 0
+        while counts:
+            few = [counts.pop(0)]
+            while counts and sum(few) + counts[0] <= AT_ONCE:
+                few.append(counts.pop(0))
+            part = (ctypes.c_double * (4 * sum(few))).from_buffer_copy(points, done)
+            how = BRUSHES[brush], size, opacity, colour, part, (ctypes.c_int * len(few))(*few), len(few)
+            yield from self._job("kr_strokes", self.copies.work, id, *how)
+            done += len(part) * ctypes.sizeof(ctypes.c_double)
 
     def add(self, name, above="", into=""):
         """a new layer right above another one; without one, at the bottom of a group or of everything"""
