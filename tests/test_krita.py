@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What only a real Krita can answer. Every test starts one."""
 
+import base64
+import io
+import json
 import re
 import shutil
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import pytest
+from PIL import Image
 
 import endurance
 import sandbox
 import scene
 from desktop import Desktop, missing
+from fake_model import FakeModel
+from relay import ENV, Relay
+from script import plan
 
 JOBS = Path(__file__).parent / "krita"
 
@@ -137,6 +145,30 @@ def test_the_line_to_the_worker(tmp_path):
     assert r.row("closed") == {"what": "closed", "pid": False, "folder": False, "broke": []}
     assert "isn't installed" in r.row("missing")["broke"][0]
     assert r.row("yours")["differences"] == []
+
+
+@pytest.mark.skipif(not shutil.which("codex"), reason="this computer has no codex")
+def test_the_whole_way_with_codex(tmp_path, home):
+    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
+    answers = [plan("I copied the bee.", ("copy", bee)), plan("It is a flower with a bee.")]
+    model = FakeModel(answers, pause=0.02)
+    (tmp_path / "codex").mkdir()
+    (tmp_path / "codex/config.toml").write_text(model.settings())
+    asks = json.dumps([["copy the bee", "keep"], ["what is it?", ""]])
+    with Relay(home, env={"CODEX_HOME": str(tmp_path / "codex")}):
+        r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env=ENV | {"REQUESTS": asks})
+    copy, question = r.row("copy the bee"), r.row("what is it?")
+    assert copy["problems"] == question["problems"] == []
+    assert copy["state"] == "showing" and copy["layers"][-1] == "Copy of bee"
+    assert question["state"] == "idle" and "It is a flower with a bee." in question["reads"]
+    [first, second] = [x["input"] for x in model.asked]
+    assert "They ask: copy the bee" in json.dumps(first)
+    assert "They asked: copy the bee" in json.dumps(second)
+    seen = next(c["image_url"] for x in first for c in x.get("content", []) if "image_url" in c)
+    picture = Image.open(io.BytesIO(base64.b64decode(seen.split(",")[1])))
+    assert picture.size == (1568, 1176)
+    drawing = Image.fromarray(scene.flat(scene.read(scene.make("flower")))[..., :3]).resize(picture.size)
+    assert np.abs(np.asarray(picture, int) - np.asarray(drawing, int)).mean() < 0.5
 
 
 @pytest.mark.parametrize("stage", ["idle", "thinking", "working", "showing", "keeping", "in the edit"])

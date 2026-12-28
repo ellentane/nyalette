@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""codex inside a throwaway Krita, which has no network: hands everything to the real one outside, see relay.py"""
+
+import os
+import socket
+import threading
+from pathlib import Path
+
+line = socket.socket(socket.AF_UNIX)
+line.connect(str(Path.home() / "codex"))
+
+
+def out():
+    while data := os.read(0, 1 << 16):
+        line.sendall(data)
+    line.shutdown(socket.SHUT_WR)
+
+
+threading.Thread(target=out, daemon=True).start()
+while data := line.recv(1 << 16):
+    os.write(1, data)

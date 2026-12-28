@@ -193,6 +193,7 @@ class Partner:
         threading.Thread(target=self.eye.look, args=[picture], daemon=True).start()
 
         self.brain.begin(instructions())
+        krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
             words, scope, plan = self.think(krita, steps, said, sent)
