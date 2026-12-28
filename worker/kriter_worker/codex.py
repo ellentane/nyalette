@@ -82,11 +82,11 @@ def program():
 class Line:
     """the pipe to one running codex, with one JSON message per line in both directions"""
 
-    def __init__(self, path, folder):
+    def __init__(self, path, folder, options=()):
         Path(folder).mkdir(parents=True, exist_ok=True)
         ours = ("PYTHONPATH", "KRITER_FOLDER")
         self.process = subprocess.Popen(
-            [path, "app-server"],
+            [path, "app-server", *options],
             cwd=folder,
             env={k: v for k, v in os.environ.items() if k not in ours},
             stdin=subprocess.PIPE,
@@ -143,13 +143,20 @@ class Codex:
             path = program()
             if not path:
                 raise Sorry(MISSING)
-            line = self.line = Line(path, self.folder)
-            about = {"name": "kriter", "title": "Kriter", "version": "0"}
-            self._call(line, "initialize", clientInfo=about, capabilities={"experimentalApi": True})
-            line.send(method="initialized")
+            try:
+                line = self._start(path, "--disable", "plugins")  # it would look for new ones on GitHub
+            except Sorry:  # a codex that has no plugins doesn't start with this option
+                line = self._start(path)
             self.offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
             self.settings = self._call(line, "config/read", includeLayers=False)["config"]
             return line
+
+    def _start(self, path, *options):
+        line = self.line = Line(path, self.folder, options)
+        about = {"name": "kriter", "title": "Kriter", "version": "0"}
+        self._call(line, "initialize", clientInfo=about, capabilities={"experimentalApi": True})
+        line.send(method="initialized")
+        return line
 
     def begin(self, rules, model="", effort=""):
         """a new conversation, in which nothing of an earlier one is known"""

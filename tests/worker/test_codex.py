@@ -257,6 +257,18 @@ def test_it_ends_when_the_worker_is_killed(start, tmp_path):
     assert model.cut == 1
 
 
+def test_a_codex_without_plugins(start, tmp_path, monkeypatch):
+    """an option that it doesn't know ends it, so it is started once more without"""
+    real, other = codex.program(), tmp_path / "codex"
+    other.write_text(f'#!/bin/sh\necho "$*" >> {tmp_path}/said\n[ $# = 1 ] || exit 1\nexec {real} "$@"\n')
+    other.chmod(0o755)
+    monkeypatch.setattr(codex, "program", lambda: str(other))
+    c, _ = start()
+    c.begin("rules")
+    assert c.ask("question") == ANSWER
+    assert (tmp_path / "said").read_text() == "app-server --disable plugins\napp-server\n"
+
+
 def test_it_is_found_without_your_path(monkeypatch):
     found = shutil.which("codex")
     monkeypatch.setenv("PATH", "/usr/bin")

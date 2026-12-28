@@ -5,14 +5,31 @@ import os
 import subprocess
 import sys
 
+import pytest
+
+import kriter_worker.codex as codex
 from kriter_worker import models
+from nobody import reached
 
 LOAD = "from kriter_worker import models; models.start('depth-anything-v2-small', 'model_fp16.onnx')"
+ASK = """
+import os, sys, time
+from pathlib import Path
+from fake_model import FakeModel
+from kriter_worker.codex import Codex
+model = FakeModel(["It is a flower."])
+Path(os.environ["CODEX_HOME"], "config.toml").write_text(model.settings())
+c = Codex(sys.argv[1])
+c.begin("rules")
+assert c.ask("what is it?") == "It is a flower."
+time.sleep(2)
+c.stop()
+"""
 
 
 def alone(home, **more):
     """the environment of somebody who hasn't switched anything off"""
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("ORT_", "XDG_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ORT_", "XDG_", "CODEX_"))}
     return env | {"HOME": str(home), "PYTHONPATH": os.pathsep.join(sys.path)} | more
 
 
@@ -22,3 +39,18 @@ def test_onnxruntime_reports_nothing(tmp_path):
     env = alone(tmp_path, KRITER_MODELS=str(models.folder()))
     subprocess.run([sys.executable, "-c", LOAD], env=env, check=True)
     assert [str(f) for f in tmp_path.rglob("*")] == []
+
+
+def test_whoever_is_asked_for_is_written_down(tmp_path):
+    ask = "import socket; print(socket.getaddrinfo('example.org', 443))"
+    assert reached([sys.executable, "-c", ask], alone(tmp_path), wait=0) == {"example.org"}
+
+
+@pytest.mark.skipif(not codex.program(), reason="this computer has no codex")
+def test_codex_reaches_only_the_model(tmp_path):
+    home = tmp_path / "codex"
+    home.mkdir()
+    env = alone(
+        tmp_path, CODEX_HOME=str(home), PATH=f"{os.path.dirname(codex.program())}:{os.environ['PATH']}"
+    )
+    assert reached([sys.executable, "-c", ASK, str(tmp_path / "in")], env, wait=0) == set()
