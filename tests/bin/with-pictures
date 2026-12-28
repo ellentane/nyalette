@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""with-pictures PORT PROGRAM …: runs a program inside a throwaway Krita's closed box, which has no network.
+Who calls this port in there talks to the image model outside, see relay.py"""
+
+import os
+import socket
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from relay import join
+
+port, program = int(sys.argv[1]), sys.argv[2:]
+line = socket.create_server(("127.0.0.1", port))
+if os.fork():
+    os.execvp(program[0], program)  # when that ends, the box is closed, and this here ends as well
+while True:
+    here, _ = line.accept()
+    there = socket.socket(socket.AF_UNIX)
+    there.connect(str(Path.home() / "pictures"))
+    join(here, there)

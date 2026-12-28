@@ -223,7 +223,9 @@ def test_on_a_desktop_with_a_mouse(tmp_path):
 @pytest.mark.skipif(bool(missing()), reason=f"this computer has no {' and no '.join(missing())}")
 def test_trying_it_without_installing(tmp_path, monkeypatch):
     bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
-    model, out = FakeModel([plan("I copied the bee.", ("copy", bee))], pause=0.02), tmp_path / "out"
+    house = {"picture": "a house on a hill", "layer": "House", "alone": False, "finish": "rough"}
+    answers = [plan("I copied the bee.", ("copy", bee)), plan("I painted it.", ("speedpaint", house))]
+    model, out = FakeModel(answers, pause=0.02, picture=scene.house()[0]), tmp_path / "out"
     (tmp_path / "codex").mkdir()
     (tmp_path / "codex/config.toml").write_text(model.settings())
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
@@ -241,6 +243,10 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     assert rows["start"]["seen"] and rows["start"]["helper"] == "", rows["start"]
     assert rows["start"]["size"][1] > 200, "the panel is too low for a conversation"
     assert rows["showing"]["words"] == "I copied the bee." and rows["kept"]["saved"], rows
+    assert rows["painted"]["state"] == "showing" and rows["painted"]["words"] == "I painted it.", rows
+    [(address, _, fields, canvas)] = model.wanted
+    assert address == "/v1/images/edits" and fields["prompt"].startswith("a house on a hill\n")
+    assert np.asarray(canvas).min() == 255, "nobody asked it to follow the drawing"
     left = {f.name for f in out.iterdir()}
     assert {"kept.kra", "requests.jsonl"} <= left and "flower.ora" not in left, left
     assert not set(sandbox.CACHE.glob("try-*")) - others, "its home folder is still there"

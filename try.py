@@ -7,7 +7,8 @@
 
 This opens a Krita of its own, with copies of your brushes and settings. It has no network and sees neither
 your files nor a Krita that is already open. Only codex runs outside of it, the same as in your terminal. It
-gets what you ask for and a picture of the drawing.
+gets what you ask for and a picture of the drawing. When you ask for a painting, the image model that comes
+with your codex gets a description of it, and also the drawing if the painting is to follow it.
 
 What you save there is still in the folder that it names at the end.
 """
@@ -30,11 +31,12 @@ if Path(sys.prefix) != HERE / ".venv":
     if not PYTHON.exists():
         sys.exit(f"First run `uv sync` in {HERE}.")
     os.execv(PYTHON, [str(PYTHON), *sys.argv])
-sys.path.insert(0, str(HERE / "tests"))
+sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker")]
 
 import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
+from kriter_worker.pictures import source  # noqa: E402
 
 YOURS = Path.home()
 KEPT = YOURS / ".cache/kriter/try"
@@ -111,9 +113,12 @@ def session(drawing, out, driver=None):
         furnish(home, bool(driver))
         env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | relay.ENV | (driver or {})
         also = [(YOURS / x, f"/home/test/{x}") for x in LOOKS if (YOURS / x).exists()]
-        krita = [*sandbox.command(home, out, env, desktop(), also), "/usr/bin/krita", "--nosplash"]
-        with relay.Relay(home), open(out / "krita.log", "wb") as log:
-            ended = subprocess.run([*krita, f"/home/out/{mine.name}"], stdout=log, stderr=log).returncode
+        krita = ["/usr/bin/krita", "--nosplash", f"/home/out/{mine.name}"]
+        if pictures := relay.image_model(source):
+            krita = [str(HERE / "tests/bin/with-pictures"), str(pictures[1]), *krita]
+        krita = [*sandbox.command(home, out, env, desktop(), also), *krita]
+        with relay.Relay(home, pictures=pictures), open(out / "krita.log", "wb") as log:
+            ended = subprocess.run(krita, stdout=log, stderr=log).returncode
     except KeyboardInterrupt:  # Ctrl+C in the terminal ends Krita as well
         pass
     finally:

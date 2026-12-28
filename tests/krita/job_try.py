@@ -13,6 +13,14 @@ def middle(widget):
     return p.x(), p.y()
 
 
+def ask(p, words):
+    yield desktop(press=[middle(p.field.viewport())])
+    yield until(lambda: QApplication.focusWidget() is p.field, 3)
+    QTest.keyClicks(QApplication.focusWidget(), words)
+    yield 300
+    QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
+
+
 def run():
     yield until(lambda: app.activeDocument() is not None, 40)
     yield 2500
@@ -22,11 +30,7 @@ def run():
     seen = not p.visibleRegion().isEmpty()
     log("start", seen=seen, size=size, helper=p.kriter.helper.why, drawing=drawing)
     yield desktop(picture="1-start")
-    yield desktop(press=[middle(p.field.viewport())])
-    yield until(lambda: QApplication.focusWidget() is p.field, 3)
-    QTest.keyClicks(QApplication.focusWidget(), "copy the bee")
-    yield 300
-    QTest.keyClick(QApplication.focusWidget(), Qt.Key.Key_Return)
+    yield from ask(p, "copy the bee")
     yield 700
     yield desktop(picture="2-thinking")
     yield until(lambda: p.request.state == "showing", 60)
@@ -38,6 +42,13 @@ def run():
     yield 800
     yield desktop(picture="4-kept")
     log("kept", note=p.request.turn.note, saved=app.activeDocument().saveAs(str(OUT / "kept.kra")))
+    yield from ask(p, "paint a house on a hill")
+    yield until(lambda: p.request.state == "showing", 60)
+    yield 500
+    yield desktop(picture="5-painted")
+    log("painted", state=p.request.state, words=p.request.turn.words, note=p.request.turn.note)
+    yield desktop(press=[middle(p.discard)])
+    yield until(lambda: p.request.state == "idle", 20)
     yield 300
     app.action("file_quit").trigger()
     yield 20000
