@@ -2,18 +2,16 @@
 """The whole way with the real panel and the real worker: typed, pressed and looked at as a person would.
 Only the model's answers are prepared, see worker_script.py."""
 
-import gc
 import json
 import os
 import random
 import time
-from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
-from cases import Case, case, run_cases, seen
+from cases import case, run_cases, seen
 from inside import (
     OUT,
     app,
@@ -22,7 +20,6 @@ from inside import (
     kids,
     look,
     open_drawing,
-    outdated,
     paint,
     press,
     state,
@@ -30,113 +27,8 @@ from inside import (
     until,
 )
 from kriter import request as r
-from kriter.copies import Copies, Shown, top_step
-from kriter.request import kriter
-
-REPO = Path(os.environ["KRITER_TESTS"]).parent
-LEFT = Qt.MouseButton.LeftButton
-
-
-def worker():
-    return [str(REPO / ".venv/bin/python"), str(REPO / "tests/krita/worker_script.py")], str(REPO / "worker")
-
-
-def hidden():
-    """how many sets of hidden copies there are"""
-    return sum(isinstance(x, Copies | Shown) for x in gc.get_objects())
-
-
-class Person(Case):
-    """somebody who sees t.panel and the canvas"""
-
-    def __init__(self, name):
-        kriter().link.start = worker
-        self.squares = kriter().helper.call("kr_squares")
-        super().__init__(name)
-        self.panel = next(d for d in app.dockers() if d.objectName() == "kriter")
-        self.panel.show()
-        app.activeWindow().qwindow().move(0, 0)  # or a part of it lies outside the screen
-
-    @property
-    def request(self):
-        return self.panel.request
-
-    def ready(self):
-        """remembers how everything is before"""
-        yield self.idle()
-        yield 250
-        self.before, self.was, self.top = state(self.doc), look(), top_step(self.helper, self.doc)
-
-    def make_room(self):
-        """at first the panel is low. Somebody who uses it makes it taller, and then nothing in it moves"""
-        window = app.activeWindow().qwindow()
-        window.resizeDocks([self.panel], [430], Qt.Orientation.Vertical)
-        yield 300
-
-    def idle(self):
-        return until(lambda: self.helper.call("kr_idle", self.doc) == 1)
-
-    def type(self, words, enter=True):
-        QTest.mouseClick(self.panel.field.viewport(), LEFT)
-        QTest.keyClicks(self.panel.field, words)
-        if enter:
-            QTest.keyClick(self.panel.field, Qt.Key.Key_Return)
-
-    def click(self, button):
-        self.check(button.isVisible() and button.isEnabled(), f"{button.text()!r} can't be pressed")
-        QTest.mouseClick(button, LEFT)
-
-    def becomes(self, state, seconds=20):
-        yield until(lambda: self.request.state == state, seconds)
-        self.check(self.request.state == state, f"it is {self.request.state}, not {state}: {self.reads()}")
-        yield 200
-        old = outdated(self.panel.widget()) if self.panel.isVisible() else 0
-        self.notes["outdated"] = max(old, self.notes.get("outdated", 0))
-        self.check(old < 40, f"{old} pixels of the panel weren't drawn again")  # the text cursor blinks
-
-    def ask(self, words, then="showing"):
-        self.type(words)
-        self.check(self.request.state == "working", f"it doesn't work on {words!r}")
-        yield from self.becomes(then)
-
-    def keys(self):
-        """where in the window the keys go"""
-        return app.activeWindow().qwindow().focusWidget()
-
-    def reads(self):
-        """what can be read in the panel, line by line"""
-        rows = []
-        for v in self.panel.talk.views:
-            rows += [f"> {v.you.text()}"]
-            rows += [f"{'+' if x.step.done else '.'} {x.step.text}" for x in v.lines]
-            rows += [x.text() for x in (v.words, v.note) if x.isVisible()]
-        return rows
-
-    def in_view(self, words):
-        """can this text be seen without scrolling?"""
-        inside = self.panel.talk.viewport()
-        top = words.mapTo(inside, words.rect().topLeft()).y()
-        return words.isVisible() and top >= 0 and top + min(words.height(), 20) <= inside.height()
-
-    def layers(self):
-        return [n.name() for n in kids(self.doc.rootNode())]
-
-    def did(self, text):
-        """has the last request got a tick at this line?"""
-        views = self.panel.talk.views
-        return bool(views) and any(x.step.done and x.step.text == text for x in views[-1].lines)
-
-    def end(self):
-        """afterwards nothing is left in the memory, neither of any hidden copy nor of the drawing"""
-        if self.panel.discard.isVisible():
-            self.click(self.panel.discard)
-        yield until(lambda: not hidden(), 5, every=100)
-        self.check(not hidden(), f"{hidden()} sets of hidden copies are still there")
-        yield from close(self.doc)
-        yield until(lambda: not self.kriter.busy and self.doc not in [q.doc for q in self.kriter.requests], 5)
-        yield until(lambda: self.helper.call("kr_squares") <= self.squares, 5)
-        left = self.helper.call("kr_squares") - self.squares
-        self.check(left <= 0, f"{left} squares of hidden copies are still in the memory")
+from kriter.copies import top_step
+from person import LEFT, Person
 
 
 def asked():

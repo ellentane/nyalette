@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Somebody with a real mouse on a desktop like Hyprland. What counts here is only what the screen shows."""
 
-import os
-import runpy
-
 import numpy as np
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtGui import QImage
@@ -12,8 +9,7 @@ from PyQt6.QtWidgets import QApplication
 
 from inside import OUT, canvas, desktop, log, look, numbers, state, until
 from kriter.copies import top_step
-
-Person = runpy.run_path(os.environ["KRITER_TESTS"] + "/krita/job_request.py")["Person"]
+from person import Person
 
 
 def place(widget, x=0.5, y=0.5):

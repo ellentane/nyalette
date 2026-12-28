@@ -2,19 +2,12 @@
 """The preview over the canvas looks exactly like the drawing after Keep, and gives way where you paint."""
 
 import numpy as np
-from PyQt6.QtGui import QColor, QImage
+from PyQt6.QtGui import QColor
 
 from cases import Case, case, run_cases
-from inside import OUT, app, close, differences, look, paint, state, tabs, until
+from inside import app, close, differences, look, paint, save, state, tabs, until
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
-
-
-def save(name, pixels):
-    p = np.ascontiguousarray(pixels.clip(0, 255).astype(np.uint8))
-    QImage(p.tobytes(), p.shape[1], p.shape[0], p.shape[1] * 3, QImage.Format.Format_RGB888).save(
-        str(OUT / name)
-    )
 
 
 def box(node, colour, x, y, w, h):

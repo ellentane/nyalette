@@ -17,7 +17,7 @@ from pathlib import Path
 
 from PyQt6 import sip
 from PyQt6.QtCore import QObject, QPointF, QTimer
-from PyQt6.QtGui import QColor, QPainterPath
+from PyQt6.QtGui import QColor, QImage, QPainterPath
 from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMdiArea, QMenu, QMessageBox, QWidget
 
 from krita import Krita, ManagedColor
@@ -284,6 +284,13 @@ def numbers(im):
     bits.setsize(im.sizeInBytes())
     rows = numpy.frombuffer(bytes(bits), numpy.uint8).reshape(im.height(), im.bytesPerLine())
     return rows[:, : im.width() * 3].reshape(im.height(), im.width(), 3).astype(int)
+
+
+def save(name, pixels):
+    """numbers as a picture in the job's folder"""
+    data = pixels.clip(0, 255).astype("uint8")
+    h, w, _ = data.shape
+    QImage(data.tobytes(), w, h, w * 3, QImage.Format.Format_RGB888).save(str(OUT / name))
 
 
 def look():

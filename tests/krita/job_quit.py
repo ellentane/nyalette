@@ -2,15 +2,12 @@
 """Somebody quits Krita in the middle of a request, with the menu, as people do."""
 
 import os
-import runpy
-from pathlib import Path
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from inside import OUT, app, log, until
-
-person = runpy.run_path(str(Path(__file__).parent / "job_request.py"))["Person"]
+from person import Person
 
 
 def dont_save():
@@ -22,7 +19,7 @@ def dont_save():
 
 
 def run():
-    t = person("quit")
+    t = Person("quit")
     yield from t.ready()
     stage = os.environ["STAGE"]
     if stage == "thinking":
