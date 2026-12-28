@@ -175,8 +175,11 @@ def guides(doc):
 
     from kriter.partner import kriter
 
-    points = (ctypes.c_double * 40)()
-    n = kriter().helper.call("kr_guided", doc, points, 20) if kriter().helper.on else 0
+    if not kriter().helper.on:
+        return []
+    n = kriter().helper.call("kr_guided", doc, None, 0)
+    points = (ctypes.c_double * (2 * n))()
+    kriter().helper.call("kr_guided", doc, points, n)
     return [[round(points[2 * i], 3), round(points[2 * i + 1], 3)] for i in range(n)]
 
 

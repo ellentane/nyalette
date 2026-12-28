@@ -322,8 +322,9 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     assert not set(sandbox.CACHE.glob("try-*")) - others, "its home folder is still there"
 
 
-def test_many_edits_in_a_row(tmp_path):
-    """a short version of tests/endurance.py. This seed once found new layers in the wrong place"""
-    r = endurance.endure(2, 25, tmp_path)
+@pytest.mark.parametrize(("seed", "edits", "tools"), [(2, 25, False), (1, 12, True)], ids=["pixels", "tools"])
+def test_many_edits_in_a_row(tmp_path, seed, edits, tools):
+    """a short version of tests/endurance.py. Seed 2 once found new layers in the wrong place"""
+    r = endurance.endure(seed, edits, tmp_path, tools=tools)
     assert r.ok, f"{r.why}\n{r.tail()}"
-    assert endurance.verdict(r), r.row("done")
+    assert endurance.verdict(r), (r.row("done"), r.tail())
