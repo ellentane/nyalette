@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings."""
+
+import ctypes
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+
+from krita import Krita
+
+from .copies import close, copy, top_step
+from .flow import Flow, Until
+from .helper import DATA
+
+SAFETY = DATA / "safety"
+
+# ---- safety copies
+EVERY = 300  # seconds of painting that a crash may cost at most
+COPIES, SPACE = 10, 2_000_000_000  # so many are kept, unless they need more bytes than that together
+OURS = re.compile(r".+ \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.kra")
+SAVING = set()  # a drawing can be closed while its copy is still being written
+NOT_SAVED = "Kriter couldn't save a safety copy of your drawing in {folder}. {why}"
+
+
+class Safety:
+    """copies of one drawing from before Kriter changed it, in case Krita ends in the middle of that"""
+
+    def __init__(self, helper, doc, folder=SAFETY):
+        self.helper, self.doc, self.folder = helper, doc, Path(folder)
+        self.last, self.step = float("-inf"), None  # when the last copy began, and at which undo step
+        self.flow, self.problem = None, ""
+
+    @property
+    def running(self):
+        return bool(self.flow) and self.flow.running
+
+    def begin(self, of):
+        """saves `of`, which is like the drawing, unless there is a copy that will do. Nobody has to wait"""
+        old = time.monotonic() - self.last > EVERY
+        if old and not self.running and top_step(self.helper, self.doc) != self.step:
+            self.last, self.step = time.monotonic(), top_step(self.helper, self.doc)
+            SAVING.difference_update([f for f in SAVING if not f.running])
+            self.flow = Flow(self._save(of), self._failed)
+            SAVING.add(self.flow)
+
+    def _save(self, of):
+        # a copy of its own, because `of` may be closed at any moment
+        [own] = yield from copy(self.helper, of, 1)
+        name = re.sub(r"[^\w .-]", "_", Path(self.doc.fileName()).stem or self.doc.name())[:60].strip(" .")
+        file = self.folder / f"{name or 'Unnamed'} {datetime.now():%Y-%m-%d %H.%M.%S}.kra"
+        self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        why = ctypes.create_string_buffer(400)
+        self.helper.call("kr_save", own, file)
+        yield Until(lambda: self.helper.call("kr_saved", own, why, len(why)), float("inf"), every=20)
+        saved = self.helper.call("kr_saved", own, why, len(why)) == 1
+        yield from close(self.helper, own)
+        if not saved:
+            raise OSError(why.value.decode(errors="replace"))
+        self.problem = ""
+        file.chmod(0o400)  # if you open it with Krita's own menu, saving asks for another name
+        self._thin_out()
+
+    def _failed(self, error):
+        self.last, self.step = float("-inf"), None  # the next time it is tried again
+        why = getattr(error, "strerror", None) or error
+        self.problem = NOT_SAVED.format(folder=self.folder, why=why).strip()
+
+    def _thin_out(self):
+        size = 0
+        for i, f in enumerate(copies(self.folder)):
+            size += f.stat().st_size
+            if i and (i >= COPIES or size > SPACE):
+                f.unlink()
+
+
+def saving():
+    return any(f.running for f in SAVING)
+
+
+def copies(folder=SAFETY):
+    """the safety copies of all drawings, the newest first"""
+    ours = [f for f in Path(folder).glob("*.kra") if OURS.fullmatch(f.name)]
+    return sorted(ours, key=lambda f: f.stat().st_mtime_ns, reverse=True)
+
+
+def open_copy(file):
+    """as a new drawing without a name, so that saving it asks where"""
+    krita = Krita.instance()
+    doc = krita.openDocument(str(file))
+    if doc:
+        doc.setFileName("")
+        doc.setModified(True)
+        krita.activeWindow().addView(doc)
+    return doc

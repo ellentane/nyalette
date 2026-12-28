@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import tempfile
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -78,7 +79,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 
 # in how many Kritas the cases of a job run
-PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1}
+PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
 
 
 def shared(job):
@@ -143,6 +144,11 @@ def test_guides(case, name):
     assert case("guides", name)["problems"] == []
 
 
+@pytest.mark.parametrize("name", shared("store"))
+def test_store(case, name):
+    assert case("store", name)["problems"] == []
+
+
 def test_the_line_to_the_worker(tmp_path):
     r = run("link", tmp_path, drawing=scene.make("flower"))
     assert r.row("noise")["said"] == [{"what": "done"}]
@@ -187,14 +193,19 @@ def test_the_whole_way_with_codex(tmp_path, home):
     assert np.abs(np.asarray(picture, int) - np.asarray(drawing, int)).mean() < 0.5
 
 
-@pytest.mark.parametrize("stage", ["idle", "thinking", "working", "showing", "keeping", "in the edit"])
+STAGES = "idle", "thinking", "saving", "working", "showing", "keeping", "in the edit"
+
+
+@pytest.mark.parametrize("stage", STAGES)
 def test_quitting_in_the_middle(tmp_path, home, stage):
     drawing = scene.make("flower-large" if stage == "keeping" else "flower")
     r = run("quit", tmp_path, drawing=drawing, keep_home=home, env={"STAGE": stage}, timeout=60)
     assert r.row("before")["problems"] == []
     assert r.code == 0, f"Krita ended with {r.code}\n{r.tail()}"
-    kept = stage in ("keeping", "in the edit")
-    assert [x["what"] for x in r.rows] == ["before"] + ["asked"] * kept, "Krita has to ask only after Keep"
+    changed = stage in ("saving", "keeping", "in the edit")
+    assert [x["what"] for x in r.rows] == ["before"] + ["asked"] * changed, "Krita has to ask only after Keep"
+    copies = list((home / ".local/share/kriter/safety").glob("*"))
+    assert len(copies) == (stage != "idle") and all(map(zipfile.is_zipfile, copies)), copies
     for f in (home / ".local/share/kriter/state").glob("busy-*"):
         assert f.read_text() == "", "the next Krita would think that this one crashed"
 

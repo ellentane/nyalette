@@ -55,6 +55,8 @@ FUNCTIONS = {
     "kr_guides": [DOC, DOC, POINTER(c_double), c_int],
     "kr_guided": [DOC, POINTER(c_double), c_int],
     "kr_snap": [DOC, c_int],
+    "kr_save": [DOC, NAME],
+    "kr_saved": [DOC, c_char_p, c_int],
     "kr_updates": [DOC],
     "kr_compare": [DOC, DOC, DOC],
     "kr_show": [DOC, c_int],
@@ -76,6 +78,7 @@ QUESTIONS = {
     "kr_guided",
     "kr_top",
     "kr_active",
+    "kr_saved",
     "kr_updates",
     "kr_shown",
 }

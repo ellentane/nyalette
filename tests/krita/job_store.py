@@ -1,0 +1,210 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What Kriter keeps on the computer: safety copies of your drawings."""
+
+import os
+
+from PyQt6.QtWidgets import QApplication
+
+from cases import case, run_cases
+from inside import OUT, Pauses, app, close, paint, state, until
+from kriter import request, store
+from person import Person
+
+EVER = store.EVERY + 1
+
+
+def saved():
+    return until(lambda: not store.saving(), 60)
+
+
+def loaded(state):
+    """a file doesn't know which layer you were on, and the root gets a new name in every drawing"""
+    ids = [x["id"] for x in state["layers"]]
+    layers = [{**x, "parent": x["parent"] if x["parent"] in ids else "root"} for x in state["layers"]]
+    return {**state, "active": None, "layers": layers}
+
+
+def contents(file):
+    """what is in a safety copy"""
+    doc = app.openDocument(str(file))
+    found = loaded(state(doc))
+    doc.close()
+    return found
+
+
+def forget():
+    """as if Kriter had never saved anything"""
+    for f in store.copies():
+        f.unlink()
+
+
+def grow(t):
+    """makes the drawing so large that saving it takes a while"""
+    t.doc.scaleImage(6400, 4800, 300, 300, "Box")
+    yield t.idle()
+    yield 500
+
+
+def decide(t, button):
+    t.click(button)
+    yield from t.becomes("idle", 60)
+    yield t.idle()
+
+
+@case
+def before_an_edit(t):
+    forget()
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield saved()
+    first = store.copies()
+    t.check(len(first) == 1, f"there are {len(first)} safety copies")
+    t.same(loaded(t.before), contents(first[0]), "the safety copy")
+    t.check(not os.access(first[0], os.W_OK), "it can be overwritten by accident")
+    yield from decide(t, t.panel.keep)
+    yield from t.ask("copy the bee")
+    yield saved()
+    t.check(store.copies() == first, "it saves again after a moment")
+    yield from decide(t, t.panel.discard)
+
+    t.request.safety.last -= EVER
+    yield from t.ask("copy the bee")
+    yield saved()
+    t.check(len(store.copies()) == 2, "after five minutes there is no new copy")
+    yield from decide(t, t.panel.discard)
+    t.request.safety.last -= EVER
+    yield from t.ask("what is it?", then="idle")
+    yield saved()
+    t.check(len(store.copies()) == 2, "it saves what it has saved already")
+
+
+@case
+def before_an_old_edit_arrives(t):
+    """you have looked at it for long, and gone on painting"""
+    forget()
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield saved()
+    paint(t.view, t.doc.nodeByName("Colour"), [(200, 1000), (420, 1100)], size=30, colour="#20a040")
+    yield t.idle()
+    yield until(lambda: not t.request.preview.old, 5)
+    yield 300
+    yours = loaded(state(t.doc))
+    t.request.safety.last -= EVER
+    yield from decide(t, t.panel.keep)
+    t.check("+ Saving a safety copy" in t.reads(), f"{t.reads()}")
+    t.check(t.reads()[-1] == request.KEPT, f"{t.reads()[-1]}")
+    t.same(yours, contents(store.copies()[0]), "the newest safety copy")
+
+
+@case
+def never_more_than_ten(t):
+    forget()
+    store.SAFETY.mkdir(parents=True, exist_ok=True)
+    for i in range(12):
+        f = store.SAFETY / f"old {2026 - i}-01-01 00.00.00.kra"
+        f.write_text("old")
+        os.utime(f, (1e9 - i, 1e9 - i))
+    yours = store.SAFETY / "mine.kra"
+    yours.write_text("not from Kriter")
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield saved()
+    names = [f.name[:8] for f in store.copies()]
+    t.check(names == ["drawing ", *(f"old {2026 - i}" for i in range(9))], f"{names}")
+    yield from decide(t, t.panel.discard)
+    space, store.SPACE = store.SPACE, 10
+    t.request.safety.last -= EVER
+    t.request.safety.step = None
+    yield from t.ask("copy the bee")
+    yield saved()
+    store.SPACE = space
+    t.check(len(store.copies()) == 1, "it takes more space than it may")
+    t.check(yours.exists(), "it has deleted a file that isn't its own")
+    yours.unlink()
+
+
+@case
+def the_pen_goes_on(t):
+    """nothing stands still while a large drawing is being saved, not even when you press Stop"""
+    forget()
+    yield from grow(t)
+    yield from t.ready()
+    pauses = Pauses()
+    t.type("think for long")
+    yield until(store.saving, 5, every=1)
+    n = 0
+    while store.saving():
+        at = 400 + 90 * (n % 50)
+        paint(t.view, t.doc.nodeByName("Colour"), [(at, 600), (at + 200, 900)], size=30, colour="#20a040")
+        n += 1
+        if n == 5:
+            t.click(t.panel.go)
+        yield 40
+        window = QApplication.activeModalWidget()
+        t.check(not window, f"{window} is in the way")
+    t.notes["longest pause"], t.notes["strokes"] = pauses.longest(), n
+    t.check(n > 5, f"only {n} strokes while it was saving, that proves nothing")
+    t.check(t.notes["longest pause"] < 150, f"Krita stood still for {t.notes['longest pause']} ms")
+    t.check(t.request.state == "idle", "it hasn't stopped")
+    t.same(loaded(t.before), contents(store.copies()[0]), "the safety copy")
+
+
+@case
+def closed_while_it_saves(t):
+    forget()
+    yield from grow(t)
+    yield from t.ready()
+    t.type("think for long")
+    yield until(store.saving, 5, every=1)
+    yield from close(t.doc)
+    t.check(store.saving(), "it was saved already, that proves nothing")
+    yield saved()
+    t.same(loaded(t.before), contents(store.copies()[0]), "the safety copy")
+    t.end = lambda: iter(())
+
+
+@case
+def it_cant_be_saved(t):
+    """you hear about it before you decide, and the rest works"""
+    forget()
+    yield from t.ready()
+    (OUT / "a file").write_text("")
+    for where in ("a file", "closed"):
+        t.request.safety.folder = OUT / where
+        if where == "closed":
+            t.request.safety.folder.mkdir(mode=0o500)
+        yield from t.ask("copy the bee")
+        note = t.reads()[-1]
+        t.notes[where] = note
+        t.check(note.startswith("Kriter couldn't save a safety copy"), f"{where}: {note!r}")
+        yield from decide(t, t.panel.keep)
+        t.check(t.reads()[-1] == request.KEPT, f"{where}: {t.reads()[-1]!r}")
+    yield from t.undo(2)
+    t.same(t.before, state(t.doc), "after undo")
+
+
+@case
+def opened_from_the_menu(t):
+    forget()
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield saved()
+    yield from decide(t, t.panel.keep)
+    t.panel.more.menu().aboutToShow.emit()
+    entries = t.panel.saved.actions()
+    t.check(len(entries) == 1 and entries[0].text().startswith("drawing "), f"{[x.text() for x in entries]}")
+    [file] = store.copies()
+    was = file.read_bytes()
+    entries[0].trigger()
+    yield 500
+    doc = app.activeDocument()
+    t.same(loaded(t.before), loaded(state(doc)), "what has opened")
+    t.check(doc.fileName() == "" and doc.modified(), "Ctrl+S would write into the safety copy")
+    t.check(t.request.doc == doc, "Kriter doesn't know the new drawing")
+    yield from close(doc)
+    t.check(file.read_bytes() == was, "the safety copy has changed")
+
+
+def run():
+    yield from run_cases(Person)

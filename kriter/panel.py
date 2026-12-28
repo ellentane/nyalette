@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
 
 from krita import DockWidget, Krita
 
+from . import store
 from .helper import CRASHED
 from .request import kriter
 
@@ -33,6 +35,7 @@ START = (
 )
 NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
+SAFE = " The menu below has safety copies of your drawings."
 
 
 class Words(QLabel):
@@ -230,6 +233,12 @@ def square(p):
     p.drawRect(QRectF(14, 14, 20, 20))
 
 
+def dots(p):
+    p.setBrush(QColor(PINK))
+    for x in (12, 24, 36):
+        p.drawEllipse(QPointF(x, 24), 1, 1)
+
+
 def only_canvas():
     """does Krita hide all its panels for a while?"""
     action = Krita.instance().action
@@ -289,6 +298,8 @@ class Panel(DockWidget):
         self.field.sent.connect(self.send)
         self.field.left.connect(self.to_drawing)
         self.field.textChanged.connect(self.typing)
+        self.more = self.menu_button()
+        row.addWidget(self.more, 0, Qt.AlignmentFlag.AlignBottom)
         row.addWidget(self.field, 1)
         self.go = QToolButton()
         self.go.setAutoRaise(True)
@@ -311,6 +322,26 @@ class Panel(DockWidget):
         if press:
             b.clicked.connect(press)
         return b
+
+    def menu_button(self):
+        b = QToolButton()
+        b.setAutoRaise(True)
+        b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        b.setIcon(drawn(dots))
+        b.setToolTip("Safety copies")
+        b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        b.setStyleSheet("QToolButton::menu-indicator { image: none }")
+        menu = QMenu(b)
+        self.saved = menu.addMenu("Open a safety copy")
+        menu.aboutToShow.connect(self.fill_menu)
+        b.setMenu(menu)
+        return b
+
+    def fill_menu(self):
+        self.saved.clear()
+        for f in store.copies():
+            self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
+        self.saved.setEnabled(not self.saved.isEmpty())
 
     # ---- Krita
     def canvasChanged(self, canvas):
@@ -342,7 +373,7 @@ class Panel(DockWidget):
     def show_request(self):
         r = self.request
         state = r.state if r else "idle"
-        self.talk.show_turns(r.turns if r else [], START if r else NO_DRAWING)
+        self.talk.show_turns(r.turns if r else [], self.invitation())
         self.choice.setVisible(state in ("showing", "keeping"))
         self.choice.setEnabled(state == "showing")
         self.field.setEnabled(bool(r))
@@ -355,6 +386,13 @@ class Panel(DockWidget):
         if r:
             r.cover()
         self.look()
+
+    def invitation(self):
+        """what stands there before you have asked for anything"""
+        why = self.kriter.helper.why
+        if why:
+            return why + (SAFE if why == CRASHED and store.copies() else "")
+        return START if self.request else NO_DRAWING
 
     def look(self):
         self.back.setVisible(bool(self.request) and self.request.can_undo)
@@ -385,8 +423,7 @@ class Panel(DockWidget):
 
     def switch_on(self):
         self.kriter.helper.switch_on()
-        self.hint.say(self.kriter.helper.why)
-        self.look()
+        self.show_request()
 
     def to_drawing(self):
         """the keys belong to the drawing again"""

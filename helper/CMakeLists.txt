@@ -40,7 +40,7 @@ endforeach()
 file(CONFIGURE OUTPUT "${made}/KoConfig.h" CONTENT "#pragma once\n")
 
 add_library(kriter-helper SHARED jobs.cpp compare.cpp keep.cpp copy.cpp stroke.cpp guides.cpp
-            preview.cpp)
+            preview.cpp save.cpp)
 set_target_properties(kriter-helper PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET default)
 target_compile_definitions(kriter-helper PRIVATE USE_LOCK_FREE_HASH_TABLE)
 target_compile_options(kriter-helper PRIVATE -fno-operator-names -Wall)

@@ -12,11 +12,12 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, QObject, QTimer, QUuid, pyqtSignal
+from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer, QUuid, pyqtSignal
 from PyQt6.sip import isdeleted
 
 from krita import Krita
 
+from . import store
 from .copies import Changed, Copies, idle, top_step
 from .flow import ALIVE, Flow, Until, otherwise
 from .helper import Helper
@@ -112,6 +113,9 @@ class Kriter(QObject):
     def close(self):
         """Krita ends"""
         self.timer.stop()
+        end = time.monotonic() + 10
+        while store.saving() and time.monotonic() < end:
+            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 20)
         self.helper.finish()
         for r in self.requests:
             r.closed()
@@ -143,7 +147,7 @@ class Request(QObject):
     def __init__(self, kriter, doc):
         super().__init__(kriter)
         self.kriter, self.helper, self.doc = kriter, kriter.helper, doc
-        self.preview = Preview(self.helper, doc)
+        self.preview, self.safety = Preview(self.helper, doc), store.Safety(self.helper, doc)
         self.state = "idle"  # working, showing (you decide), keeping
         self.turns = []
         self.flow = self.copies = self.shown = self.host = self.end = None
@@ -274,6 +278,7 @@ class Request(QObject):
             yield from self.copies.go_on(shown)
         else:
             self.copies = yield from Copies.make(self.helper, self.doc)
+        self.safety.begin(self.copies.start)
         before = [{"you": t.you, "kriter": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
         self.end = None
         self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:])
@@ -311,7 +316,7 @@ class Request(QObject):
                 self._over(" ".join(meanwhile) or NOTHING, "nothing changed")
                 return
             if (yield from self._put_over(shown)):
-                self.turn.note = " ".join([*self.turn.hints, *meanwhile])
+                self.turn.note = " ".join(filter(None, [*self.turn.hints, *meanwhile, self.safety.problem]))
                 self.copies.accept()  # not earlier: until you see it, Stop brings back what was before
                 self.state = "showing"
                 self.changed.emit()
@@ -340,7 +345,19 @@ class Request(QObject):
         found = (d.nodeByUniqueID(QUuid(layer)) for d in (self.doc, self.copies.start))
         return next((x.name() for x in found if x), "a layer")
 
+    def _secure(self):
+        """before the drawing changes, there has to be a safety copy that isn't too old"""
+        self.safety.begin(self.doc)
+        if self.safety.running:
+            step = Step("Saving a safety copy")
+            self.turn.steps.append(step)
+            self.changed.emit()
+            yield Until(lambda: not self.safety.running, FOREVER, every=20)
+            step.done = True
+            self.changed.emit()
+
     def _keep(self):
+        yield from self._secure()
         self.under = top_step(self.helper, self.doc)
         name = " ".join(self.edit[0].you.split())
         name = name if len(name) <= 40 else name[:39] + "…"

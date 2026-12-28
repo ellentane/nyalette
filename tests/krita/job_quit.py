@@ -7,6 +7,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from inside import OUT, app, log, until
+from kriter import store
 from person import Person
 
 
@@ -20,9 +21,17 @@ def dont_save():
 
 def run():
     t = Person("quit")
-    yield from t.ready()
     stage = os.environ["STAGE"]
-    if stage == "thinking":
+    if stage == "saving":  # that takes seconds
+        t.doc.scaleImage(6400, 4800, 300, 300, "Box")
+        yield t.idle()
+    yield from t.ready()
+    if stage == "saving":
+        t.type("think for long")
+        yield until(store.saving, 5, every=1)
+        yield 100
+        t.check(store.saving(), "it was saved already, that proves nothing")
+    elif stage == "thinking":
         t.type("think for long")
         yield 1200
     elif stage == "working":
