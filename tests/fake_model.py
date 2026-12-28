@@ -1,13 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Stands in for the model behind a real codex: a server on this computer that answers from a script.
+"""Stands in for the models: a server on this computer that answers from a script. codex talks to it, and so
+does whoever wants a picture.
 
 It keeps every request, so that a test can look at what would have left the computer. It costs nothing.
 """
 
+import base64
+import email
+import email.policy
+import io
 import json
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from PIL import Image
 
 QUOTA = {"error": {"type": "usage_limit_reached", "message": "The usage limit has been reached"}}
 
@@ -16,16 +23,18 @@ class FakeModel:
     """answers: one after the other, or a function of the request. An answer is a text, or (status, body) for
     an error. pause: seconds between two pieces of a text"""
 
-    def __init__(self, answers, pause=0.0):
-        self.answers, self.pause = answers, pause
+    def __init__(self, answers, pause=0.0, picture=None):
+        """picture: what a request for one gets, red green blue, or (status, body). It takes `pause` s"""
+        self.answers, self.pause, self.picture = answers, pause, picture
         self.asked = []  # what was sent
+        self.wanted = []  # the requests for pictures: (address, headers, fields, the picture that came along)
         self.cut = 0  # how often the other side hung up in the middle of an answer
         self.break_off = 0  # how many of the next answers end in the middle, like a bad connection
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                fake.answer(self)
+                (fake.make if self.path.endswith("/images/edits") else fake.answer)(self)
 
             def do_GET(self):
                 self.send_error(404)
@@ -52,13 +61,7 @@ base_url = "{self.url}"
         self.asked.append(body)
         answer = self.answers(body) if callable(self.answers) else self.answers.pop(0)
         if not isinstance(answer, str):
-            status, error = answer
-            data = json.dumps(error).encode()
-            h.send_response(status)
-            h.send_header("Content-Type", "application/json")
-            h.send_header("Content-Length", str(len(data)))
-            h.end_headers()
-            h.wfile.write(data)
+            self.reply(h, *answer)
             return
         h.send_response(200)
         h.send_header("Content-Type", "text/event-stream")
@@ -73,6 +76,41 @@ base_url = "{self.url}"
         except OSError:
             self.cut += 1
         h.close_connection = True
+
+    def reply(self, h, status, said):
+        data = json.dumps(said).encode()
+        h.send_response(status)
+        h.send_header("Content-Type", "application/json")
+        h.send_header("Content-Length", str(len(data)))
+        h.end_headers()
+        h.wfile.write(data)
+
+    def make(self, h):
+        """a picture, in the size of the one that came along"""
+        kind = f"Content-Type: {h.headers['Content-Type']}\r\n\r\n".encode()
+        body = kind + h.rfile.read(int(h.headers["Content-Length"]))
+        fields, canvas = {}, None
+        for part in email.message_from_bytes(body, policy=email.policy.HTTP).iter_parts():
+            name, data = part.get_param("name", header="Content-Disposition"), part.get_payload(decode=True)
+            if part.get_filename():
+                canvas = Image.open(io.BytesIO(data)).convert("RGB")
+                fields[name] = part.get_filename()
+            else:
+                fields[name] = data.decode()
+        self.wanted.append((h.path, dict(h.headers), fields, canvas))
+        time.sleep(self.pause)
+        if isinstance(self.picture, tuple):
+            self.reply(h, *self.picture)
+            return
+        file = io.BytesIO()
+        Image.fromarray(self.picture).resize(canvas.size).save(file, "PNG")
+        used = {"input_tokens": 40, "output_tokens": 1000, "total_tokens": 1040}
+        try:
+            self.reply(
+                h, 200, {"data": [{"b64_json": base64.b64encode(file.getvalue()).decode()}], "usage": used}
+            )
+        except OSError:
+            self.cut += 1
 
     def events(self, text):
         me = f"answer-{len(self.asked)}"

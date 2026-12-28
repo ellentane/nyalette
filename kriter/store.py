@@ -149,7 +149,8 @@ class Log:
 
 
 # ---- settings
-TESTED = {"model": "", "effort": "medium"}  # no model means the one that Kriter was tested with
+# no model means the one that Kriter was tested with, and no address for pictures the provider that codex uses
+TESTED = {"model": "", "effort": "medium", "pictures": "", "pictures_key": ""}
 
 
 def settings(file=SETTINGS):

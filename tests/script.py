@@ -18,6 +18,7 @@ class Script:
         self.asked = []  # (question, picture)
         self.begun = 0
         self.used = {"model": "a script", "effort": "", "tokens": {}}
+        self.settings = {}
 
     def begin(self, rules, model="", effort=""):
         self.begun += 1

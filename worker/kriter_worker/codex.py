@@ -130,6 +130,7 @@ class Codex:
         self.folder, self.offered = folder, []
         self.line = self.thread = None
         self.model = self.effort = self.provider = ""
+        self.settings = {}  # what stands in codex's config.toml
         self.tokens = {}  # of the last answer
         self.opening = threading.Lock()
         self.stopped = threading.Event()

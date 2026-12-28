@@ -24,10 +24,10 @@ def light(rgba, weight=1.0):
     return np.dstack([rgba[..., :3] * alpha[..., None], alpha])
 
 
-def on_white(rgba):
-    """what is seen of it on white paper"""
+def on_white(rgba, paper=255):
+    """what is seen of it on white paper, or on paper of another colour"""
     alpha = rgba[..., 3:].astype(np.float32) / 255
-    return (rgba[..., :3] * alpha + 255 * (1 - alpha)).round().astype(np.uint8)
+    return (rgba[..., :3] * alpha + np.float32(paper) * (1 - alpha)).round().astype(np.uint8)
 
 
 def filled(points, w, h, step=1):
