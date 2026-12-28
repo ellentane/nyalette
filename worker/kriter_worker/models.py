@@ -47,14 +47,15 @@ def start(model, file):
     return onnxruntime.InferenceSession(str(path(model, file)), options, providers=["CPUExecutionProvider"])
 
 
-def fetch(say=print, only=None):
+def fetch():
     """downloads whatever isn't there yet; a file with a wrong checksum is thrown away"""
     for model, files in wanted().items():
-        for name, about in files.items():
+        here = {f.name: f.stat().st_size for f in (folder() / model).glob("*")}
+        missing = {name: about for name, about in files.items() if here.get(name) != about["size"]}
+        if missing:
+            print(f"Fetching {model}, {sum(x['size'] for x in missing.values()) / 1e6:.0f} MB", flush=True)
+        for name, about in missing.items():
             to = folder() / model / name
-            if (only and model not in only) or (to.exists() and to.stat().st_size == about["size"]):
-                continue
-            say(f"Fetching {model}/{name}, {about['size'] / 1e6:.0f} MB")
             to.parent.mkdir(parents=True, exist_ok=True)
             part, sha = to.with_name(name + ".part"), hashlib.sha256()
             with urllib.request.urlopen(about["url"], timeout=60) as coming, open(part, "wb") as f:
