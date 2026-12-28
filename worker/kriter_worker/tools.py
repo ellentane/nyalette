@@ -16,6 +16,7 @@ from .pixels import colour as colour_of
 from .pixels import (
     exact,
     filled,
+    kept_inside,
     lay,
     light,
     on_white,
@@ -150,6 +151,11 @@ SPEC = {
             ["layer", "brush", "size", "colour", "strokes"],
             layer={**TEXT, "description": "an existing layer or the name of a new one"},
             **STROKES,
+            inside={
+                **YES_OR_NO,
+                "description": "reach only what is already painted on this layer, like alpha lock; use it "
+                "for shading, so that nothing spills over the edges",
+            },
         ),
     ),
     "perspective": (
@@ -550,18 +556,23 @@ class Tools:
     def draw(self, layer, **how):
         return f"drew {self.draw_on(self.layer_for(layer), **how)} strokes on {layer!r}"
 
-    def draw_on(self, layer, brush, size, colour, strokes, opacity=1, follow=False):
-        """returns how many strokes it were. Where something was taken away, only the hole is painted"""
+    def draw_on(self, layer, brush, size, colour, strokes, opacity=1, follow=False, inside=False):
+        """returns how many strokes it were. Where something was taken away, only the hole is painted.
+        inside: only what is painted already"""
         between(size, 0, 0.2, "size")
         between(opacity, 0.004, 1, "opacity")
         red, green, blue = colour_of(colour).astype(int)
         lines, size, hole = self.lines(strokes, follow), max(1, size * self.d.w), self.holes.get(layer)
         before = []
-        if hole is not None:
+        if inside or hole is not None:
             before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
+        if inside and not any(old[..., 3].any() for _, old in before):
+            raise ValueError(f"there is nothing on {layer.name!r} to stay inside of; paint that first")
         self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
         for part, old in before:
             new = self.d.crop(layer, part)
+            if inside:
+                new = kept_inside(new, old)
             if hole is not None:
                 here, seen = np.zeros((part.h, part.w, 1), bool), part.both(self.d.all)
                 if not seen.empty:

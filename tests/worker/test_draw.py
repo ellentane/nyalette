@@ -7,6 +7,7 @@ from start import BEE, start, untouched
 
 import scene
 from kriter_worker import drawing
+from kriter_worker.pixels import kept_inside
 
 LINE = {"brush": "ink", "size": 0.005, "colour": "#203040", "strokes": ["200,900,2 500,950,8 800,900,2"]}
 
@@ -118,6 +119,44 @@ def test_a_later_step_stays_in_the_hole_as_well(eye):
     t.run("draw", {"layer": "Bee", **LINE, "strokes": ["600,250,8 900,250,8"]})
     hole = t.holes[t.d.named("Bee")]
     assert krita.work["Bee"].rgba[hole].any() and not krita.work["Bee"].rgba[~hole].any()
+
+
+def test_only_inside_of_what_is_painted(eye):
+    """shading doesn't spill over the edge"""
+    krita, t = start(eye)
+    t.run("draw", {"layer": "Bee", **LINE, "size": 0.05, "strokes": ["650,280,9 850,280,9"], "inside": True})
+    old, new = krita.start["Bee"].rgba, krita.work["Bee"].rgba
+    assert (new[..., 3] == old[..., 3]).all(), "it has painted beyond the bee"
+    changed = (new != old).any(-1)
+    assert (
+        changed.sum() > 3000
+        and (new[changed & (old[..., 3] == 255)] == [0x20, 0x30, 0x40, 255]).all(-1).mean() > 0.9
+    )
+    assert untouched(krita, but="Bee")
+
+
+def test_alpha_lock_on_soft_edges():
+    """the same as if every pixel had been mixed on its own"""
+    dice = np.random.default_rng(3)
+    old = dice.integers(0, 256, (60, 60, 4), np.uint8)
+    old[:20, :, 3], old[20:30, :, 3] = 0, 255
+    stroke = np.dstack([np.full((60, 60, 3), (200, 30, 90)), dice.integers(0, 256, (60, 60))]).astype(
+        np.uint8
+    )
+    a, s = old[..., 3:] / 255, stroke[..., 3:] / 255
+    alpha = s + a * (1 - s)
+    mixed = (stroke[..., :3] * s + old[..., :3] * a * (1 - s)) / np.maximum(alpha, 1e-9)
+    after = np.dstack([mixed, alpha * 255]).round().astype(np.uint8)
+    found, want = kept_inside(after, old), stroke[..., :3] * s + old[..., :3] * (1 - s)
+    assert (found[..., 3] == old[..., 3]).all() and (found[:20] == old[:20]).all()
+    assert np.abs(found[..., :3] - want)[old[..., 3] > 0].max() <= 3
+
+
+def test_nothing_to_stay_inside_of(eye):
+    krita, t = start(eye)
+    with pytest.raises(ValueError, match="nothing on 'Ink' to stay inside of"):
+        t.run("draw", {"layer": "Ink", **LINE, "inside": True})
+    assert untouched(krita) and len(krita.work.layers) == 4
 
 
 def test_beyond_the_edge(eye):

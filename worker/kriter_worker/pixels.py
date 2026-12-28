@@ -119,6 +119,16 @@ BLENDS = {
 }
 
 
+def kept_inside(new, old):
+    """`new` is `old` with something painted over it. This is how it would look if that had only reached what
+    was painted already, like with Krita's alpha lock"""
+    was, now = (x[..., 3:].astype(np.float32) / 255 for x in (old, new))
+    painted = np.divide(now - was, 1 - was, out=np.zeros_like(was), where=was < 1).clip(0, 1)
+    colour = new[..., :3] * now + old[..., :3] * (1 - painted) * (1 - was)
+    out = np.dstack([colour.round().clip(0, 255), old[..., 3]]).astype(np.uint8)
+    return np.where(was > 0, out, old)
+
+
 def lay(piece, below, blend="normal"):
     """a piece of light over 8-bit pixels. Where the piece has nothing, the pixels stay exactly as they are.
     Where there is nothing below, it becomes what it would be on white paper: a shadow, or no light at all"""
