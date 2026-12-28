@@ -30,13 +30,24 @@ def drawn(t):
     return found
 
 
+def outline(pixels):
+    """how much ink there is, where its middle is and how far it spreads"""
+    ink = pixels[..., 3].astype(float)
+    much, out = ink.sum(), []
+    for axis in (0, 1):
+        along, at = ink.sum(axis), np.arange(ink.shape[1 - axis])
+        middle = (along * at).sum() / max(much, 1)
+        out += [middle, np.sqrt((along * (at - middle) ** 2).sum() / max(much, 1))]
+    return much, np.array(out)
+
+
 def like(brush, a, b):
-    """the grain of the pencil is different every time, so only how much it draws and where can be compared"""
+    """the grain of the pencil is different every time. Among 60 equal lines the ink differed by 0.4% and
+    the middle and the spread by 0.4 pixels"""
     if brush != "pencil":
         return (a == b).all()
-    (much, where), (now, there) = ((x[..., 3].sum(dtype=float), np.argwhere(x[..., 3] > 20)) for x in (a, b))
-    edges = [np.concatenate([x.min(0), x.max(0)]) if len(x) else np.zeros(4) for x in (where, there)]
-    return abs(now / much - 1) < 0.03 and np.abs(edges[0] - edges[1]).max() < 6
+    (much, where), (now, there) = outline(a), outline(b)
+    return abs(now / much - 1) < 0.02 and np.abs(where - there).max() < 2
 
 
 @case
