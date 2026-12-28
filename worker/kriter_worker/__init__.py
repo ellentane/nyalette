@@ -3,6 +3,11 @@
 
 import os
 
+# These two have to be there before numpy and onnxruntime are.
+
 # Or numpy asks for huge pages. When memory is nearly full, Linux has to clear room for each of them first,
-# and everything on a large canvas takes four times as long. This has to come before numpy.
+# and everything on a large canvas takes four times as long.
 os.environ.setdefault("NUMPY_MADVISE_HUGEPAGE", "0")
+
+# Or onnxruntime tells Microsoft what computer this is and where its Python lies, which has your name in it.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
