@@ -7,6 +7,7 @@ import traceback
 from .ask import Partner
 from .codex import Codex
 from .find import Eye
+from .pictures import Pictures
 from .talk import Krita, Sorry, Stopped
 
 
@@ -22,8 +23,8 @@ def warm_up(*open_them):
 
 
 krita = Krita()
-codex, eye = Codex(krita.folder / "codex"), Eye()
-krita.at_stop.append(codex.stop)
+codex, eye, pictures = Codex(krita.folder / "codex"), Eye(), Pictures()
+krita.at_stop += [codex.stop, pictures.stop]
 krita.at_end.append(codex.stop)
 threading.Thread(target=warm_up, args=[codex.open, eye.open], daemon=True).start()
-krita.serve({"ask": Partner(codex, eye).ask})
+krita.serve({"ask": Partner(codex, eye, pictures).ask})

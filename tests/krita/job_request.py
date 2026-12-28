@@ -115,6 +115,49 @@ def you_can_watch(t):
 
 
 @case
+def a_painting(t):
+    """it grows on the canvas, stroke after stroke. Stop takes all of it away, and Keep is a single step"""
+    yield from t.ready()
+    for stop in (True, False):
+        t.type("paint a house")
+        much = []
+        while t.request.state == "working":
+            much.append(seen(t.was))
+            if stop and much[-1] > 0.3:
+                t.click(t.panel.go)
+            yield 40
+        yield from t.becomes("idle" if stop else "showing")
+        if stop:
+            t.like(look(), t.was, "nothing of it is left after Stop")
+    t.check(len(set(much)) > 15, f"it can't be watched: {sorted(set(much))}")
+    want = [
+        "> paint a house",
+        "+ Looking at the drawing",
+        "+ Thinking",
+        "+ Imagining the picture",
+        "+ Looking at what is where",
+        "+ Toning the canvas",
+        "+ Sketching",
+        "+ Blocking in the big shapes",
+        "I painted a house.",
+    ]
+    t.check(t.reads()[-len(want) :] == want, f"{t.reads()}")
+    t.same(t.before, state(t.doc), "the drawing changed before Keep")
+    t.check(top_step(t.helper, t.doc) == t.top, "there is a new undo step before Keep")
+    shown = look()
+    t.panel.grab().save(str(OUT / "panel-painting.png"))
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 250
+    t.like(shown, look(), "the preview and what was kept")
+    t.check(t.layers()[-1] == "House", f"{t.layers()}")
+    press("edit_undo")
+    yield t.idle()
+    t.same(t.before, state(t.doc), "after one Ctrl+Z")
+
+
+@case
 def discard(t):
     yield from t.ready()
     yield from t.ask("copy the bee")

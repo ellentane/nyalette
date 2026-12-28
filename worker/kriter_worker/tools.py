@@ -3,13 +3,15 @@
 pixels and changing them is done here. Coordinates are fractions of the picture."""
 
 import functools
+import itertools
 import re
+import time
 from dataclasses import dataclass
 
 import numpy as np
 from scipy import ndimage as ndi
 
-from . import checks, find, pen
+from . import checks, find, pen, things
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
@@ -27,6 +29,8 @@ from .pixels import (
     straight,
     stretch,
 )
+from .speedpaint import FINISH, Painter
+from .talk import Steps
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -158,6 +162,42 @@ SPEC = {
             },
         ),
     ),
+    "speedpaint": (
+        "Paint a realistic picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. "
+        "It takes about two minutes. Use it when they want a painting, a scene or their drawing to look "
+        "real; not for small changes, flat shading or line drawings. An image model makes a guide from your "
+        "description first, and the strokes follow that guide.",
+        fields(
+            ["picture", "layer", "alone"],
+            picture={
+                **TEXT,
+                "description": "all that the painting shows, for an image model that knows nothing else: the "
+                "subject, what is where and how large, light, colours, mood",
+            },
+            layer={**TEXT, "description": "the name of a new layer"},
+            alone={
+                **YES_OR_NO,
+                "description": "true: only the subject is painted, and around it everything stays as it is. "
+                "false: the painting has a background and covers the whole canvas",
+            },
+            like_drawing={
+                **YES_OR_NO,
+                "description": "keep what the drawing shows, with the same outlines in the same places. The "
+                "image model then sees everything that is below the new layer",
+            },
+            finish={
+                **TEXT,
+                "enum": list(FINISH),
+                "description": "how far it goes: rough is large shapes only, loose adds light and shadow, "
+                "detailed (the default) finishes what people look at first",
+            },
+            under={
+                **TEXT,
+                "description": "the new layer goes below this layer instead of on top, and what is above it "
+                "isn't painted",
+            },
+        ),
+    ),
     "perspective": (
         "Add perspective guides that the user's pen snaps to, one per vanishing point, plus light guide "
         "lines on their own locked layer. Points may lie outside the picture.",
@@ -220,6 +260,18 @@ def short(what, most=40):
     return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
 
 
+# What a painting can be made after. The rest of the picture stays quiet, as painters leave it
+PAINTABLE = (
+    "A realistic picture with one clear subject, large clear shapes and one strong light. Away from the "
+    "subject everything is soft and simple, and only what people look at first is finely detailed. No text, "
+    "no signature, no border, no frame."
+)
+WHOLE = "It fills the whole canvas, up to every edge."
+ALONE = (
+    "There is nothing behind it or around it, and no shadow on the ground. All of that stays empty and has "
+    "exactly the plain colour of the attached picture's paper."
+)
+
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
 NAMING = {"remove", "copy", "move", "recolour"}  # tools whose steps name an object
 
@@ -230,6 +282,7 @@ DOING = {
     "recolour": "Recolouring the {what}",
     "paint": "Painting on {layer}",
     "draw": "Drawing on {layer}",
+    "speedpaint": "",  # tells it by itself, stage by stage
     "perspective": "Setting up the perspective",
     "layer": "Changing the layer {layer}",
 }
@@ -258,8 +311,10 @@ class Found:
 
 
 class Tools:
-    def __init__(self, drawing: Drawing, eye):
-        self.d, self.eye = drawing, eye
+    def __init__(self, drawing: Drawing, eye, pictures=None, steps=None):
+        """pictures, steps: only paintings need them"""
+        self.d, self.eye, self.pictures = drawing, eye, pictures
+        self.steps = steps or Steps(drawing.krita)
         self.area = np.zeros(drawing.shape, bool)  # where the objects that the steps name are, or were
         self.holes = {}  # {layer: where something was taken away}, for repairs
         self.taken = []  # what was removed: (its name, the picture before, where it was)
@@ -593,6 +648,46 @@ class Tools:
             size, half = np.array([k, k, 1]), np.array([0.5, 0.5, 0])  # the middle of the first pixel is at 0
             lines = [(pen.follow(x / size - half, dark, reach) + half) * size for x in lines]
         return lines
+
+    def below(self, layer):
+        """the picture without this layer and everything above it, on white, at the smaller size"""
+        at = self.d.layers.index(layer)
+        shown = [x for x in self.d.layers if x.type != "KisGroupLayer" and not self.d.hidden(x)]
+        if all(x is layer or x.bounds.empty for x in shown if self.d.layers.index(x) >= at):
+            return self.rgb
+        out = np.zeros((*self.d.shape, 4), np.uint8)
+        for x in shown:
+            if self.d.layers.index(x) < at:
+                opacity, blend = self.d.look(x)
+                out = lay(light(self.d.small(x), opacity), out, blend)
+        return on_white(out)
+
+    def speedpaint(self, picture, layer, alone, like_drawing=False, finish="detailed", under=None):
+        if not picture.strip():
+            raise ValueError("picture has to describe the painting")
+        if any(x.name.lower() == layer.lower() for x in self.d.layers):
+            raise ValueError(f"there is a layer {layer!r} already; a painting needs a new one of its own")
+        target = self.layer_for(layer, under)
+        there, tell, start = self.below(target), self.d.krita.tell, time.monotonic()
+        _, paper = things.paper(there, there, (90, 120))
+        paper = (255, 255, 255) if paper is None else tuple(int(v) for v in paper)
+        with self.steps.on("Imagining the picture"):
+            words = f"{picture.strip()}\n\n{PAINTABLE} {ALONE if alone else WHOLE}"
+            guide = self.pictures.make(words, self.d.w, self.d.h, there if like_drawing else None, paper)
+        tell("log", picture=picture, seconds=round(time.monotonic() - start, 1), tokens=self.pictures.used)
+        with self.steps.on("Looking at what is where"):
+            scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
+        painter, before, now, shown = Painter(self.d, target, guide, scene), 0, 0, 0.0
+        for stage, batches in itertools.groupby(painter.paint(finish)):
+            with self.steps.on(stage) as line:
+                for _ in batches:
+                    now = painter.strokes
+                    line["more"] = f"{now - before} strokes"
+                    if time.monotonic() - shown > 0.25:
+                        shown = time.monotonic()
+                        self.steps.show(line)
+                before = now  # the painter has begun with the next stage already
+        return f"painted {painter.strokes} strokes on {target.name!r}"
 
     def perspective(self, points):
         between(len(points), 1, 8, "the number of points")

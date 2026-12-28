@@ -31,8 +31,8 @@ CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
 TALL = 430  # pixels that a conversation needs
 
 START = (
-    "Say what you would like to have changed in this drawing, and go on drawing while Kriter works on it. "
-    "Nothing changes until you have seen it and pressed Keep."
+    "Say what you would like to have changed in this drawing, or what Kriter should paint, and go on drawing "
+    "while it works. Nothing changes until you have seen it and pressed Keep."
 )
 NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"

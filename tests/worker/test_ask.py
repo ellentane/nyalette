@@ -12,6 +12,7 @@ import scene
 from fake_krita import FakeKrita
 from kriter_worker.ask import Partner, about, message_so_far, question
 from kriter_worker.drawing import Drawing
+from kriter_worker.pictures import Pictures
 from kriter_worker.talk import Sorry
 from script import Script, plan
 
@@ -27,7 +28,7 @@ def flower():
 def ask(eye, *answers, krita=None, **message):
     krita, brain = krita or flower(), Script(list(answers))
     try:
-        Partner(brain, eye).ask(krita, {"words": "copy the bee", **message})
+        Partner(brain, eye, Pictures()).ask(krita, {"words": "copy the bee", **message})
     finally:
         krita.brain = brain
     return krita

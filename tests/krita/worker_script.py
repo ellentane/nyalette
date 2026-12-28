@@ -9,8 +9,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
+import scene
 from kriter_worker.ask import Partner
 from kriter_worker.find import Eye
+from kriter_worker.pictures import Pictures
 from kriter_worker.talk import Krita
 from script import Script, plan
 
@@ -24,8 +26,10 @@ def copy(*by):
 
 NOTHING_THERE = "copy", {**copy(0.1, 0)[1], "box": [0.02, 0.9, 0.08, 0.98]}
 ELSEWHERE = "layer", {"layer": "Lines", "opacity": 0.4}
+PAINTING = "speedpaint", {"picture": "a house on a hill", "layer": "House", "alone": False, "finish": "rough"}
 ANSWERS = {
     "copy the bee": plan("I copied the bee.", copy(0.1, 0.5)),
+    "paint a house": plan("I painted a house.", PAINTING),
     "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
     "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
     "what is it?": plan("It is a flower with a bee."),
@@ -51,6 +55,13 @@ class Brain(Script):
         return super().ask(text, picture, schema, words)
 
 
+class Imagined(Pictures):
+    """an image model that only knows a house on a hill"""
+
+    def _make(self, words, w, h, like, paper):
+        return scene.house(w, h)[0]
+
+
 said = []
 
 
@@ -64,5 +75,5 @@ def answer(text):
     return said[-1]
 
 
-partner = Partner(Brain(answer, pause=0.01), Eye())
+partner = Partner(Brain(answer, pause=0.01), Eye(), Imagined())
 Krita().serve({"ask": partner.ask})

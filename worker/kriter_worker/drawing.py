@@ -167,6 +167,12 @@ class Drawing:
             layer = self.group(layer)
         return layer
 
+    def hidden(self, layer):
+        """nobody sees it, because it or a group it is in is hidden"""
+        while layer and layer.visible:
+            layer = self.group(layer)
+        return layer is not None
+
     def look(self, layer):
         """its opacity, from 0 to 1, and how it mixes with what is below, both together with its groups"""
         opacity, blend = 1.0, "normal"

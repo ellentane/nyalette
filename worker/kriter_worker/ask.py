@@ -11,11 +11,13 @@ import json
 import re
 import threading
 import time
+from contextlib import nullcontext
 
 from PIL import Image
 
 from . import checks
 from .drawing import Drawing
+from .pictures import source
 from .talk import Refused, Sorry, Steps
 from .tools import SPEC, Tools, doing
 
@@ -168,16 +170,17 @@ def read(reply):
 
 class Partner:
     """answers requests. brain: ask(text, picture, schema, words) -> the model's answer as text. It goes on
-    with the same conversation until begin(rules, model, effort) starts a new one"""
+    with the same conversation until begin(rules, model, effort) starts a new one. pictures: where a painting
+    gets its guide from"""
 
-    def __init__(self, brain, eye):
-        self.brain, self.eye = brain, eye
+    def __init__(self, brain, eye, pictures):
+        self.brain, self.eye, self.pictures = brain, eye, pictures
 
     def ask(self, krita, message):
         steps = Steps(krita)
         with steps.on("Looking at the drawing") as line:
             drawing = Drawing(krita)
-            tools = Tools(drawing, self.eye)
+            tools = Tools(drawing, self.eye, self.pictures, steps)
             picture = tools.rgb
             n = len(drawing.layers)
             line["more"] = "1 layer" if n == 1 else f"{n} layers"
@@ -185,6 +188,7 @@ class Partner:
         threading.Thread(target=self.eye.look, args=[picture], daemon=True).start()
 
         self.brain.begin(instructions(), message.get("model", ""), message.get("effort", ""))
+        self.pictures.begin(*source(message, self.brain.settings))
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
@@ -192,7 +196,7 @@ class Partner:
             first = steps.n
             try:
                 self.carry_out(tools, steps, plan)
-                if plan and scope == "object":
+                if plan and scope == "object" and all(name != "speedpaint" for name, _ in plan):
                     self.keep_promise(tools, steps)
                 break
             except Wrong as e:
@@ -201,7 +205,7 @@ class Partner:
             if not left:
                 raise Sorry(f"I tried it twice, and it didn't work: {wrong.why}. Try it in other words.")
             drawing.restart()
-            tools = Tools(drawing, self.eye)
+            tools = Tools(drawing, self.eye, self.pictures, steps)
             steps.back(first)
             said = f"{wrong}\nNothing was changed. Send the whole corrected answer again."
             sent = None  # it has seen the picture
@@ -227,11 +231,11 @@ class Partner:
         return plan
 
     def carry_out(self, tools, steps, plan):
-        """steps that would read the same share a line, which counts them"""
+        """steps that would read the same share a line, which counts them. What has no words shows its own"""
         for text, same in itertools.groupby(enumerate(plan, 1), lambda x: doing(*x[1])):
-            with steps.on(text) as line:
+            with steps.on(text) if text else nullcontext({}) as line:
                 for times, (i, (name, args)) in enumerate(same, 1):
-                    if times > 1:
+                    if text and times > 1:
                         line["more"] = f"{times} times"
                         steps.show(line)
                     try:
