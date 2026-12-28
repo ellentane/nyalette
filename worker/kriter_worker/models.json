@@ -32,5 +32,16 @@
     "sha256": "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2"
    }
   }
+ },
+ "depth-anything-v2-small": {
+  "about": "Tells how far away the things in a picture are. By Depth Anything, as ONNX files by onnx-community. Apache-2.0",
+  "address": "https://huggingface.co/onnx-community/depth-anything-v2-small",
+  "version": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+  "files": {
+   "onnx/model_fp16.onnx": {
+    "size": 49642442,
+    "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04"
+   }
+  }
  }
 }

@@ -199,6 +199,41 @@ SCENES = {
 }
 
 
+def house(w=420, h=300):
+    """what an image model could make of "a house on a hill": the picture, red green blue, and what is where
+    in it: 0 for the sky, 1 for the hill, 2 for the house, 3 for its window"""
+    y, x = np.mgrid[:h, :w].astype(np.float32)
+    x, y = x * 420 / w, y * 300 / h
+    rgb = np.stack([150 + y / 3, 180 + y / 6, 230 - y / 5], 2)
+    hill = y > 190 - 40 * np.exp(-(((x - 120) / 120) ** 2))
+    rgb[hill] = np.stack([60 + x / 8, 110 + y / 10, 50 + 0 * x], 2)[hill]
+    walls = (abs(x - 260) < 60) & (y > 90) & (y < 230)
+    rgb[walls] = [196, 120, 84]
+    rgb[walls & (x > 290)] = [120, 66, 56]
+    window = (abs(x - 240) < 14) & (abs(y - 140) < 18)
+    rgb[window] = [252, 226, 130]
+    rgb[window & ((abs(x - 240) < 2) | (abs(y - 140) < 2))] = [70, 40, 36]
+    rgb += np.random.default_rng(5).normal(0, 3, (h, w, 1))
+    return rgb.clip(0, 255).astype(np.uint8), np.select([window, walls, hill], [3, 2, 1], 0)
+
+
+def balloon(w=420, h=300, paper=(255, 255, 255)):
+    """the same for "a balloon, nothing behind it": the picture, and what is where in it: 0 for the empty
+    paper, 1 for the balloon, 2 for its string"""
+    y, x = np.mgrid[: 2 * h, : 2 * w].astype(np.float32)
+    x, y = x * 210 / w, y * 150 / h
+    away = np.hypot(x - 205, y - 110)
+    light = (1 - np.hypot(x - 180, y - 85) / 130).clip(0, 1)[..., None]
+    ball, string = away < 70, (abs(x - 205 - 6 * np.sin(y / 22)) < 2.6) & (y > 178) & (y < 280)
+    rgb = np.empty((2 * h, 2 * w, 3), np.float32)
+    rgb[:] = paper
+    rgb[ball] = (light * [250, 120, 90] + (1 - light) * [110, 14, 24])[ball]
+    rgb[string] = [90, 70, 50]
+    rgb, number = rgb.reshape(h, 2, w, 2, 3).mean((1, 3)), np.select([ball, string], [1, 2], 0)[::2, ::2]
+    rgb += np.random.default_rng(5).normal(0, 0.6, (h, w, 1))
+    return rgb.clip(0, 255).astype(np.uint8), number
+
+
 def make(name) -> Path:
     """the file is made once and again whenever this script has changed"""
     version = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()[:10]
