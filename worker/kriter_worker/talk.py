@@ -12,6 +12,7 @@ import shutil
 import sys
 import threading
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -133,3 +134,30 @@ class Krita:
             shutil.rmtree(self.folder, ignore_errors=True)
         sys.stderr.flush()
         os._exit(0)
+
+
+class Steps:
+    """tells the person what is going on, line by line"""
+
+    def __init__(self, krita):
+        self.krita, self.n = krita, 0
+
+    @contextmanager
+    def on(self, text, more=""):
+        """a line that gets its tick when the block is over. A block that fails takes its line away"""
+        n, self.n = self.n, self.n + 1
+        line = {"n": n, "text": text, "more": more}
+        self.show(line)
+        try:
+            yield line
+        except BaseException:
+            self.back(n)
+            raise
+        self.show(line, done=True)
+
+    def show(self, line, done=False):
+        self.krita.tell("step", **line, done=done)
+
+    def back(self, n):
+        self.n = n
+        self.krita.tell("steps", n=n)
