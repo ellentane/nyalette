@@ -16,6 +16,7 @@ from . import models
 
 EIGHT = np.ones((3, 3), bool)  # a pixel has eight neighbours
 SIDE = 1024  # the size in which SAM looks at a picture
+DOTS = 256  # its outlines have only this many dots on each side, so they can be off by one of them
 MEAN, SPREAD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])
 
 

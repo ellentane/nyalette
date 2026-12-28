@@ -111,7 +111,7 @@ def flower() -> Drawing:
     """a coloured line drawing: a flower, its leaf and a bee, on locked paper"""
     d = Drawing(1600, 1200)
     d.layer("Paper", locked=True).rgba[:] = (*WHITE, 255)
-    colour, lines, bee = d.layer("Colour"), d.layer("Lines"), d.layer("Bee")
+    colour, lines = d.layer("Colour"), d.layer("Lines")
     centre, petals = (620, 420), 7
     stroke(lines, [(620, 520), (640, 760), (600, 1080)], 9)
     leaf = [(625, 860), (720, 760), (900, 740), (820, 860), (700, 900)]
@@ -126,14 +126,33 @@ def flower() -> Drawing:
         stroke(lines, petal, 7, closed=True)
     fill(colour, ring(*centre, 72, 72), (250, 206, 92))
     stroke(lines, ring(*centre, 72, 72), 7, closed=True)
-    fill(bee, ring(1180, 330, 74, 46, 12), (246, 196, 60))
-    fill(bee, ring(1160, 262, 30, 52, -20), (222, 236, 246))
-    fill(bee, ring(1212, 268, 28, 50, 24), (222, 236, 246))
-    for x in (1150, 1182, 1214):
-        stroke(bee, [(x, 290), (x + 6, 332), (x - 4, 372)], 12, taper=False)
-    stroke(bee, ring(1180, 330, 74, 46, 12), 6, closed=True)
-    stroke(bee, ring(1160, 262, 30, 52, -20), 4, closed=True)
-    stroke(bee, ring(1212, 268, 28, 50, 24), 4, closed=True)
+    bee(d.layer("Bee"), 1180, 330)
+    return d
+
+
+def bee(layer, x, y):
+    fill(layer, ring(x, y, 74, 46, 12), (246, 196, 60))
+    fill(layer, ring(x - 20, y - 68, 30, 52, -20), (222, 236, 246))
+    fill(layer, ring(x + 32, y - 62, 28, 50, 24), (222, 236, 246))
+    for i in (x - 30, x + 2, x + 34):
+        stroke(layer, [(i, y - 40), (i + 6, y + 2), (i - 4, y + 42)], 12, taper=False)
+    stroke(layer, ring(x, y, 74, 46, 12), 6, closed=True)
+    stroke(layer, ring(x - 20, y - 68, 30, 52, -20), 4, closed=True)
+    stroke(layer, ring(x + 32, y - 62, 28, 50, 24), 4, closed=True)
+
+
+def meadow(with_bee=True) -> Drawing:
+    """a painting on a single layer. Behind the bee there are hills, whose outlines go on"""
+    d = Drawing(1600, 1200)
+    p = d.layer("Painting")
+    p.rgba[:] = 255
+    p.rgba[..., :3] = np.linspace((150, 200, 236), (232, 240, 240), d.h).round()[:, None]
+    for colour, y in (((150, 190, 160), 560), ((116, 168, 104), 700)):
+        ridge = curve([(-60, y), (300, y - 70), (760, y + 20), (1200, y - 60), (1660, y + 10)])
+        fill(p, np.vstack([ridge[::20], [(1660, 1300), (-60, 1300)]]), colour)
+        stroke(p, ridge[::20], 7, taper=False)
+    if with_bee:
+        bee(p, 780, 610)
     return d
 
 
@@ -164,6 +183,8 @@ SCENES = {
     "flower": flower,
     "flower-half": lambda: half(flower()),
     "flower-large": lambda: large(flower()),
+    "meadow": meadow,
+    "meadow-without": lambda: meadow(False),
 }
 
 

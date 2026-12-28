@@ -21,5 +21,16 @@
     "sha256": "260fd1f0a34e72a3dc79a739e563b4facc0ba75504818b433a1f808e66637456"
    }
   }
+ },
+ "lama": {
+  "about": "Paints what could be behind an object. By Samsung AI, as an ONNX file by OpenCV. Apache-2.0",
+  "address": "https://huggingface.co/opencv/inpainting_lama",
+  "version": "aee6d22f0a13e5e35af1c9a1c3afd62841fc6f3f",
+  "files": {
+   "inpainting_lama_2025jan.onnx": {
+    "size": 92591623,
+    "sha256": "7df918ac3921d3daf0aae1d219776cf0dc4e4935f035af81841b40adcf74fdf2"
+   }
+  }
  }
 }

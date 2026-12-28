@@ -20,6 +20,25 @@ def light(rgba, weight=1.0):
     return np.dstack([rgba[..., :3] * alpha[..., None], alpha])
 
 
+def on_white(rgba):
+    """what is seen of it on white paper"""
+    alpha = rgba[..., 3:].astype(np.float32) / 255
+    return (rgba[..., :3] * alpha + 255 * (1 - alpha)).round().astype(np.uint8)
+
+
+def stretch(small, step, rect):
+    """enlarges something of which every pixel stands for step x step others: its part rect, with smooth
+    transitions"""
+    out = small.astype(np.float32)
+    for axis, (start, end) in enumerate(((rect.y0, rect.y1), (rect.x0, rect.x1))):
+        at = ((np.arange(start, end) + 0.5) / step - 0.5).clip(0, small.shape[axis] - 1)
+        low = at.astype(int)
+        high = np.minimum(low + 1, small.shape[axis] - 1)
+        share = (at - low).astype(np.float32).reshape([-1 if i == axis else 1 for i in range(small.ndim)])
+        out = out.take(low, axis) * (1 - share) + out.take(high, axis) * share
+    return out
+
+
 def lay(piece, below):
     """a piece of light over 8-bit pixels. Where the piece has nothing, the pixels stay exactly as they are"""
     top = piece[..., 3]

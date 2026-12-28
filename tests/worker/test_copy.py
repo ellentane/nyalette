@@ -3,32 +3,10 @@
 
 import numpy as np
 import pytest
+from start import BEE, FLOWER, shifted, start, untouched
 
 import scene
-from fake_krita import FakeKrita
-from kriter_worker.drawing import Drawing
-from kriter_worker.tools import Tools, short
-
-BEE = [0.672, 0.165, 0.79, 0.325]
-FLOWER = [0.21, 0.11, 0.565, 0.905]
-
-
-def start(eye, d=None):
-    krita = FakeKrita(d or scene.read(scene.make("flower")))
-    return krita, Tools(Drawing(krita), eye)
-
-
-def shifted(rgba, x, y):
-    """moves a layer by whole pixels; what leaves the picture is gone"""
-    out = np.roll(rgba, (y, x), (0, 1))
-    out[slice(0, y) if y >= 0 else slice(y, None)] = 0
-    out[:, slice(0, x) if x >= 0 else slice(x, None)] = 0
-    return out
-
-
-def untouched(krita):
-    now = {x.id: x.rgba for x in krita.work.layers}
-    return all((now[x.id] == x.rgba).all() for x in krita.start.layers)
+from kriter_worker.tools import short
 
 
 def test_copies_are_exact(eye):

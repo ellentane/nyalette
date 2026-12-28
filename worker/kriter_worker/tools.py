@@ -10,7 +10,8 @@ from scipy import ndimage as ndi
 
 from . import find
 from .drawing import Drawing, Layer, Rect
-from .pixels import lay, light, placed
+from .fill import fill
+from .pixels import lay, light, on_white, placed, stretch
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -32,6 +33,16 @@ BOX = {**several(NUMBER, 4), "description": "tight box around the object: left, 
 
 # The words here are read by the model. They are the ones that were tried on the 22 requests.
 SPEC = {
+    "remove": (
+        "Remove an object. Its exact lines and paint are found inside the box; what other layers show behind "
+        "it stays.",
+        fields(
+            ["what", "box"],
+            what=TEXT,
+            box=BOX,
+            layer={**TEXT, "description": "only on this layer"},
+        ),
+    ),
     "copy": (
         "Put exact copies of an object on a new layer.",
         fields(
@@ -89,7 +100,10 @@ def short(what, most=40):
     return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
 
 
-DOING = {"copy": "Copying the {what}"}
+DOING = {
+    "remove": "Removing the {what}",
+    "copy": "Copying the {what}",
+}
 
 
 def doing(name, args):
@@ -118,6 +132,7 @@ class Tools:
     def __init__(self, drawing: Drawing, eye):
         self.d, self.eye = drawing, eye
         self.area = np.zeros(drawing.shape, bool)  # where this edit was allowed to change something
+        self.holes = {}  # {layer: where something was taken away}, for repairs
         side = max(drawing.w, drawing.h) // 2
         self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
         self.seen = None, None
@@ -127,13 +142,13 @@ class Tools:
         if name not in SPEC:
             raise ValueError(f"there is no tool {name!r}, only {list(SPEC)}")
         check(args, SPEC[name][1])
-        area = self.area.copy()
+        area, holes = self.area.copy(), dict(self.holes)
         self.d.mark()
         try:
             return getattr(self, name)(**args)
         except Exception:
             self.d.back()
-            self.area = area
+            self.area, self.holes = area, holes
             raise
 
     # ---- finding
@@ -142,8 +157,7 @@ class Tools:
         """the finished picture on white, at the smaller size"""
         now = self.d.small()
         if self.seen[0] is not now:
-            alpha = now[..., 3:].astype(np.float32) / 255
-            self.seen = now, (now[..., :3] * alpha + 255 * (1 - alpha)).round().astype(np.uint8)
+            self.seen = now, on_white(now)
         return self.seen[1]
 
     def box(self, box):
@@ -159,6 +173,8 @@ class Tools:
     def find(self, box, layer=None) -> Found:
         """what belongs to the object in the box, on every visible layer or on one"""
         only = self.d.named(layer) if layer else None
+        if only and not only.visible:
+            raise ValueError(f"{only.name!r} is hidden; show it first")
         found = Found(self.outline(box), {}, set())
         for x in self.d.layers:
             if not x.plain or not x.visible or (only and x is not only):
@@ -180,8 +196,12 @@ class Tools:
     def weight(self, found, layer, rect):
         """how much of each pixel belongs to the object, 0 to 1, for a part of the full size"""
         mask = found.masks[layer]
-        if layer not in found.painted:
-            return self.d.enlarge(mask, rect).astype(np.float32)
+        if layer in found.painted:
+            return self.smooth(mask, rect)
+        return self.d.enlarge(mask, rect).astype(np.float32)
+
+    def smooth(self, mask, rect):
+        """a mask of the smaller version for a part of the full size, with a soft edge"""
         k = self.d.k
         wide = rect.grown(3 * k).both(self.d.all)
         soft = ndi.gaussian_filter(self.d.enlarge(mask, wide).astype(np.float32), 0.7 * k)
@@ -196,6 +216,24 @@ class Tools:
             around = around.around(rect)
         return out, np.array([(around.x0 + around.x1) / 2, (around.y0 + around.y1) / 2])
 
+    def cut(self, found):
+        """takes the object away. Out of a painting it can't just disappear: something is painted there"""
+        for x, mask in found.masks.items():
+            if x in found.painted:
+                self.paint_over(x, find.wider(mask, round(max(mask.shape) / find.DOTS)))
+                continue
+            rect = self.d.full(found.rect(x))
+            rgba = self.d.crop(x, rect)
+            rgba[self.d.enlarge(mask, rect)] = 0
+            self.d.put(x, rect, rgba)
+
+    def paint_over(self, layer, hole):
+        new = fill(on_white(self.d.small(layer)), hole)
+        rect = self.d.full(Rect.of(hole).grown(2))
+        there = self.smooth(hole, rect)[..., None]
+        colours = stretch(new, self.d.k, rect)
+        self.lay(layer, rect, np.dstack([colours * there, there]))
+
     def lay(self, layer, rect, piece):
         """puts a piece over what is on a layer"""
         if rect.empty:
@@ -209,7 +247,23 @@ class Tools:
         ys, xs = np.nonzero(mask[inside.moved(-rect.x0, -rect.y0).cut])
         self.area[(ys + inside.y0) // self.d.k, (xs + inside.x0) // self.d.k] = True
 
+    def free(self, layers):
+        """a layer that you have locked stays as it is"""
+        if locked := [repr(x.name) for x in layers if x.locked]:
+            be = "is" if len(locked) == 1 else "are"
+            raise ValueError(f"{' and '.join(locked)} {be} locked and can't be changed")
+
     # ---- the tools
+    def remove(self, what, box, layer=None):
+        found = self.find(box, layer)
+        self.free(found.masks)
+        self.cut(found)
+        for x, mask in found.masks.items():
+            hole = mask | found.outline
+            self.holes[x] = self.holes.get(x, False) | hole
+            self.area |= hole
+        return f"removed {what} from {', '.join(x.name for x in found.masks)}"
+
     def copy(self, what, box, places):
         found = self.find(box)
         pieces, middle = self.pieces(found)
