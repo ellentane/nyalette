@@ -58,7 +58,7 @@ class FakeKrita:
                     "visible": x.visible,
                     "locked": x.locked,
                     "opacity": round(x.opacity * 255),
-                    "blend": "normal",
+                    "blend": x.blend,
                     "bounds": [int(v) for v in b],
                     "plain": x.type == "KisPaintLayer",
                 }

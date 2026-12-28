@@ -30,6 +30,7 @@ class Layer:
     opacity: float = 1.0
     depth: int = 1  # everything that is in a group comes right after it and is one deeper
     type: str = "KisPaintLayer"
+    blend: str = "normal"  # or "multiply", as shadows often are
 
 
 @dataclass
@@ -176,7 +177,7 @@ def half(d: Drawing) -> Drawing:
             parts[..., :3], parts[..., 3:], out=np.zeros((small.h, small.w, 3)), where=parts[..., 3:] > 0
         )
         rgba = np.dstack([rgb, parts[..., 3:]]).round().astype(np.uint8)
-        small.layers.append(Layer(x.name, rgba, x.visible, x.locked, x.opacity))
+        small.layers.append(replace(x, rgba=rgba))
     return small
 
 
@@ -185,7 +186,7 @@ def large(d: Drawing, times=3) -> Drawing:
     big = Drawing(d.w * times, d.h * times)
     for x in d.layers:
         rgba = x.rgba.repeat(times, 0).repeat(times, 1)
-        big.layers.append(Layer(x.name, rgba, x.visible, x.locked, x.opacity))
+        big.layers.append(replace(x, rgba=rgba))
     return big
 
 
@@ -225,7 +226,7 @@ def write(d: Drawing, path):
         rows.append(
             f'<layer name="{x.name}" src="data/{i}.png" x="{x0}" y="{y0}" opacity="{x.opacity}" '
             f'visibility="{"visible" if x.visible else "hidden"}" edit-locked="{str(x.locked).lower()}" '
-            f'composite-op="svg:src-over"/>'
+            f'composite-op="svg:{"src-over" if x.blend == "normal" else x.blend}"/>'
         )
     stack = f'<image version="0.0.1" w="{d.w}" h="{d.h}" xres="300" yres="300"><stack>'
     stack = f'<?xml version="1.0" encoding="UTF-8"?>\n{stack}{"".join(reversed(rows))}</stack></image>'
@@ -248,6 +249,7 @@ def read(path) -> Drawing:
                 visible=e.get("visibility") == "visible",
                 locked=e.get("edit-locked") == "true",
                 opacity=float(e.get("opacity")),
+                blend=e.get("composite-op", "svg:src-over")[4:].replace("src-over", "normal"),
             )
             part = np.asarray(Image.open(io.BytesIO(z.read(e.get("src")))).convert("RGBA"))
             at = int(e.get("y")), int(e.get("x"))
@@ -261,7 +263,10 @@ def flat(d: Drawing) -> np.ndarray:
     for x in d.layers:
         if x.visible:
             a = x.rgba[..., 3:].astype(np.float32) / 255 * x.opacity
-            rgb = x.rgba[..., :3] * a + rgb * (1 - a)
+            if x.blend == "multiply":
+                rgb = x.rgba[..., :3] * a * (rgb / 255 + 1 - alpha) + rgb * (1 - a)
+            else:
+                rgb = x.rgba[..., :3] * a + rgb * (1 - a)
             alpha = a + alpha * (1 - a)
     rgb = np.divide(rgb, alpha, out=np.zeros_like(rgb), where=alpha > 0)
     return np.dstack([rgb, alpha * 255]).round().astype(np.uint8)

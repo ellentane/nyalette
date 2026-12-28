@@ -6,6 +6,7 @@ each colour is multiplied with its alpha first ("light"), in floating point.
 """
 
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -100,3 +101,69 @@ def placed(piece, rect, about, to, room, scale=1.0, rotate=0.0, mirror=False):
     alpha = out[..., 3] = out[..., 3].clip(0, 1)
     out[..., :3] = out[..., :3].clip(0, 255 * alpha[..., None])
     return new, out
+
+
+def colour(text):
+    """#rrggbb or #rgb as three numbers from 0 to 255"""
+    digits = text.strip().removeprefix("#")
+    if len(digits) == 3:
+        digits = "".join(2 * x for x in digits)
+    if not re.fullmatch("[0-9a-fA-F]{6}", digits):
+        raise ValueError(f"colour has to be like #3060d0, not {text!r:.40}")
+    return np.array([int(digits[i : i + 2], 16) for i in (0, 2, 4)], np.float32)
+
+
+def shades(rgba):
+    """of each pixel: how light it is, how vivid its colour, and how much of that colour a person sees: nearly
+    black ink can be a vivid blue for a computer. All from 0 to 1"""
+    c = rgba[..., :3].astype(np.float32) / 255
+    light, least = c.max(-1), c.min(-1)
+    vivid = (light - least) / np.maximum(light, 1e-4)
+    return light, vivid, (light - least) / np.maximum(light, 0.5) * np.minimum(light / 0.4, 1)
+
+
+def recoloured(parts, rgb):
+    """an object in another colour, with its light and shadow. parts: what it has on each layer, as pairs of
+    8-bit pixels and how much of each belongs to it.
+
+    What changes is what most of it is: its colours, its white and grey, or its black. So a red car keeps its
+    black lines and grey wheels, and a white cat its pink nose. All layers are measured together, or else a
+    layer with nothing but lines would become as light as the rest."""
+    looks = [shades(rgba) for rgba, _ in parts]
+    its = [(weight > 0.5) & (rgba[..., 3] > 25) for rgba, weight in parts]
+    light, vivid, seen = (
+        np.concatenate([look[i][on] for look, on in zip(looks, its, strict=True)]) for i in range(3)
+    )
+    if not len(light):
+        raise ValueError("there is too little of it to give it a colour")
+    some = seen > 0.04
+    # in something pale, like a face, less is a colour already than in something bright
+    full = min(0.17, 0.8 * np.median(seen[some])) if some.any() else 0.17
+
+    def kinds(light, seen):
+        """how much each pixel is a colour, white or grey, or black"""
+        coloured = ((seen / full - 0.4) / 0.6).clip(0, 1)
+        bright = ((light - 0.275) / 0.15).clip(0, 1)
+        return coloured, (1 - coloured) * bright, (1 - coloured) * (1 - bright)
+
+    shares = kinds(light, seen)
+    coloured, bright, dark = (x.sum() for x in shares)
+    # lines can take up much of something small, and still they aren't what it is
+    kind = 2 if dark > 3 * (coloured + bright) else int(bright > coloured)
+    most = shares[kind] > 0.5
+    as_light, as_vivid = max(np.median(light[most]), 1 / 255), np.median(vivid[most])
+
+    new = rgb / 255
+    top, low = new.max(), new.min()
+    pure = (new - low) / (top - low) if top > low else np.ones(3, np.float32)
+    strong = (top - low) / top if top else 0.0
+    out = []
+    for (rgba, weight), (light, vivid, seen) in zip(parts, looks, strict=True):
+        share = (weight * kinds(light, seen)[kind])[..., None]
+        vivid = np.full_like(vivid, strong) if kind else (vivid * strong / as_vivid).clip(0, 1)
+        light = light * top / as_light
+        vivid = vivid / np.maximum(light, 1)  # what would be lighter than light gets whiter
+        colour = 255 * light.clip(0, 1)[..., None] * (1 - vivid[..., None] * (1 - pure))
+        mixed = rgba[..., :3] * (1 - share) + colour * share
+        out.append(np.dstack([mixed.round().astype(np.uint8), rgba[..., 3]]))
+    return out

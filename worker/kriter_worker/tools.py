@@ -12,7 +12,8 @@ from scipy import ndimage as ndi
 from . import find
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
-from .pixels import exact, lay, light, on_white, placed, stretch
+from .pixels import colour as colour_of
+from .pixels import exact, lay, light, on_white, placed, recoloured, stretch
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -75,6 +76,17 @@ SPEC = {
             mirror=YES_OR_NO,
         ),
     ),
+    "recolour": (
+        "Give an object another colour and keep its light and shadow. Black lines and greys keep their "
+        "colour.",
+        fields(
+            ["what", "box", "colour"],
+            what=TEXT,
+            box=BOX,
+            colour={**TEXT, "description": "#rrggbb"},
+            layer=TEXT,
+        ),
+    ),
 }
 
 KINDS = {"number": (int, float), "string": str, "boolean": bool, "array": list, "object": dict}
@@ -119,6 +131,7 @@ DOING = {
     "remove": "Removing the {what}",
     "copy": "Copying the {what}",
     "move": "Moving the {what}",
+    "recolour": "Recolouring the {what}",
 }
 
 
@@ -332,3 +345,32 @@ class Tools:
                 self.touch(new, piece[..., 3] > 0)
             else:
                 self.lay(x, new, piece)
+
+    def recolour(self, what, box, colour, layer=None):
+        rgb = colour_of(colour)
+        found = self.find(box, layer)
+        parts = {}
+        for x in found.masks:
+            if not self.only_shades(found, x):
+                rect = self.d.full(found.rect(x))
+                parts[x] = rect, self.d.crop(x, rect), self.weight(found, x, rect)
+        new = recoloured([p[1:] for p in parts.values()], rgb)
+        changed = {}
+        for (x, (rect, old, _)), pixels in zip(parts.items(), new, strict=True):
+            where = (pixels != old).any(-1)
+            if where.any():
+                changed[x] = rect, pixels, where
+        self.free(changed)
+        for x, (rect, pixels, where) in changed.items():
+            self.d.put(x, rect, pixels)
+            self.touch(rect, where)
+        return f"recoloured {what}"
+
+    def only_shades(self, found, layer):
+        """does this layer just darken or light up what the object has on others? Then the others get the new
+        colour, and their light and shadow follow by themselves"""
+        if layer.blend == "normal" or layer.blend.startswith(("color", "hue")):
+            return False
+        below = [self.d.small(x)[..., 3] > 127 for x in found.masks if x.blend == "normal"]
+        mask = found.masks[layer]
+        return bool(below) and (np.any(below, 0) & mask).sum() > mask.sum() / 2
