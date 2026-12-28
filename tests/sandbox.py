@@ -115,15 +115,16 @@ def template() -> Path:
     return done
 
 
-def install(home: Path):
+def install(home: Path, driver=True):
     """the plugin and the test driver, the way an installed Kriter lies in a home folder"""
     py = home / ".local/share/krita/pykrita"
     py.mkdir(parents=True)
     skip = shutil.ignore_patterns("__pycache__")
     shutil.copytree(REPO / "kriter", py / "kriter", ignore=skip)
     shutil.copy(REPO / "kriter.desktop", py)
-    shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=skip)
-    shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
+    if driver:
+        shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=skip)
+        shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
     data = home / ".local/share/kriter"
     shutil.rmtree(data / "helper", ignore_errors=True)
     if HELPER.exists():
@@ -161,10 +162,9 @@ def krita(
                 shutil.rmtree(home, ignore_errors=True)
 
 
-def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result:
-    out.mkdir(parents=True, exist_ok=True)
-    home.mkdir(parents=True, exist_ok=True)
-    install(home)
+def command(home: Path, out: Path, env, wayland=None, also=()):
+    """what a program is started with so that it has no network and sees nothing but its own two folders.
+    also: more that it may read, as (where it is, where it finds it)"""
     python = REPO / ".venv/bin/python"
     pythons = {python.resolve().parents[1], python.readlink().parents[1]}  # uv puts one more link in between
     cmd = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--unshare-ipc"]
@@ -177,6 +177,8 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
         cmd += ["--ro-bind", str(folder), str(folder)]
     if MODELS.exists():
         cmd += ["--ro-bind", str(MODELS), "/home/test/.local/share/kriter/models"]
+    for there, here in also:
+        cmd += ["--ro-bind", str(there), here]
     cmd += ["--chdir", "/home/test", "--clearenv"]
     variables = {
         "HOME": "/home/test",
@@ -187,9 +189,6 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
         "XDG_RUNTIME_DIR": "/run/test",
         "XDG_DATA_DIRS": "/usr/local/share:/usr/share",
         "PYTHONDONTWRITEBYTECODE": "1",
-        "KRITER_JOB": str(Path(job).resolve()),
-        "KRITER_TESTS": str(REPO / "tests"),
-        "KRITER_OUT": "/home/out",
         "QT_LOGGING_RULES": "*.debug=false;krita.*=false",
         # drawing in software is repeatable, and it leaves every graphics card alone
         "QT_QPA_PLATFORM": "xcb",
@@ -204,7 +203,15 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
         variables |= {"QT_QPA_PLATFORM": "wayland", "WAYLAND_DISPLAY": "wayland-0"}
     for name, value in (variables | env).items():
         cmd += ["--setenv", name, str(value)]
-    cmd += ["dbus-run-session", "--"]
+    return [*cmd, "dbus-run-session", "--"]
+
+
+def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result:
+    out.mkdir(parents=True, exist_ok=True)
+    home.mkdir(parents=True, exist_ok=True)
+    install(home)
+    job = {"KRITER_JOB": Path(job).resolve(), "KRITER_TESTS": REPO / "tests", "KRITER_OUT": "/home/out"}
+    cmd = command(home, out, job | env, wayland)
     if not wayland:
         cmd += ["xvfb-run", "-a", "-s", f"-screen 0 {screen}x24"]
     cmd += ["/usr/bin/krita", "--nosplash"]

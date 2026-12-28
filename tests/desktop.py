@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import sandbox
@@ -125,9 +126,10 @@ class Desktop:
         finally:
             os.close(folder)
 
-    def krita(self, job, out, **kw):
-        """sandbox.krita() on this desktop"""
-        out, over = Path(out), threading.Event()
+    @contextmanager
+    def serving(self, out):
+        """does what a job asks for that has this folder"""
+        over = threading.Event()
 
         def serve():
             while not over.is_set():
@@ -139,10 +141,15 @@ class Desktop:
         thread = threading.Thread(target=serve)
         thread.start()
         try:
-            return sandbox.krita(job, out, wayland=self.runtime / "wayland-1", **kw)
+            yield
         finally:
             over.set()
             thread.join()
+
+    def krita(self, job, out, **kw):
+        """sandbox.krita() on this desktop"""
+        with self.serving(Path(out)):
+            return sandbox.krita(job, out, wayland=self.runtime / "wayland-1", **kw)
 
     def do(self, order, out):
         windows = json.loads(self.hyprland("j/clients"))

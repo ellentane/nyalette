@@ -4,6 +4,24 @@ A drawing partner inside [Krita](https://krita.org). You say what you want and g
 
 **It isn't ready yet.** This is the first milestone in the making: ask, see, keep, undo.
 
+## Try it
+
+```
+python3 try.py                      # with a small drawing that is made for this
+python3 try.py ~/Pictures/cat.kra   # with a copy of yours
+```
+
+This opens a Krita of its own, with copies of your brushes and settings. It has no network and sees neither your files nor a Krita that is already open. At the end it names the folder in which everything is that you saved.
+
+Kriter thinks with [Codex](https://github.com/openai/codex), so you need that and have to be signed in. It gets what you ask for, the names of the layers and a picture of the drawing, and only when you ask. It counts towards your quota.
+
+- Type into the Kriter panel at the lower right and press Enter. You can go on drawing.
+- The result lies over your canvas. **Keep** puts it into the drawing, **Discard** throws it away, and while you hold **Before** you see the drawing without it. If you type something while it is there, Kriter changes the result.
+- Ctrl+Z takes back a whole edit at once.
+- The three dots beside the field have safety copies, the log, and a switch that keeps a drawing private.
+
+Another model or effort goes into `~/.local/share/kriter/settings.json`, once Kriter is installed: `{"model": "…", "effort": "high"}`.
+
 ## Tests
 
 They need Krita 6.0.5, `bwrap`, `xvfb-run` and [uv](https://docs.astral.sh/uv/). Every Krita they start is a throwaway one with its own home folder and no network.

@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Try Kriter without installing it.
+
+    python3 try.py                      with a small drawing that is made for this
+    python3 try.py ~/Pictures/cat.kra   with a copy of yours
+
+This opens a Krita of its own, with copies of your brushes and settings. It has no network and sees neither
+your files nor a Krita that is already open. Only codex runs outside of it, the same as in your terminal. It
+gets what you ask for and a picture of the drawing.
+
+What you save there is still in the folder that it names at the end.
+"""
+
+import argparse
+import contextlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PYTHON = HERE / ".venv/bin/python"
+if Path(sys.prefix) != HERE / ".venv":
+    if not PYTHON.exists():
+        sys.exit(f"First run `uv sync` in {HERE}.")
+    os.execv(PYTHON, [str(PYTHON), *sys.argv])
+sys.path.insert(0, str(HERE / "tests"))
+
+import relay  # noqa: E402
+import sandbox  # noqa: E402
+import scene  # noqa: E402
+
+YOURS = Path.home()
+KEPT = YOURS / ".cache/kriter/try"
+# so that it looks like the Krita you know
+LIKE_YOURS = "LANG", "LC_NUMERIC", "LC_TIME", "QT_QPA_PLATFORMTHEME", "XDG_CURRENT_DESKTOP", "QT_SCALE_FACTOR"
+LOOKS = ".config/kdeglobals", ".config/fontconfig", ".local/share/fonts", ".local/share/color-schemes"
+
+
+def settings():
+    """your kritarc, but with Kriter as the only plugin, and without opening what you had open"""
+    file, rows, section = YOURS / ".config/kritarc", [], ""
+    for line in file.read_text().splitlines() if file.exists() else []:
+        section = line if line.startswith("[") else section
+        if section not in ("[python]", "[RecentFiles]") and not line.startswith("sessionOnStartup="):
+            rows.append(line)
+    return "\n".join([*rows, "[python]", "enable_kriter=true", ""])
+
+
+def furnish(home, driver):
+    """a home folder in which Kriter is installed"""
+    yours, share = YOURS / ".local/share/krita", home / ".local/share/krita"
+    share.parent.mkdir(parents=True)
+    base = yours if yours.exists() else sandbox.template()
+    subprocess.run(["cp", "-r", "--reflink=auto", str(base), str(share)], check=True)
+    for private in ("pykrita", "sessions"):
+        shutil.rmtree(share / private, ignore_errors=True)
+    (home / ".config").mkdir()
+    more = "enable_kriter_test=true\n" if driver else ""
+    (home / ".config/kritarc").write_text(settings() + more)
+    sandbox.install(home, driver)
+    data = home / ".local/share/kriter"
+    (data / "env").symlink_to(HERE / ".venv")
+    shutil.copytree(HERE / "worker", data / "worker")  # so that you can go on changing the original
+
+
+def desktop():
+    """the socket of the desktop that you are looking at"""
+    folder = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
+    return folder / os.environ.get("WAYLAND_DISPLAY", "wayland-0")
+
+
+def session(drawing, out, driver=None):
+    """one Krita, from its start until somebody closes it. out: a new folder for what will be left of it.
+    driver: settings for a test that sits inside. Returns how Krita ended"""
+    out.mkdir(parents=True)
+    mine = out / drawing.name
+    shutil.copyfile(drawing, mine)
+    before = mine.stat().st_mtime_ns
+    sandbox.CACHE.mkdir(parents=True, exist_ok=True)
+    home = Path(tempfile.mkdtemp(prefix="try-", dir=sandbox.CACHE))
+    try:
+        furnish(home, bool(driver))
+        env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | relay.ENV | (driver or {})
+        also = [(YOURS / x, f"/home/test/{x}") for x in LOOKS if (YOURS / x).exists()]
+        krita = [*sandbox.command(home, out, env, desktop(), also), "/usr/bin/krita", "--nosplash"]
+        with relay.Relay(home), open(out / "krita.log", "wb") as log:
+            ended = subprocess.run([*krita, f"/home/out/{mine.name}"], stdout=log, stderr=log).returncode
+        for f in (home / ".local/share/kriter/log").glob("*"):
+            shutil.copy(f, out)
+        for f in home.glob("*.*"):  # saved beside the folder that was meant for it
+            if f.is_file() and not f.name.startswith("."):
+                shutil.copy(f, out)
+        if ended:
+            with contextlib.suppress(FileNotFoundError):
+                shutil.copytree(home / ".local/share/kriter/safety", out / "safety copies")
+    finally:
+        shutil.rmtree(home)
+    if mine.stat().st_mtime_ns == before:
+        mine.unlink()  # you have the original
+    return ended
+
+
+def main():
+    words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    words.add_argument("drawing", nargs="?", type=Path, help="a drawing of yours; it is copied")
+    drawing = words.parse_args().drawing
+    if drawing and not drawing.is_file():
+        sys.exit(f"There is no drawing {drawing}.")
+    if not desktop().exists():
+        sys.exit("This needs a Wayland desktop to show a window on.")
+    if not sandbox.HELPER.exists():
+        sys.exit(f"First build the helper: python3 {HERE}/helper/build.py {sandbox.HELPER}")
+    print("Opening a Krita of its own, which takes a few seconds. Close it when you are done.", flush=True)
+    out = KEPT / f"{datetime.now():%Y-%m-%d %H.%M.%S}"
+    ended = session(drawing.resolve() if drawing else scene.make("flower"), out)
+    print("Closed." if ended == 0 else f"Krita ended with {ended}. That is a mistake in Kriter, not yours.")
+    print(f"What you have saved, and what Kriter has noted, is in {out}")
+
+
+if __name__ == "__main__":
+    main()

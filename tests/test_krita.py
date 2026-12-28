@@ -2,6 +2,7 @@
 """What only a real Krita can answer. Every test starts one."""
 
 import base64
+import importlib
 import io
 import json
 import re
@@ -217,6 +218,31 @@ def test_on_a_desktop_with_a_mouse(tmp_path):
     assert r.ok, f"{r.why}\n{r.tail()}"
     assert r.row("window")["canvas"], "the canvas should be a window of its own here"
     assert r.row("desktop")["problems"] == []
+
+
+@pytest.mark.skipif(bool(missing()), reason=f"this computer has no {' and no '.join(missing())}")
+def test_trying_it_without_installing(tmp_path, monkeypatch):
+    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
+    model, out = FakeModel([plan("I copied the bee.", ("copy", bee))], pause=0.02), tmp_path / "out"
+    (tmp_path / "codex").mkdir()
+    (tmp_path / "codex/config.toml").write_text(model.settings())
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.syspath_prepend(sandbox.REPO)
+    trial = importlib.import_module("try")
+    monkeypatch.setattr(trial, "YOURS", tmp_path / "somebody without a krita")
+    job = {"KRITER_JOB": JOBS / "job_try.py", "KRITER_TESTS": JOBS.parent, "KRITER_OUT": "/home/out"}
+    with Desktop() as desktop, desktop.serving(out):
+        monkeypatch.setenv("XDG_RUNTIME_DIR", str(desktop.runtime))
+        monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
+        ended = trial.session(scene.make("flower"), out, job)
+    rows = {r["what"]: r for r in map(json.loads, (out / "log.jsonl").read_text().splitlines())}
+    assert ended == 0 and not any(r.get("error") for r in rows.values()), rows
+    assert rows["start"]["seen"] and rows["start"]["helper"] == "", rows["start"]
+    assert rows["start"]["size"][1] > 200, "the panel is too low for a conversation"
+    assert rows["showing"]["words"] == "I copied the bee." and rows["kept"]["saved"], rows
+    left = {f.name for f in out.iterdir()}
+    assert {"kept.kra", "requests.jsonl"} <= left and "flower.ora" not in left, left
+    assert not list(sandbox.CACHE.glob("try-*")), "its home folder is still there"
 
 
 def test_many_edits_in_a_row(tmp_path):
