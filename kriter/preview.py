@@ -44,7 +44,8 @@ class Preview:
 
     def before(self, on):
         """the drawing as it is, as long as `on`"""
-        self.helper.call("kr_veil", self.doc, int(on))
+        if self.helper.on:
+            self.helper.call("kr_veil", self.doc, int(on))
 
     def stop(self):
         """it doesn't grow any more"""
@@ -53,4 +54,5 @@ class Preview:
 
     def close(self):
         self.stop()
-        self.helper.call("kr_hide", self.doc)
+        if self.helper.on:
+            self.helper.call("kr_hide", self.doc)

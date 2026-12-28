@@ -21,6 +21,7 @@ When you ask for a painting, Kriter paints it with Krita's own brushes, stroke b
 - The result lies over your canvas. **Keep** puts it into the drawing, **Discard** throws it away, and while you hold **Before** you see the drawing without it. If you type something while it is there, Kriter changes the result.
 - Ctrl+Z takes back a whole edit at once.
 - The three dots beside the field have safety copies, the log, and a switch that keeps a drawing private.
+- If Krita ends while Kriter is changing something in it, a part of Kriter stays off until you switch it on again. Until then it can only add a new layer on top, with copies of what you have drawn or with colour.
 
 Another model or effort goes into `~/.local/share/kriter/settings.json`, once Kriter is installed: `{"model": "…", "effort": "high"}`. The same file takes the address of an image model that understands OpenAI's `/images/edits`: `{"pictures": "https://…/v1", "pictures_key": "…"}`.
 

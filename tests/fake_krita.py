@@ -10,10 +10,11 @@ from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 import scene
+from kriter_worker.drawing import KINDS, smaller
 from kriter_worker.talk import Refused
-from smaller import smaller
 
 
 class FakeKrita:
@@ -199,3 +200,36 @@ class FakeKrita:
     def go_on(self):
         """you want the edit to be different"""
         self.before = copy.deepcopy(self.work)
+
+
+class Bare(FakeKrita):
+    """a Krita without Kriter's helper: it only shows its pixels, and takes one finished layer in the end"""
+
+    new = None
+
+    def do_state(self):
+        rows = super().do_state()
+        for x in rows["layers"]:
+            x["type"] = KINDS[x["type"]]  # what Krita's own Python calls it
+        del rows["active"]
+        return rows
+
+    def do_read(self, rect, id=""):
+        return super().do_read(rect, id)
+
+    def do_layer(self, name, rect, file, picture):
+        assert self.asked["layer"] == 1
+        x, y, w, h = rect
+        file, picture = (self.folder / f for f in (file, picture))
+        self.new = scene.Layer(name, np.fromfile(file, np.uint8).reshape(h, w, 4))
+        self.at, self.picture = (x, y), np.asarray(Image.open(picture))
+        file.unlink(), picture.unlink()
+
+    def kept(self):
+        """the drawing with the new layer on top of everything"""
+        x, y = self.at
+        h, w = self.new.rgba.shape[:2]
+        rgba = np.zeros((self.work.h + 2 * h, self.work.w + 2 * w, 4), np.uint8)  # it may lie partly outside
+        rgba[y + h : y + 2 * h, x + w : x + 2 * w] = self.new.rgba
+        rgba = rgba[h : h + self.work.h, w : w + self.work.w]
+        return replace(self.work, layers=[*self.work.layers, replace(self.new, rgba=rgba)])

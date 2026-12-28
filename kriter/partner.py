@@ -5,12 +5,13 @@ time. Every drawing has a request of its own."""
 import time
 
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer
+from PyQt6.sip import isdeleted
 
 from . import store
 from .flow import ALIVE
 from .helper import Helper
-from .host import Host
 from .link import Link
+from .ontop import OnTop
 from .request import Request
 
 
@@ -33,14 +34,28 @@ class Kriter(QObject):
         for r in self.requests:
             if r.doc == doc:
                 return r
-        self.requests.append(Request(self, doc))
+        self.requests.append((Request if self.helper.on else OnTop)(self, doc))
         return self.requests[-1]
+
+    def switch_on(self):
+        """the helper again, after a crash. What is going on without it is over; what was said stays"""
+        self.helper.switch_on()
+        if not self.helper.on:
+            return
+        old, self.requests = self.requests, []
+        for r in old:
+            r.stop()  # each of the two does something only in its own state
+            r.discard()
+            self.of(r.doc).turns = r.turns
+        for p in self.panels:
+            if not isdeleted(p):
+                p.attend(p.request and p.request.doc)
 
     def ask(self, request, **message):
         self.jobs += 1
         request.job = self.jobs
         self.link.wake()
-        request.host = Host(self.helper, request.copies, self.link.folder, request.watch)
+        request.host = request.new_host(self.link.folder)
         self.link.send("ask", job=self.jobs, **store.settings(), **message)
 
     def free(self, request, stop=False):

@@ -3,7 +3,7 @@
 
 import time
 
-from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import (
     QFrame,
@@ -35,6 +35,7 @@ START = (
     "Say what you would like to have changed in this drawing, or what Kriter should paint, and go on drawing "
     "while it works. Nothing changes until you have seen it and pressed Keep."
 )
+ON_TOP = "You can ask for a copy of something in the drawing, or for colour over a part of it."
 NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
 HUSH = "This drawing is private"
@@ -104,10 +105,43 @@ class StepLine(QWidget):
         p.drawText(area, Qt.AlignmentFlag.AlignVCenter, text)
 
 
+class Picture(QWidget):
+    """what the drawing would look like, as wide as the panel"""
+
+    def __init__(self):
+        super().__init__()
+        self.image = None
+        fit = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        fit.setHeightForWidth(True)
+        self.setSizePolicy(fit)
+
+    def show_image(self, image):
+        if image is not self.image:
+            self.image = image
+            self.updateGeometry()
+            self.update()
+        self.setVisible(bool(image))
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, w):
+        return round(w * self.image.height() / self.image.width()) if self.image else 0
+
+    def sizeHint(self):
+        return QSize(100, self.heightForWidth(100))
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawImage(self.rect(), self.image)
+
+
 class TurnView(QWidget):
     def __init__(self):
         super().__init__()
         self.you, self.words, self.note = Words(yours=True), Words(), Words(quiet=True)
+        self.picture = Picture()
         self.lines = []
         self.steps = QVBoxLayout()
         self.steps.setSpacing(1)
@@ -117,6 +151,7 @@ class TurnView(QWidget):
         rows.addWidget(self.you)
         rows.addLayout(self.steps)
         rows.addWidget(self.words)
+        rows.addWidget(self.picture)
         rows.addWidget(self.note)
 
     def show_turn(self, turn):
@@ -129,6 +164,7 @@ class TurnView(QWidget):
         for line, step in zip(self.lines, turn.steps, strict=True):
             line.show_step(step)
         self.words.say(turn.words)
+        self.picture.show_image(turn.picture)
         self.note.say(turn.note)
 
 
@@ -357,7 +393,10 @@ class Panel(DockWidget):
     # ---- Krita
     def canvasChanged(self, canvas):
         view = canvas.view() if canvas else None
-        doc = view.document() if view else None
+        self.attend(view.document() if view else None)
+
+    def attend(self, doc):
+        """from now on it is about this drawing"""
         request = self.kriter.of(doc) if doc else None
         if request is self.request:
             return
@@ -397,6 +436,7 @@ class Panel(DockWidget):
         self.talk.show_turns(r.turns if r else [], self.invitation())
         self.choice.setVisible(state in ("showing", "keeping"))
         self.choice.setEnabled(state == "showing")
+        self.was.setVisible(bool(r) and r.over_canvas)
         self.field.setEnabled(bool(r) and not private)
         self.field.setPlaceholderText(HUSH if private else CHANGE if state == "showing" else ASK)
         self.field.viewport().update()  # Qt forgets this when one question follows another
@@ -411,11 +451,11 @@ class Panel(DockWidget):
     def invitation(self):
         """what stands there before you have asked for anything"""
         why = self.kriter.helper.why
-        if why:
-            return why + (SAFE if why == CRASHED and store.copies() else "")
-        if not self.request:
-            return NO_DRAWING
-        return PRIVATE if self.request.private else START
+        rest = (
+            NO_DRAWING if not self.request else PRIVATE if self.request.private else ON_TOP if why else START
+        )
+        safe = SAFE if why == CRASHED and store.copies() else ""
+        return f"{why}{safe}\n\n{rest}" if why else rest
 
     def look(self):
         self.back.setVisible(bool(self.request) and self.request.can_undo)
@@ -445,7 +485,7 @@ class Panel(DockWidget):
             self.to_drawing()
 
     def switch_on(self):
-        self.kriter.helper.switch_on()
+        self.kriter.switch_on()
         self.show_request()
 
     def to_drawing(self):

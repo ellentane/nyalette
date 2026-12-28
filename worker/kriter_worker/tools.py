@@ -315,6 +315,8 @@ class Found:
 
 
 class Tools:
+    spec = SPEC  # those that the model may use
+
     def __init__(self, drawing: Drawing, eye, pictures=None, steps=None):
         """pictures, steps: only paintings need them"""
         self.d, self.eye, self.pictures = drawing, eye, pictures
@@ -330,9 +332,9 @@ class Tools:
 
     def run(self, name, args):
         """one step; returns what it did, in a sentence for the model. A step that fails changes nothing"""
-        if name not in SPEC:
-            raise ValueError(f"there is no tool {name!r}, only {list(SPEC)}")
-        check(args, SPEC[name][1])
+        if name not in self.spec:
+            raise ValueError(f"there is no tool {name!r}, only {list(self.spec)}")
+        check(args, self.spec[name][1])
         area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left, list(self.hid)
         self.d.mark()
         try:

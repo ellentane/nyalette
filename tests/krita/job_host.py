@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The worker's orders do what they say, on the hidden copy and nowhere else."""
 
+from pathlib import Path
+
 import numpy as np
 from PyQt6.QtCore import QRect
 
 from cases import case, run_cases
 from inside import kids, uid
+from krita import InfoObject, Krita, Selection
+from kriter.host import Refused
+from kriter.ontop import Reader
+from kriter_worker.drawing import KINDS, smaller
 from orders import Orders
-from smaller import smaller
 
 
 def of_krita(node, x, y, w, h):
@@ -48,6 +53,59 @@ def about_the_layers(t):
     t.check((x["depth"], x["visible"], x["bounds"], x["plain"]) == (2, False, [30, 40, 20, 10], True), f"{x}")
     t.check(t.layers["Group"]["plain"] is False and t.layers["Paper"]["locked"] is True, f"{t.layers}")
     t.check(s["active"] == uid(t.doc.activeNode()), "wrong active layer")
+
+
+@case
+def without_the_helper(t):
+    """then Kriter asks Krita's own functions, and they have to say the same, whatever there is"""
+    d, root = t.doc, t.doc.rootNode()
+    group = d.createGroupLayer("Group")
+    root.addChildNode(group, d.nodeByName("Colour"))
+    inner = d.createNode("Inner", "paintlayer")
+    group.addChildNode(inner, None)
+    inner.setPixelData(bytes([9, 99, 199, 120]) * 200, -5, 40, 20, 10)
+    inner.addChildNode(d.createTransparencyMask("Mask"), None)
+    group.setVisible(False)
+    inner.setOpacity(77)
+    inner.setBlendingMode("multiply")
+    blur = Krita.instance().filter("blur")
+    sel = Selection()
+    sel.select(100, 100, 300, 200, 200)
+    for n in (
+        d.createVectorLayer("Vector"),
+        d.createCloneLayer("Clone", d.nodeByName("Bee")),
+        d.createFilterLayer("Filter", blur, sel),
+        d.createFillLayer("Fill", "color", InfoObject(), sel),
+        d.createNode("Hidden", "paintlayer"),
+    ):
+        root.addChildNode(n, None)
+    n.setVisible(False)
+    n.setLocked(True)
+    d.setSelection(sel)  # Krita keeps it as a mask of everything, which is no layer of yours
+    d.refreshProjection()
+    yield 500
+    yield from t.begin()
+    usual = yield from t.look()
+    reader = Reader(t.copies.start, t.folder)
+    mine = yield from reader.carry("state")
+    kinds = {name: kind for kind, name in KINDS.items()}
+    for x in mine["layers"]:
+        x["type"] = kinds.get(x["type"], x["type"])
+    t.check(len(mine["layers"]) == 12, f"{[x['name'] for x in mine['layers']]}")
+    t.check(mine == {k: v for k, v in usual.items() if k != "active"}, f"{mine}\n{usual}")
+    rects = [0, 0, d.width(), d.height()], [-20, 700, 300, 600]
+    for id in ["", *(x["id"] for x in mine["layers"] if x["plain"])]:
+        for rect in rects:
+            file = Path((yield from reader.carry("read", id=id, rect=rect))["file"])
+            seen = np.fromfile(file, np.uint8).reshape(rect[3], rect[2], 4)
+            file.unlink()
+            t.check((seen == (yield from t.read(id, rect))).all(), f"{id or 'the picture'} {rect} differs")
+    for order, details in (("write", {"id": id, "rect": rects[0], "file": "x"}), ("add", {"name": "x"})):
+        try:
+            yield from reader.carry(order, **details)
+            t.check(False, f"{order} should have been refused")
+        except Refused:
+            pass
 
 
 @case

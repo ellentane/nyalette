@@ -22,6 +22,48 @@ ERASE = -1  # instead of a colour, for a line that takes paint away
 NAMES = itertools.count()
 
 
+# what a layer is: the name of its class in Krita, and what Krita's own Python calls it
+KINDS = {
+    "KisPaintLayer": "paintlayer",
+    "KisGroupLayer": "grouplayer",
+    "KisShapeLayer": "vectorlayer",
+    "KisAdjustmentLayer": "filterlayer",
+    "KisGeneratorLayer": "filllayer",
+    "KisCloneLayer": "clonelayer",
+    "KisFileLayer": "filelayer",
+    "KisTransparencyMask": "transparencymask",
+    "KisFilterMask": "filtermask",
+    "KisTransformMask": "transformmask",
+    "KisSelectionMask": "selectionmask",
+    "KisColorizeMask": "colorizemask",
+}
+
+
+def fetch(krita, rect, **what):
+    """pixels from Krita, one after the other. They come in a file"""
+    file = Path(krita.do("read", rect=rect.wire, **what)["file"])
+    try:
+        return np.fromfile(file, np.uint8)
+    finally:
+        file.unlink(missing_ok=True)
+
+
+def smaller(rgba, step):
+    """as helper/copy.cpp does it: averages in which see-through pixels count for less. Alpha is rounded up,
+    so that the faintest pixel is still there"""
+    if step == 1:
+        return rgba
+    h, w = rgba.shape[:2]
+    rows, columns = -(-h // step), -(-w // step)
+    wide = np.zeros((rows * step, columns * step, 5), np.uint32)
+    alpha = rgba[..., 3:].astype(np.uint32)
+    wide[:h, :w] = np.dstack([rgba[..., :3] * alpha, alpha, np.ones_like(alpha)])
+    total = wide.reshape(rows, step, columns, step, 5).sum((1, 3)).astype(np.int64)
+    alpha, count = total[..., 3:4], total[..., 4:]
+    colour = np.where(alpha > 0, (total[..., :3] + alpha // 2) // np.maximum(alpha, 1), 0)
+    return np.dstack([colour, -(-alpha // count)]).astype(np.uint8)
+
+
 class Rect(NamedTuple):
     """from x0, y0 up to but not including x1, y1"""
 
@@ -219,12 +261,7 @@ class Drawing:
 
     def read(self, layer, rect, step=1, of="work"):
         """the same straight from Krita, without what is remembered here"""
-        id = layer.id if layer else ""
-        file = Path(self.krita.do("read", id=id, rect=rect.wire, step=step, of=of)["file"])
-        try:
-            pixels = np.fromfile(file, np.uint8)
-        finally:
-            file.unlink(missing_ok=True)
+        pixels = fetch(self.krita, rect, id=layer.id if layer else "", step=step, of=of)
         return pixels.reshape(-(-rect.h // step), -(-rect.w // step), 4)
 
     # ---- between the smaller version and the full size

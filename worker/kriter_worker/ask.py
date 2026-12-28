@@ -15,11 +15,11 @@ from contextlib import nullcontext
 
 from PIL import Image
 
-from . import checks
-from .drawing import Drawing
+from . import checks, ontop
+from .drawing import KINDS, Drawing
 from .pictures import source
 from .talk import Refused, Sorry, Steps
-from .tools import SPEC, Tools, doing
+from .tools import Tools, doing
 
 LARGEST = 1568  # pixels on the longer side of the picture that the model gets; it sees no more than that
 TRIES = 2
@@ -45,40 +45,6 @@ single pixel, and this is enforced; anywhere is for new marks, layers and the wh
 Tools:
 """
 
-PLAN = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["message", "scope", "steps"],
-    "properties": {
-        "message": {"type": "string"},
-        "scope": {"type": "string", "enum": ["object", "anywhere"]},
-        "steps": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["tool", "args"],
-                "properties": {"tool": {"type": "string", "enum": list(SPEC)}, "args": {"type": "string"}},
-            },
-        },
-    },
-}
-
-KINDS = {
-    "KisGroupLayer": "grouplayer",
-    "KisShapeLayer": "vectorlayer",
-    "KisAdjustmentLayer": "filterlayer",
-    "KisGeneratorLayer": "filllayer",
-    "KisCloneLayer": "clonelayer",
-    "KisFileLayer": "filelayer",
-    "KisTransparencyMask": "transparencymask",
-    "KisFilterMask": "filtermask",
-    "KisTransformMask": "transformmask",
-    "KisSelectionMask": "selectionmask",
-    "KisColorizeMask": "colorizemask",
-}
-
-
 PROMISE = (
     "You promised scope object, but this would also change: {other}. If they want that, send scope anywhere. "
     "If not, leave it out."
@@ -93,11 +59,27 @@ class Wrong(Exception):
         self.why = why
 
 
-def instructions():
+def instructions(spec):
+    """spec: the tools that there are"""
     return RULES + "\n".join(
         f"- {name}: {about} args: {json.dumps(args['properties'])} required: {args['required']}"
-        for name, (about, args) in SPEC.items()
+        for name, (about, args) in spec.items()
     )
+
+
+def answer(spec):
+    """what the model's answer has to look like"""
+    step = {"tool": {"type": "string", "enum": list(spec)}, "args": {"type": "string"}}
+    fields = {
+        "message": {"type": "string"},
+        "scope": {"type": "string", "enum": ["object", "anywhere"]},
+        "steps": {"type": "array", "items": exactly(step)},
+    }
+    return exactly(fields)
+
+
+def exactly(fields):
+    return {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
 
 
 def about(drawing):
@@ -178,21 +160,24 @@ class Partner:
 
     def ask(self, krita, message):
         steps = Steps(krita)
+        why = message.get("on_top")  # why no more than one new layer is possible at the moment
+        kind = ontop.OnTop if why else Tools
         with steps.on("Looking at the drawing") as line:
-            drawing = Drawing(krita)
-            tools = Tools(drawing, self.eye, self.pictures, steps)
+            drawing = Drawing(ontop.Sheet(krita) if why else krita)
+            tools = kind(drawing, self.eye, self.pictures, steps)
             picture = tools.rgb
             n = len(drawing.layers)
             line["more"] = "1 layer" if n == 1 else f"{n} layers"
         # the model needs some seconds, enough for the eye to have a look as well
         threading.Thread(target=self.eye.look, args=[picture], daemon=True).start()
 
-        self.brain.begin(instructions(), message.get("model", ""), message.get("effort", ""))
+        rules = instructions(kind.spec) + (ontop.RULES.format(why=why) if why else "")
+        self.brain.begin(rules, message.get("model", ""), message.get("effort", ""))
         self.pictures.begin(*source(message, self.brain.settings))
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
-            words, scope, plan = self.think(krita, steps, said, sent)
+            words, scope, plan = self.think(krita, steps, said, sent, answer(kind.spec))
             first = steps.n
             try:
                 self.carry_out(tools, steps, plan)
@@ -205,13 +190,15 @@ class Partner:
             if not left:
                 raise Sorry(f"I tried it twice, and it didn't work: {wrong.why}. Try it in other words.")
             drawing.restart()
-            tools = Tools(drawing, self.eye, self.pictures, steps)
+            tools = kind(drawing, self.eye, self.pictures, steps)
             steps.back(first)
             said = f"{wrong}\nNothing was changed. Send the whole corrected answer again."
             sent = None  # it has seen the picture
+        if why and plan:
+            tools.hand_over(png(tools.rgb))
         krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, picture))
 
-    def think(self, krita, steps, said, picture):
+    def think(self, krita, steps, said, picture, shape):
         start = time.monotonic()
 
         def words(so_far):
@@ -219,7 +206,7 @@ class Partner:
             krita.tell("words", text=message_so_far(so_far))
 
         with steps.on("Thinking" if picture else "Thinking again") as line:
-            reply = self.brain.ask(said, picture, PLAN, words)
+            reply = self.brain.ask(said, picture, shape, words)
             seconds = time.monotonic() - start
             line["more"] = f"{seconds:.0f} s"
         krita.tell("log", answer=reply, seconds=round(seconds, 1), **self.brain.used)

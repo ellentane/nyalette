@@ -33,6 +33,7 @@ ANSWERS = {
     "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
     "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
     "what is it?": plan("It is a flower with a bee."),
+    "remove the bee": plan("I can't take anything away now, because Kriter's helper is off."),
     "copy the moon": plan("Done.", NOTHING_THERE),
     "copy both": plan("Done.", copy(-0.62, 0.55), NOTHING_THERE),
     "only the bee": plan("Done.", copy(0.1, 0.5), ELSEWHERE),

@@ -9,6 +9,7 @@ import re
 import shutil
 import tempfile
 import zipfile
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -81,6 +82,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 # in how many Kritas the cases of a job run
 PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
+PARTS["ontop"] = 1
 
 
 def shared(job):
@@ -89,6 +91,17 @@ def shared(job):
         pytest.param(name, marks=pytest.mark.xdist_group(f"{job}-{i % PARTS[job]}"))
         for i, name in enumerate(cases(job))
     ]
+
+
+@contextmanager
+def after_a_crash():
+    """the home of somebody whose Krita ended while the helper was at work"""
+    home = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
+    state = home / ".local/share/kriter/state"
+    state.mkdir(parents=True)
+    (state / "busy-9999999").write_text("kr_keep")
+    yield home
+    shutil.rmtree(home)
 
 
 @pytest.fixture(scope="session")
@@ -102,9 +115,14 @@ def case(tmp_path_factory):
         if (job, part) not in done:
             folder = tmp_path_factory.mktemp(job)
             only = {"ONLY": " ".join(names[part::parts])}
-            done[job, part] = sandbox.krita(
-                JOBS / f"job_{job}.py", folder / job, drawing=scene.make(drawing), env=only
-            )
+            with after_a_crash() if job == "ontop" else nullcontext() as home:
+                done[job, part] = sandbox.krita(
+                    JOBS / f"job_{job}.py",
+                    folder / job,
+                    drawing=scene.make(drawing),
+                    env=only,
+                    keep_home=home,
+                )
         return done[job, part].row(name)
 
     return row
@@ -148,6 +166,11 @@ def test_guides(case, name):
 @pytest.mark.parametrize("name", shared("store"))
 def test_store(case, name):
     assert case("store", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("ontop"))
+def test_without_the_helper(case, name):
+    assert case("ontop", name)["problems"] == []
 
 
 def test_the_line_to_the_worker(tmp_path):

@@ -12,6 +12,8 @@ import ctypes
 from .flow import Flow, Until, otherwise
 
 PATIENCE = 60  # seconds without a single moment in which nobody paints
+GONE = "The drawing is busy or was closed."
+RESIZED = "The size or the colours of the drawing changed, or it was closed."
 
 
 class Changed(Exception):
@@ -21,7 +23,7 @@ class Changed(Exception):
 def at_rest(helper, doc, what):
     """calls what() at a moment in which nothing changes the drawing"""
     if not (yield Until(lambda: helper.call("kr_lock", doc), PATIENCE)):
-        raise Changed("The drawing is busy or was closed.")
+        raise Changed(GONE)
     try:
         return what()
     finally:
@@ -158,7 +160,7 @@ class Copies:
 
     def _check(self):
         if not self.helper.call("kr_fits", self.doc, self.start):
-            raise Changed("The size or the colours of the drawing changed, or it was closed.")
+            raise Changed(RESIZED)
 
     def _carry(self, target, name="", active=""):
         job = self.helper.start("kr_keep", target, self.start, self.work, name, active)

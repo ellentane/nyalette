@@ -17,9 +17,11 @@ from krita import Krita
 from . import store
 from .copies import Changed, Copies, idle, top_step
 from .flow import Flow, Until, otherwise
+from .host import Host
 from .preview import Preview
 
 FOREVER = float("inf")
+PLAIN = "RGBA", "U8"  # the colours that Kriter can work with
 PAUSE = 300  # milliseconds without a change, after which you are taken to have finished a stroke
 REMEMBERED = 5  # so many of your last questions does the model hear about
 
@@ -66,11 +68,13 @@ class Turn:
     words: str = ""  # Kriter's answer
     hints: list[str] = field(default_factory=list)  # what the worker has found out about it
     note: str = ""  # what you should know at the moment
+    picture: object = None  # what it would look like, if that can't be shown over the canvas
     became: str = UNDECIDED  # the same for the model
 
 
 class Request(QObject):
     changed = pyqtSignal()  # there is something new to see: a step, words, another state
+    over_canvas = True  # that is where you see the result
 
     def __init__(self, kriter, doc):
         super().__init__(kriter)
@@ -144,6 +148,10 @@ class Request(QObject):
         self.private = on
         self.changed.emit()
 
+    def new_host(self, folder):
+        """whoever carries out the worker's orders for this request"""
+        return Host(self.helper, self.copies, folder, self.watch)
+
     def watch(self):
         """you can watch the work while it goes on"""
         if self.state == "working":
@@ -197,20 +205,23 @@ class Request(QObject):
         if self.kept and self.state == "idle":
             top, turn = top_step(self.helper, self.doc), self.kept_in
             note = {self.kept: self.kept_note, self.under: TAKEN}.get(top, turn.note)
-            if note != turn.note:
-                turn.note = note
-                self._came_to(turn, "they took it back" if note == TAKEN else "they kept it")
-                if self.snaps:
-                    self.helper.call("kr_snap", self.doc, note != TAKEN)
-                self.changed.emit()
+            if self._now_reads(turn, note) and self.snaps:
+                self.helper.call("kr_snap", self.doc, note != TAKEN)
+
+    def _now_reads(self, turn, note):
+        """what you have done since with an edit that you kept. False if that is known already"""
+        if note == turn.note:
+            return False
+        turn.note = note
+        self._came_to(turn, "they took it back" if note == TAKEN else "they kept it")
+        self.changed.emit()
+        return True
 
     # ---- how it goes on
     def _problem(self):
         if self.private:
             return PRIVATE
-        if not self.helper.on:
-            return self.helper.why
-        if not self.helper.call("kr_plain", self.doc, ""):
+        if (self.doc.colorModel(), self.doc.colorDepth()) != PLAIN:
             bits = {"U8": "8 bits", "U16": "16 bits", "F16": "16 bits", "F32": "32 bits"}
             colours = f"{self.doc.colorModel()} in {bits.get(self.doc.colorDepth(), self.doc.colorDepth())}"
             return COLOURS.format(colours=colours)
@@ -224,16 +235,20 @@ class Request(QObject):
         self.state = state
         self.changed.emit()
 
-    def _ask(self, words, change):
+    def _copy(self, change):
+        """what the worker works on"""
         if change:
             shown = yield from self.copies.show()
             yield from self.copies.go_on(shown)
         else:
             self.copies = yield from Copies.make(self.helper, self.doc)
         self.safety.begin(self.copies.start)
+
+    def _ask(self, words, change, **more):
+        yield from self._copy(change)
         before = [{"you": t.you, "kriter": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
         self.end = None
-        self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:])
+        self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:], **more)
         yield Until(lambda: self.end, FOREVER)
         self.kriter.free(self)
         if self.end["what"] == "done":

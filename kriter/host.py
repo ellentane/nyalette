@@ -70,14 +70,18 @@ class Host:
     def carry(self, order, **details):
         if order not in self.ORDERS:
             raise Refused(f"there is no order {order!r}")
-        yield idle(self.helper, self.copies.work)
-        if self.changes:
-            self.look()
-        self.changes = order in self.CHANGES
+        yield from self.rest(order)
         said = getattr(self, order)(**details)
         if hasattr(said, "send"):  # it takes a while
             said = yield from said
         return said or {}
+
+    def rest(self, order):
+        """nothing may be going on in the hidden copy when an order is carried out"""
+        yield idle(self.helper, self.copies.work)
+        if self.changes:
+            self.look()
+        self.changes = order in self.CHANGES
 
     def state(self, of="work"):
         doc = self._copy(of)

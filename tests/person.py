@@ -9,9 +9,10 @@ from pathlib import Path
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
 
-from cases import Case
+from cases import Case, helper
 from inside import OUT, app, close, kids, look, nodes, outdated, press, state, until
 from kriter.copies import Copies, Shown, top_step
+from kriter.ontop import Still
 from kriter.partner import kriter
 
 REPO = Path(os.environ["KRITER_TESTS"]).parent
@@ -29,7 +30,7 @@ PREPARED = worker(str(REPO / "tests/krita/worker_script.py"))  # with answers of
 
 def hidden():
     """how many sets of hidden copies there are"""
-    return sum(isinstance(x, Copies | Shown) for x in gc.get_objects())
+    return sum(isinstance(x, Copies | Shown | Still) for x in gc.get_objects())
 
 
 class Person(Case):
@@ -37,7 +38,7 @@ class Person(Case):
 
     def __init__(self, name, start=PREPARED):
         kriter().link.start = start
-        self.squares = kriter().helper.call("kr_squares")
+        self.squares = helper().call("kr_squares")
         super().__init__(name)
         self.panel = next(d for d in app.dockers() if d.objectName() == "kriter")
         self.panel.show()

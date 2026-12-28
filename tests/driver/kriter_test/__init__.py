@@ -3,10 +3,12 @@
 
 import os
 import sys
+from pathlib import Path
 
 from krita import Extension, Krita
 
-sys.path.insert(0, os.environ["KRITER_TESTS"])
+TESTS = Path(os.environ["KRITER_TESTS"])
+sys.path[:0] = [str(TESTS), str(TESTS.parent / "worker")]
 
 
 class Driver(Extension):

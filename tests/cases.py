@@ -7,9 +7,20 @@ import traceback
 import numpy as np
 
 from inside import OUT, close, differences, log, look, open_drawing
+from kriter.helper import FOLDER, Helper
 from kriter.partner import kriter
 
 CASES = {}
+_own = None
+
+
+def helper():
+    """Kriter's own, or if that is off, one that only the test uses, to look into Krita"""
+    global _own
+    if kriter().helper.on:
+        return kriter().helper
+    _own = _own or Helper(FOLDER, OUT / "state")
+    return _own
 
 
 def case(f):
@@ -23,7 +34,7 @@ class Case:
     def __init__(self, name):
         self.name, self.problems, self.notes = name, [], {}
         self.kriter = kriter()
-        self.helper = self.kriter.helper
+        self.helper = helper()
         self.doc, self.view = open_drawing(OUT / "drawing.ora")
 
     def check(self, true, text):
@@ -57,12 +68,12 @@ def seen(was, now=None):
 def run_cases(kind):
     """all of them, or those that ONLY names. kind: a Case"""
     log("helper", on=kriter().helper.on, why=kriter().helper.why)
-    before = kriter().helper.call("kr_squares")
+    before = helper().call("kr_squares")
     first, _ = open_drawing(OUT / "drawing.ora")  # with the first drawing Krita fills some caches of its own
     yield 500
     yield from close(first)
     yield 1000
-    log("caches", squares=kriter().helper.call("kr_squares") - before)
+    log("caches", squares=helper().call("kr_squares") - before)
     only = os.environ.get("ONLY", "").split() or CASES
     for name in filter(CASES.get, only):
         t = kind(name)

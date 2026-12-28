@@ -26,6 +26,7 @@ class Script:
 
     def ask(self, text, picture=None, schema=None, words=None):
         self.asked.append((text, picture))
+        self.shape = schema
         answer = self.answers(text) if callable(self.answers) else self.answers.pop(0)
         for i in range(0, len(answer), 24):
             words(answer[: i + 24])
