@@ -14,6 +14,8 @@ from scipy import ndimage as ndi
 
 from .drawing import Rect
 
+SMALL, CORNER = 50, 80  # degrees. An outline that turns by more at a point always has a corner there
+
 
 def light(rgba, weight=1.0):
     """height x width x 4: the colours times alpha (0 to 255), and alpha (0 to 1). weight: how much of each
@@ -41,6 +43,26 @@ def filled(points, w, h, step=1):
         np.add.at(out, (met // 4, left), way * (left + 1 - x))
         np.add.at(out, (met // 4, left + 1), way * (x - left))
     return np.abs(out.cumsum(1)[:, :w]).clip(0, 1)
+
+
+def rounded(points):
+    """The model gives an outline as a few points, also that of a petal. Where it turns a little, several
+    times in a row, it means a curve, and this makes one of it. Corners and straight sides stay"""
+    points = np.asarray(points, float)
+    points = points[(points != np.roll(points, 1, 0)).any(1)]
+    if len(points) < 4:
+        return points
+    back, on = np.roll(points, 1, 0) - points, np.roll(points, -1, 0) - points
+    far = np.hypot(*back.T)[:, None], np.hypot(*on.T)[:, None]
+    turn = np.degrees(np.arccos((-(back * on).sum(1) / (far[0] * far[1])[:, 0]).clip(-1, 1)))
+    small = turn <= SMALL
+    before, after = np.roll(small, 1), np.roll(small, -1)
+    curved = small & (before | after) | (turn <= CORNER) & before & after  # the second is a tighter bend
+    reach = np.minimum(*far) / 2
+    start, end = points + back / far[0] * reach, points + on / far[1] * reach
+    t = np.linspace(0, 1, 17)[:, None, None]
+    bends = (1 - t) ** 2 * start + 2 * t * (1 - t) * points + t**2 * end
+    return np.vstack([bends[:, i] if curved[i] else points[i : i + 1] for i in range(len(points))])
 
 
 def rays(x, y, w, h):

@@ -6,7 +6,7 @@ import pytest
 from start import BEE, FLOWER, THERE, start, untouched
 
 import scene
-from kriter_worker.pixels import filled
+from kriter_worker.pixels import filled, rounded
 
 SQUARE = [[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]]  # 400 to 800, 300 to 600
 
@@ -38,6 +38,51 @@ def test_how_much_of_a_pixel_is_inside(step):
     middle = (area * xs).sum() / area.sum(), (area * ys).sum() / area.sum()
     assert middle == pytest.approx(((ax + bx + cx) / 3, (ay + by + cy) / 3), abs=0.02)
     assert filled(triangle[::-1], 100, 90, step) == pytest.approx(area, abs=1e-5)
+
+
+def turns(outline):
+    """by how many degrees it changes its direction at every point"""
+    way = outline - np.roll(outline, 1, 0)
+    way = way[np.hypot(*way.T) > 1e-6]
+    angles = np.degrees(np.arctan2(way[:, 1], way[:, 0]))
+    return np.abs((np.diff(angles, append=angles[:1]) + 180) % 360 - 180)
+
+
+@pytest.mark.parametrize("n", [8, 12, 16])
+def test_many_small_turns_are_a_curve(n):
+    petal = scene.ring(300, 200, 150, 80, 20, n=n)
+    smooth = rounded(petal)
+    assert turns(petal).max() > 20 and turns(smooth).max() < 8
+    a, b = (filled(p, 600, 400) for p in (petal, smooth))
+    assert (b <= a + 1e-3).all(), "it reaches further than the points"
+    assert b.sum() == pytest.approx(a.sum(), rel=0.09)
+
+
+@pytest.mark.parametrize(
+    "corners",
+    [
+        [(0, 0), (400, 0), (400, 300), (0, 300)],
+        [
+            (100, 0),
+            (500, 0),
+            (400, 90),
+            (0, 90),
+        ],  # a shadow on the ground turns by little at two of its corners
+        [(200, 0), (400, 300), (0, 300)],
+        [(200, 0), (400, 120), (400, 300), (0, 300), (0, 120)],  # a house
+        [(200, 0), (373, 100), (373, 300), (200, 400), (27, 300), (27, 100)],
+    ],
+)
+def test_corners_stay(corners):
+    assert (rounded(corners) == corners).all()
+
+
+def test_a_curve_between_two_corners():
+    """half a disc keeps its straight side"""
+    half = scene.ring(300, 300, 200, 200, n=13, start=180, end=360)
+    smooth = rounded(half)
+    assert (smooth[0] == half[0]).all() and (smooth[-1] == half[-1]).all()
+    assert (np.sort(turns(smooth))[-2:] > 70).all() and np.sort(turns(smooth))[-3] < 5
 
 
 def test_a_soft_and_faint_area(eye):

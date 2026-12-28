@@ -13,7 +13,19 @@ from . import checks, find, pen
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
-from .pixels import exact, filled, lay, light, on_white, placed, rays, recoloured, straight, stretch
+from .pixels import (
+    exact,
+    filled,
+    lay,
+    light,
+    on_white,
+    placed,
+    rays,
+    recoloured,
+    rounded,
+    straight,
+    stretch,
+)
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -117,7 +129,11 @@ SPEC = {
         fields(
             ["layer", "points", "colour", "opacity"],
             layer={**TEXT, "description": "an existing layer or the name of a new one"},
-            points={**several(several(NUMBER, 2)), "description": "outline of the area, at least 3 points"},
+            points={
+                **several(several(NUMBER, 2)),
+                "description": "outline of the area, at least 3 points; where it turns in small steps it "
+                "becomes a smooth curve, and sharp corners stay sharp",
+            },
             colour=TEXT,
             opacity={**NUMBER, "description": "0 to 1"},
             softness={
@@ -504,7 +520,7 @@ class Tools:
         rgb = colour_of(colour)
         if len(points) < 3:
             raise ValueError("an area needs at least 3 points")
-        points = np.array(points, float) * [self.d.w, self.d.h]
+        points = rounded(np.array(points, float) * [self.d.w, self.d.h])
         blur = softness * self.d.w
         rect = Rect.around_points(points, 3 * blur).both(self.d.all)
         if rect.empty:
@@ -545,10 +561,13 @@ class Tools:
             before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
         self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
         for part, old in before:
-            new, inside = np.zeros((part.h, part.w, 1), bool), part.both(self.d.all)
-            if not inside.empty:
-                new[inside.moved(-part.x0, -part.y0).cut] = self.d.enlarge(hole, inside)[..., None]
-            self.d.put(layer, part, np.where(new, self.d.crop(layer, part), old))
+            new = self.d.crop(layer, part)
+            if hole is not None:
+                here, seen = np.zeros((part.h, part.w, 1), bool), part.both(self.d.all)
+                if not seen.empty:
+                    here[seen.moved(-part.x0, -part.y0).cut] = self.d.enlarge(hole, seen)[..., None]
+                new = np.where(here, new, old)
+            self.d.put(layer, part, new)
         return len(lines)
 
     def lines(self, texts, follow):
