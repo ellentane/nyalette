@@ -16,6 +16,9 @@ from typing import NamedTuple
 import numpy as np
 
 LONG = 3000  # the longer side of the smaller version has at most this many pixels
+# numbers for the files with pixels. They go on from one request to the next, so that what is left of one that
+# failed is in nobody's way
+NAMES = itertools.count()
 
 
 class Rect(NamedTuple):
@@ -120,7 +123,6 @@ class Drawing:
     def __init__(self, krita):
         self.krita = krita
         self.seen = {}  # small versions: (id of a layer, or "" for the picture; "work" or "before")
-        self.names = itertools.count()
         self.saved = None
         self.refresh()
 
@@ -234,7 +236,7 @@ class Drawing:
     # ---- changing
     def file(self, numbers):
         """puts something large where Krita finds it, and nobody else"""
-        file = self.krita.folder / f"write-{next(self.names)}"
+        file = self.krita.folder / f"write-{next(NAMES)}"
         with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
             f.write(np.ascontiguousarray(numbers))
         return file.name

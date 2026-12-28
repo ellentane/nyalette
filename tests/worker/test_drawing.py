@@ -54,6 +54,14 @@ def test_reading_back_gives_what_was_written():
         assert not list(krita.folder.iterdir()), "files are left behind"
 
 
+def test_what_is_left_of_a_failed_request_is_in_nobodys_way():
+    krita, new = FakeKrita(small_scene()), np.full((10, 10, 4), 99, np.uint8)
+    Drawing(krita).file(new)  # and then something went wrong before Krita has fetched it
+    d = Drawing(krita)
+    d.put(d.named("Lines"), Rect(0, 0, 10, 10), new)
+    assert (krita.work["Lines"].rgba[:10, :10] == 99).all()
+
+
 def test_a_failed_step_can_be_taken_back():
     krita = FakeKrita(small_scene())
     d = Drawing(krita)
