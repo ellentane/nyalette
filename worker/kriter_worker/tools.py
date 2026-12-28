@@ -104,6 +104,18 @@ SPEC = {
             under={**TEXT, "description": "a new layer goes below this layer instead of on top"},
         ),
     ),
+    "layer": (
+        "Change a layer: rename, opacity, show, hide, lock, unlock or restack it.",
+        fields(
+            ["layer"],
+            layer=TEXT,
+            rename=TEXT,
+            opacity={**NUMBER, "description": "0 to 1"},
+            visible=YES_OR_NO,
+            locked=YES_OR_NO,
+            put={**TEXT, "description": "top, bottom, above NAME or below NAME"},
+        ),
+    ),
 }
 
 KINDS = {"number": (int, float), "string": str, "boolean": bool, "array": list, "object": dict}
@@ -155,6 +167,7 @@ DOING = {
     "move": "Moving the {what}",
     "recolour": "Recolouring the {what}",
     "paint": "Painting on {layer}",
+    "layer": "Changing the layer {layer}",
 }
 
 
@@ -458,3 +471,42 @@ class Tools:
         if not done:
             raise ValueError("this area does not reach what it should stay inside of")
         return f"painted on {target.name!r}"
+
+    def layer(self, layer, rename=None, put=None, **settings):
+        if not settings and rename is None and put is None:
+            raise ValueError("say what to change: rename, opacity, visible, locked or put")
+        x = self.d.named(layer)
+        where, of = self.place(x, put) if put is not None else (None, None)
+        if settings.get("locked") is not False and (where or "opacity" in settings):
+            self.free([x])  # not even its place or its opacity
+        if rename is not None:
+            if not rename.strip():
+                raise ValueError("a name can't be empty")
+            settings["name"] = rename.strip()
+        if "opacity" in settings:
+            between(settings["opacity"], 0, 1, "opacity")
+            settings["opacity"] = round(settings["opacity"] * 255)
+        if settings:
+            self.d.set(x, **settings)
+        if where:
+            self.d.move(x, where, of)
+        return f"changed {x.name!r}"
+
+    def place(self, layer, put):
+        """top, bottom, above NAME or below NAME"""
+        where, _, name = put.strip().partition(" ")
+        where, name = where.lower(), name.strip(" '\"")
+        if layer.type.endswith("Mask"):
+            raise ValueError(f"{layer.name!r} is a mask and stays with its layer")
+        if where in ("top", "bottom") and not name:
+            return where, None
+        if where not in ("above", "below") or not name:
+            raise ValueError(f"put has to be top, bottom, above NAME or below NAME, not {put!r:.60}")
+        of = self.d.named(name)
+        if of.type.endswith("Mask"):
+            raise ValueError(f"{of.name!r} is a mask; name a layer or a group")
+        if of == layer:
+            raise ValueError(f"{layer.name!r} can't be put above or below itself")
+        if of in self.d.with_all(layer):
+            raise ValueError(f"{layer.name!r} can't be put into itself")
+        return where, of

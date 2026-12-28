@@ -4,8 +4,10 @@
 import numpy as np
 
 from cases import case, run_cases
-from inside import box, state
+from inside import box, kids, state
 from person import Person
+
+BEE = [0.672, 0.165, 0.79, 0.325]
 
 
 @case
@@ -36,6 +38,43 @@ def a_group_moves(t):
 
 
 @case
+def shading_in_a_group(t):
+    """a new layer below the lines, in their group, and one undo for everything"""
+    t.group("Flower", "Colour", "Lines")
+    yield from t.ready()
+    area = {"points": [[0, 0], [1, 0], [1, 1], [0, 1]], "colour": "#402060", "opacity": 0.5}
+    yield from t.have(
+        ["paint", {"layer": "Shadow", "under": "Lines", "only_on": [0.21, 0.11, 0.565, 0.905], **area}],
+        ["layer", {"layer": "Shadow", "opacity": 0.5, "rename": "Shade"}],
+        ["layer", {"layer": "Bee", "put": "below Colour"}],
+        ["layer", {"layer": "Lines", "visible": False}],
+    )
+    inside = [n.name() for n in kids(t.layer("Flower"))]
+    t.check(inside == ["Bee", "Colour", "Shade", "Lines"], f"in the group: {inside}")
+    t.check(t.layers() == ["Paper", "Flower"], f"{t.layers()}")
+    t.check(t.layer("Shade").opacity() == 128 and not t.layer("Lines").visible(), "wrong settings")
+    red, green, blue = bytes(t.layer("Shade").pixelData(620, 420, 1, 1))[2::-1]
+    t.check((red, green, blue) == (0x40, 0x20, 0x60), f"{red, green, blue}")
+    yield from t.undo()
+    t.same(t.before, state(t.doc), "after undo")
+
+
+@case
+def another_colour(t):
+    yield from t.ready()
+    yield from t.have(
+        ["recolour", {"what": "the petals", "box": [0.21, 0.11, 0.565, 0.905], "colour": "#3060d0"}],
+        ["remove", {"what": "the bee", "box": BEE}],
+    )
+    now = {n["name"]: n["pixels"] for n in state(t.doc)["layers"]}
+    was = {n["name"]: n["pixels"] for n in t.before["layers"]}
+    t.check({x for x in was if was[x] != now[x]} == {"Colour", "Bee"}, "the wrong layers changed")
+    t.check(now["Bee"] == "empty", "something of the bee is left")
+    yield from t.undo()
+    t.same(t.before, state(t.doc), "after undo")
+
+
+@case
 def blend_modes(t):
     """a copy looks exactly like the object, however Krita mixed it"""
     modes = "normal multiply screen add linear_dodge darken lighten overlay soft_light"
@@ -48,8 +87,7 @@ def blend_modes(t):
         layer.setOpacity(255 if i % 2 else 180)
     t.doc.refreshProjection()
     yield from t.ready()
-    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0, 0.5]}]}
-    yield from t.have(["copy", bee])
+    yield from t.have(["copy", {"what": "the bee", "box": BEE, "places": [{"by": [0, 0.5]}]}])
     old, new = (
         np.frombuffer(bytes(t.doc.pixelData(1070, y, 200, 210)), np.uint8).reshape(210, 200, 4)[..., :3]
         for y in (190, 790)
