@@ -85,7 +85,7 @@ class Kriter(QObject):
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""
         if self.busy is request:
-            self.busy = None
+            self.busy, request.job = None, 0
             if stop and self.link.open:
                 self.link.send("stop")
 
@@ -103,7 +103,7 @@ class Kriter(QObject):
             f.stop()
 
     def _said(self, message):
-        # an order from a request that was stopped can still be on its way
+        # what a stopped request had still sent can arrive when the next one has already begun
         if self.busy and message.get("job") == self.busy.job:
             self.busy.hear(message)
 

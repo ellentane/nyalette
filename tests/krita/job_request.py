@@ -344,6 +344,22 @@ def stop(t):
 
 
 @case
+def a_late_order(t):
+    """what a stopped request had still sent may not end up in the next one"""
+    yield from t.ready()
+    t.type("think for long")
+    yield until(lambda: t.request.job, 5)
+    late = {"job": t.request.job, "what": "do", "n": 7, "order": "state", "details": {}}
+    t.click(t.panel.go)
+    t.type("copy the bee")
+    t.kriter.link.said.emit(late)
+    t.kriter.link.said.emit({"job": late["job"], "what": "words", "text": "of the one before"})
+    t.check(not t.request.turn.words, f"it says {t.request.turn.words!r}")
+    yield from t.becomes("showing")
+    t.click(t.panel.discard)
+
+
+@case
 def stop_a_change(t):
     """also in the short moments in which the hidden copies are being made"""
     yield from t.ready()
