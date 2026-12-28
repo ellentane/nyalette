@@ -231,6 +231,7 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     trial = importlib.import_module("try")
     monkeypatch.setattr(trial, "YOURS", tmp_path / "somebody without a krita")
     job = {"KRITER_JOB": JOBS / "job_try.py", "KRITER_TESTS": JOBS.parent, "KRITER_OUT": "/home/out"}
+    others = set(sandbox.CACHE.glob("try-*"))  # somebody may be trying it for real at this moment
     with Desktop() as desktop, desktop.serving(out):
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(desktop.runtime))
         monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
@@ -242,7 +243,7 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     assert rows["showing"]["words"] == "I copied the bee." and rows["kept"]["saved"], rows
     left = {f.name for f in out.iterdir()}
     assert {"kept.kra", "requests.jsonl"} <= left and "flower.ora" not in left, left
-    assert not list(sandbox.CACHE.glob("try-*")), "its home folder is still there"
+    assert not set(sandbox.CACHE.glob("try-*")) - others, "its home folder is still there"
 
 
 def test_many_edits_in_a_row(tmp_path):

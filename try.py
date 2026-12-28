@@ -14,8 +14,10 @@ What you save there is still in the folder that it names at the end.
 
 import argparse
 import contextlib
+import fcntl
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -74,6 +76,25 @@ def desktop():
     return folder / os.environ.get("WAYLAND_DISPLAY", "wayland-0")
 
 
+def tidy(home, out, crashed):
+    """brings what somebody may want to have from the home folder, and deletes the rest"""
+    kriter = home / ".local/share/kriter"
+    saved = [f for f in home.glob("*.*") if f.is_file() and not f.name.startswith(".")]
+    for f in [*kriter.glob("log/*"), *saved]:  # those were saved beside the folder that was meant for it
+        shutil.copy(f, out)
+    if crashed and (kriter / "safety").exists():
+        shutil.copytree(kriter / "safety", out / "safety copies", dirs_exist_ok=True)
+    shutil.rmtree(home)
+
+
+def tidy_up():
+    """what is left of a session that was cut off, for example because the computer was switched off"""
+    for out in sandbox.CACHE.glob("try-*/out"):
+        with open(out.parent / "lock", "a") as lock, contextlib.suppress(BlockingIOError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # fails if that one is still running
+            tidy(out.parent, out.readlink(), crashed=True)
+
+
 def session(drawing, out, driver=None):
     """one Krita, from its start until somebody closes it. out: a new folder for what will be left of it.
     driver: settings for a test that sits inside. Returns how Krita ended"""
@@ -83,6 +104,9 @@ def session(drawing, out, driver=None):
     before = mine.stat().st_mtime_ns
     sandbox.CACHE.mkdir(parents=True, exist_ok=True)
     home = Path(tempfile.mkdtemp(prefix="try-", dir=sandbox.CACHE))
+    lock, ended = open(home / "lock", "w"), 0  # noqa: SIM115
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    (home / "out").symlink_to(out)
     try:
         furnish(home, bool(driver))
         env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | relay.ENV | (driver or {})
@@ -90,16 +114,11 @@ def session(drawing, out, driver=None):
         krita = [*sandbox.command(home, out, env, desktop(), also), "/usr/bin/krita", "--nosplash"]
         with relay.Relay(home), open(out / "krita.log", "wb") as log:
             ended = subprocess.run([*krita, f"/home/out/{mine.name}"], stdout=log, stderr=log).returncode
-        for f in (home / ".local/share/kriter/log").glob("*"):
-            shutil.copy(f, out)
-        for f in home.glob("*.*"):  # saved beside the folder that was meant for it
-            if f.is_file() and not f.name.startswith("."):
-                shutil.copy(f, out)
-        if ended:
-            with contextlib.suppress(FileNotFoundError):
-                shutil.copytree(home / ".local/share/kriter/safety", out / "safety copies")
+    except KeyboardInterrupt:  # Ctrl+C in the terminal ends Krita as well
+        pass
     finally:
-        shutil.rmtree(home)
+        tidy(home, out, crashed=ended != 0)
+        lock.close()
     if mine.stat().st_mtime_ns == before:
         mine.unlink()  # you have the original
     return ended
@@ -115,11 +134,16 @@ def main():
         sys.exit("This needs a Wayland desktop to show a window on.")
     if not sandbox.HELPER.exists():
         sys.exit(f"First build the helper: python3 {HERE}/helper/build.py {sandbox.HELPER}")
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # Krita stays open if you close this terminal
+    tidy_up()
     print("Opening a Krita of its own, which takes a few seconds. Close it when you are done.", flush=True)
     out = KEPT / f"{datetime.now():%Y-%m-%d %H.%M.%S}"
     ended = session(drawing.resolve() if drawing else scene.make("flower"), out)
-    print("Closed." if ended == 0 else f"Krita ended with {ended}. That is a mistake in Kriter, not yours.")
-    print(f"What you have saved, and what Kriter has noted, is in {out}")
+    with contextlib.suppress(OSError):  # there may be no terminal any more
+        print(
+            "Closed." if ended == 0 else f"Krita ended with {ended}. That is a mistake in Kriter, not yours."
+        )
+        print(f"What you have saved, and what Kriter has noted, is in {out}")
 
 
 if __name__ == "__main__":
