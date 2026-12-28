@@ -2,6 +2,8 @@
 """The one Kriter that all windows of Krita share. It has the helper and the worker, and does one thing at a
 time. Every drawing has a request of its own."""
 
+import os
+import subprocess
 import time
 
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer
@@ -9,10 +11,15 @@ from PyQt6.sip import isdeleted
 
 from . import store
 from .flow import ALIVE
-from .helper import Helper
+from .helper import DATA, FOLDER, MISSING, UPDATED, Helper
 from .link import Link
 from .ontop import OnTop
 from .request import Request
+
+BUILD, BUILD_LOG = DATA / "source/helper/build.py", DATA / "log/helper.txt"
+PATIENCE = "This takes about a minute. You can go on drawing."
+FAILED = f"That didn't work. Perhaps this Krita needs a newer Kriter. What went wrong is in {BUILD_LOG}"
+RESTART = "It is ready, but for the Krita that was installed in the meantime. Start Krita again to use it."
 
 
 class Kriter(QObject):
@@ -24,6 +31,7 @@ class Kriter(QObject):
         self.requests, self.panels = [], []
         self.busy = None  # the request that the worker is on
         self.jobs = 0
+        self.building, self.news = None, ""  # the helper, and what there is to say about that
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._look_after)
         self.timer.start(250)
@@ -38,18 +46,34 @@ class Kriter(QObject):
         return self.requests[-1]
 
     def switch_on(self):
-        """the helper again, after a crash. What is going on without it is over; what was said stays"""
+        """the helper again, after a crash or when it has been built"""
         self.helper.switch_on()
-        if not self.helper.on:
-            return
-        old, self.requests = self.requests, []
-        for r in old:
-            r.stop()  # each of the two does something only in its own state
-            r.discard()
-            self.of(r.doc).turns = r.turns
-        for p in self.panels:
-            if not isdeleted(p):
-                p.attend(p.request and p.request.doc)
+        self._use_helper()
+        for p in self._panels():
+            p.show_request()
+
+    @property
+    def can_build(self):
+        """doesn't it fit, and does its source code lie here? Not if Kriter is only being tried"""
+        return self.helper.why in (MISSING, UPDATED) and BUILD.exists()
+
+    def build(self):
+        """the helper for the Krita that is installed now. That goes on even if this one is closed"""
+        around = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}  # Krita's own
+        BUILD_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(BUILD_LOG, "w") as log:
+            try:
+                self.building = subprocess.Popen(
+                    [DATA / "env/bin/python", BUILD, FOLDER],
+                    stdin=subprocess.DEVNULL,
+                    stdout=log,
+                    stderr=log,
+                    env=around,
+                )
+                self.news = PATIENCE
+            except OSError as e:
+                log.write(f"{e}\n")
+                self.news = FAILED
 
     def ask(self, request, **message):
         self.jobs += 1
@@ -94,6 +118,26 @@ class Kriter(QObject):
             else:
                 self.requests.remove(r)
                 r.closed()
+        if self.building and self.building.poll() is not None:
+            worked, self.building = self.building.returncode == 0, None
+            if worked:
+                self.switch_on()
+            self.news = FAILED if not worked else "" if self.helper.on else RESTART
+        self._use_helper()
+
+    def _use_helper(self):
+        """a drawing in which something goes on without the helper gets it when that is decided"""
+        for r in self.requests if self.helper.on else []:
+            if isinstance(r, OnTop) and r.state == "idle":
+                new = Request(self, r.doc)
+                new.turns = r.turns
+                self.requests[self.requests.index(r)] = new
+                for p in self._panels():
+                    if p.request is r:
+                        p.attend(r.doc)
+
+    def _panels(self):
+        return [p for p in self.panels if not isdeleted(p)]
 
 
 _one = None

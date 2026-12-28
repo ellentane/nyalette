@@ -192,7 +192,8 @@ class Helper:
             self.why = MISSING
             return
         krita = krita_library()
-        if not krita or build_number(krita) != about.get("krita_build"):
+        # if Krita was updated while it is open, the file that it has loaded doesn't exist any more
+        if not krita or not krita.exists() or build_number(krita) != about.get("krita_build"):
             self.why = UPDATED
             return
         try:

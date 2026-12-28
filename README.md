@@ -13,6 +13,8 @@ python3 install.py --remove   # takes all of it out again, except the safety cop
 
 It needs Krita 6.0.5 from the packages of Arch Linux or CachyOS, and `sudo pacman -S --needed cmake gcc git uv`. The AppImage and the Flatpak don't work yet, and other distributions haven't been tried. Everything goes into your home folder: the plugin to Krita's other plugins, the rest to `~/.local/share/kriter`, about 700 MB. That is a small library that is built for exactly your Krita, a Python of its own, and three models that find and fill things without leaving your computer. It takes about a minute, and only at the end Krita has to be closed.
 
+When Krita gets an update, the library no longer fits. Until it has been built again, Kriter can only add new layers. Its panel says so and has a button for it.
+
 ## Try it without installing it
 
 ```

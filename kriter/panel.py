@@ -39,6 +39,7 @@ ON_TOP = "You can ask for a copy of something in the drawing, or for colour over
 NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
 HUSH = "This drawing is private"
+AGAIN, BUILDING = "Build it again", "Building it…"
 SAFE = " The menu below has safety copies of your drawings."
 
 
@@ -319,10 +320,14 @@ class Panel(DockWidget):
 
         self.back = self.button("Take it back", "The same as Ctrl+Z", lambda: self.request.undo())
         rows.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
-        self.on = self.button("Switch it on again", "", self.switch_on)
-        rows.addWidget(self.on, 0, Qt.AlignmentFlag.AlignLeft)
-        self.hint = Words(quiet=True)
-        rows.addWidget(self.hint)
+        self.on = self.button("Switch it on again", "", lambda: self.kriter.switch_on())
+        self.again = self.button(AGAIN, "", self.build)
+        for x in (self.on, self.again):
+            rows.addWidget(x, 0, Qt.AlignmentFlag.AlignLeft)
+        self.news, self.hint = Words(quiet=True), Words(quiet=True)
+        for x in (self.news, self.hint):
+            x.setContentsMargins(2, 0, 2, 0)  # below each other with the conversation
+            rows.addWidget(x)
 
         frame = QFrame()
         frame.setObjectName("field")
@@ -459,7 +464,12 @@ class Panel(DockWidget):
 
     def look(self):
         self.back.setVisible(bool(self.request) and self.request.can_undo)
-        self.on.setVisible(self.kriter.helper.why == CRASHED)
+        k = self.kriter
+        self.on.setVisible(k.helper.why == CRASHED)
+        self.again.setVisible(k.can_build)
+        self.again.setEnabled(not k.building)
+        self.again.setText(BUILDING if k.building else AGAIN)
+        self.news.say(k.news)
 
     # ---- what you do
     def typing(self):
@@ -484,9 +494,9 @@ class Panel(DockWidget):
             self.field.clear()
             self.to_drawing()
 
-    def switch_on(self):
-        self.kriter.switch_on()
-        self.show_request()
+    def build(self):
+        self.kriter.build()
+        self.look()
 
     def to_drawing(self):
         """the keys belong to the drawing again"""

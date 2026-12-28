@@ -203,12 +203,18 @@ def zz_switched_on_again(t):
     yield from t.have(COPY)
     yield from t.have(SHADE, keep=False)
     t.click(t.panel.on)
-    yield 300
+    yield 600
     t.check(t.kriter.helper.on and not t.panel.on.isVisible(), "it isn't on")
+    t.check(t.request.state == "showing", "what is on offer is gone")
+    yield from t.have(SHADE, keep=False)  # still without it, or the answers wouldn't fit the questions
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 600
     t.check(type(t.request) is request.Request, f"it is still a {type(t.request)}")
-    t.check(t.reads().count("> carry it out") == 2, f"what was said before is gone: {t.reads()}")
-    t.check(t.reads()[-1] == "Discarded.", f"nobody says what became of the last edit: {t.reads()}")
-    t.check(t.layers().count("Copy of bee") == 1, f"what was kept is gone: {t.layers()}")
+    t.check(t.reads().count("> carry it out") == 3, f"what was said before is gone: {t.reads()}")
+    t.check(t.reads()[-1] == KEPT, f"nobody says what became of the last edit: {t.reads()}")
+    t.check([t.layers().count(x) for x in ("Copy of bee", "Shadow")] == [1, 1], f"{t.layers()}")
     before = state(t.doc)
     yield from t.have(("remove", {"what": "the bee", "box": BEE}))
     t.check(t.request.can_undo, "it can't be taken back")

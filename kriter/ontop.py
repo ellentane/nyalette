@@ -136,6 +136,7 @@ class OnTop(Request):
 
     def __init__(self, kriter, doc):
         super().__init__(kriter, doc)
+        self.why = kriter.helper.why
         self.layer = None  # the id of the one that you have kept
         self.size = None  # of the drawing when you asked, and its colours
 
@@ -165,7 +166,8 @@ class OnTop(Request):
         return d.width(), d.height(), d.colorModel(), d.colorDepth(), d.colorProfile()
 
     def _ask(self, words, change):
-        return super()._ask(words, False, on_top=self.helper.why)
+        # the helper can be on again before this is over
+        return super()._ask(words, False, on_top=self.helper.why or self.why)
 
     def _offer(self):
         yield 0

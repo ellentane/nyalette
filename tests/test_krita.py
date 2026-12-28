@@ -91,7 +91,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 # in how many Kritas the cases of a job run
 PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
-PARTS["ontop"] = 1
+PARTS |= {"ontop": 1, "again": 1}
 
 
 def shared(job):
@@ -113,6 +113,39 @@ def after_a_crash():
     shutil.rmtree(home)
 
 
+BUILD = """
+import shutil, sys, time
+from pathlib import Path
+out = Path(sys.argv[1])
+print("building", flush=True)
+time.sleep(1.5)
+if (out.parent / "fail").exists():
+    sys.exit("no network")
+shutil.copy(out / "right.json", out / "kriter-helper.json")
+"""
+
+
+@contextmanager
+def after_an_update():
+    """the home of somebody whose Krita was updated, with a stand-in for what builds the helper"""
+    home, was = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE)), sandbox.HELPER
+    data = home / ".local/share/kriter"
+    (data / "source/helper").mkdir(parents=True)
+    (data / "source/helper/build.py").write_text(BUILD)
+    (data / "env").symlink_to(sandbox.REPO / ".venv")
+    sandbox.HELPER = home / "older"
+    shutil.copytree(was, sandbox.HELPER)
+    about = sandbox.HELPER / "kriter-helper.json"
+    shutil.copy(about, sandbox.HELPER / "right.json")
+    about.write_text(json.dumps(json.loads(about.read_text()) | {"krita_build": "another"}))
+    yield home
+    sandbox.HELPER = was
+    shutil.rmtree(home)
+
+
+HOMES = {"ontop": after_a_crash, "again": after_an_update}
+
+
 @pytest.fixture(scope="session")
 def case(tmp_path_factory):
     """what a case logged. The cases that share a Krita run together, once"""
@@ -124,7 +157,7 @@ def case(tmp_path_factory):
         if (job, part) not in done:
             folder = tmp_path_factory.mktemp(job)
             only = {"ONLY": " ".join(names[part::parts])}
-            with after_a_crash() if job == "ontop" else nullcontext() as home:
+            with HOMES.get(job, nullcontext)() as home:
                 done[job, part] = sandbox.krita(
                     JOBS / f"job_{job}.py",
                     folder / job,
@@ -175,6 +208,11 @@ def test_guides(case, name):
 @pytest.mark.parametrize("name", shared("store"))
 def test_store(case, name):
     assert case("store", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("again"))
+def test_after_an_update_of_krita(case, name):
+    assert case("again", name)["problems"] == []
 
 
 @pytest.mark.parametrize("name", shared("ontop"))
