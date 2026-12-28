@@ -111,10 +111,11 @@ def test_the_drawing_in_words():
     b[10:60, 20:120] = 255
     d = scene.Drawing(200, 100, [scene.Layer("Paper", b), scene.Layer("Lines", a, opacity=0.5)])
     d.layers[1].locked, d.layers[0].visible = True, False
+    d.layers[1].blend = "multiply"
     drawing = Drawing(FakeKrita(d, active="Paper"))
     assert about(drawing) == (
         "Picture 200 x 100 pixels. Layers from top to bottom:\n"
-        "- 'Lines' locked opacity 50% empty\n"
+        "- 'Lines' locked opacity 50% blend mode multiply empty\n"
         "- 'Paper' (active) hidden drawn area [0.1, 0.1, 0.6, 0.6]"
     )
 

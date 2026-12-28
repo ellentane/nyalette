@@ -94,6 +94,7 @@ def about(drawing):
         row += "" if x.visible else " hidden"
         row += f" opacity {round(x.opacity / 255 * 100)}%" if x.opacity != 255 else ""
         row += "" if x.type == "KisPaintLayer" else f" {KINDS.get(x.type, x.type)}"
+        row += "" if x.blend == "normal" else f" blend mode {x.blend}"
         inside = drawing.group(x)
         row += f" in {inside.name!r}" if inside else ""
         area = [round(v, 3) for v in (b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h)]
