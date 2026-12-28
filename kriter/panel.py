@@ -23,7 +23,8 @@ from krita import DockWidget, Krita
 
 from . import store
 from .helper import CRASHED
-from .request import PRIVATE, kriter
+from .partner import kriter
+from .request import PRIVATE
 
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText

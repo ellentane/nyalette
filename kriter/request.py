@@ -1,8 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What goes on between you and Kriter.
-
-Every drawing has one Request, from your words to Keep or Discard. All windows of Krita share one Kriter,
-which has the helper and the worker. It does one thing at a time.
+"""What goes on between you and Kriter about one drawing, from your words to Keep or Discard.
 
 Nothing here waits in a loop: what takes longer is a Flow, and whatever you press ends the Flow that is
 running and starts another one.
@@ -12,17 +9,14 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer, QUuid, pyqtSignal
+from PyQt6.QtCore import QObject, QUuid, pyqtSignal
 from PyQt6.sip import isdeleted
 
 from krita import Krita
 
 from . import store
 from .copies import Changed, Copies, idle, top_step
-from .flow import ALIVE, Flow, Until, otherwise
-from .helper import Helper
-from .host import Host
-from .link import Link
+from .flow import Flow, Until, otherwise
 from .preview import Preview
 
 FOREVER = float("inf")
@@ -73,73 +67,6 @@ class Turn:
     hints: list[str] = field(default_factory=list)  # what the worker has found out about it
     note: str = ""  # what you should know at the moment
     became: str = UNDECIDED  # the same for the model
-
-
-class Kriter(QObject):
-    def __init__(self):
-        super().__init__()
-        self.helper, self.link, self.log = Helper(), Link(self), store.Log()
-        self.link.said.connect(self._said)
-        self.link.broke.connect(self._broke)
-        self.requests, self.panels = [], []
-        self.busy = None  # the request that the worker is on
-        self.jobs = 0
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self._look_after)
-        self.timer.start(250)
-        QCoreApplication.instance().aboutToQuit.connect(self.close)
-
-    def of(self, doc):
-        """the request of a drawing"""
-        for r in self.requests:
-            if r.doc == doc:
-                return r
-        self.requests.append(Request(self, doc))
-        return self.requests[-1]
-
-    def ask(self, request, **message):
-        self.jobs += 1
-        request.job = self.jobs
-        self.link.wake()
-        request.host = Host(self.helper, request.copies, self.link.folder, request.watch)
-        self.link.send("ask", job=self.jobs, **store.settings(), **message)
-
-    def free(self, request, stop=False):
-        """the worker has finished with this request, or has to stop"""
-        if self.busy is request:
-            self.busy = None
-            if stop and self.link.open:
-                self.link.send("stop")
-
-    def close(self):
-        """Krita ends"""
-        self.timer.stop()
-        end = time.monotonic() + 10
-        while store.saving() and time.monotonic() < end:
-            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 20)
-        self.helper.finish()
-        for r in self.requests:
-            r.closed()
-        self.link.close()
-        for f in list(ALIVE):
-            f.stop()
-
-    def _said(self, message):
-        # an order from a request that was stopped can still be on its way
-        if self.busy and message.get("job") == self.busy.job:
-            self.busy.hear(message)
-
-    def _broke(self, why):
-        if self.busy:
-            self.busy.hear({"what": "sorry", "why": why})
-
-    def _look_after(self):
-        for r in list(self.requests):
-            if r.open:
-                r.look()
-            else:
-                self.requests.remove(r)
-                r.closed()
 
 
 class Request(QObject):
@@ -438,12 +365,3 @@ class Request(QObject):
                 yield from x.close()
 
         Flow(steps())
-
-
-_one = None
-
-
-def kriter():
-    global _one
-    _one = _one or Kriter()
-    return _one

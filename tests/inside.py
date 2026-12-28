@@ -173,7 +173,7 @@ def guides(doc):
     """where the vanishing points of a drawing are, in pixels"""
     import ctypes
 
-    from kriter.request import kriter
+    from kriter.partner import kriter
 
     points = (ctypes.c_double * 40)()
     n = kriter().helper.call("kr_guided", doc, points, 20) if kriter().helper.on else 0

@@ -7,7 +7,7 @@ import traceback
 import numpy as np
 
 from inside import OUT, close, differences, log, look, open_drawing
-from kriter.request import kriter
+from kriter.partner import kriter
 
 CASES = {}
 

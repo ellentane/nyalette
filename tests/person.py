@@ -12,7 +12,7 @@ from PyQt6.QtTest import QTest
 from cases import Case
 from inside import OUT, app, close, kids, look, nodes, outdated, press, state, until
 from kriter.copies import Copies, Shown, top_step
-from kriter.request import kriter
+from kriter.partner import kriter
 
 REPO = Path(os.environ["KRITER_TESTS"]).parent
 LEFT = Qt.MouseButton.LeftButton
