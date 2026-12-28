@@ -72,6 +72,10 @@ class Rect(NamedTuple):
             min(self.x0, other.x0), min(self.y0, other.y0), max(self.x1, other.x1), max(self.y1, other.y1)
         )
 
+    def parts(self, rows=512):
+        """one below the other, so that something large needs little memory"""
+        return [Rect(self.x0, y, self.x1, min(y + rows, self.y1)) for y in range(self.y0, self.y1, rows)]
+
     @classmethod
     def of(cls, mask):
         """around everything that is set in a mask"""
@@ -139,6 +143,12 @@ class Drawing:
         """the group or layer that this one is in, if any"""
         before = self.layers[: self.layers.index(layer)]
         return next((x for x in reversed(before) if x.depth < layer.depth), None)
+
+    def lock(self, layer):
+        """what keeps a layer from being changed: itself or a group it is in, if any of them is locked"""
+        while layer and not layer.locked:
+            layer = self.group(layer)
+        return layer
 
     def look(self, layer):
         """its opacity, from 0 to 1, and how it mixes with what is below, both together with its groups"""

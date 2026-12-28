@@ -28,6 +28,21 @@ def on_white(rgba):
     return (rgba[..., :3] * alpha + 255 * (1 - alpha)).round().astype(np.uint8)
 
 
+def filled(points, w, h, step=1):
+    """how much of every pixel lies inside of an outline, 0 to 1. Every pixel stands for step x step others"""
+    out = np.zeros((h, w + 2), np.float32)
+    lines = (np.arange(4 * h) + 0.5) / 4  # four in every row
+    points = np.asarray(points, float) / step
+    for (x0, y0), (x1, y1) in zip(points, np.roll(points, -1, 0), strict=True):
+        met = np.flatnonzero((lines >= min(y0, y1)) & (lines < max(y0, y1)))
+        x = (x0 + (lines[met] - y0) * (x1 - x0) / ((y1 - y0) or 1)).clip(0, w)
+        left, way = x.astype(int), 0.25 if y1 > y0 else -0.25
+        # from here on to the right it is inside, or outside again
+        np.add.at(out, (met // 4, left), way * (left + 1 - x))
+        np.add.at(out, (met // 4, left + 1), way * (x - left))
+    return np.abs(out.cumsum(1)[:, :w]).clip(0, 1)
+
+
 def stretch(small, step, rect):
     """enlarges something of which every pixel stands for step x step others: its part rect, with smooth
     transitions"""

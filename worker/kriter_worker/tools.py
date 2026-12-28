@@ -13,7 +13,7 @@ from . import find
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
-from .pixels import exact, lay, light, on_white, placed, recoloured, stretch
+from .pixels import exact, filled, lay, light, on_white, placed, recoloured, stretch
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -77,14 +77,31 @@ SPEC = {
         ),
     ),
     "recolour": (
-        "Give an object another colour and keep its light and shadow. Black lines and greys keep their "
-        "colour.",
+        "Give an object another colour and keep its light and shadow. Black lines and details of another "
+        "kind keep their colour.",
         fields(
             ["what", "box", "colour"],
             what=TEXT,
             box=BOX,
             colour={**TEXT, "description": "#rrggbb"},
             layer=TEXT,
+        ),
+    ),
+    "paint": (
+        "Paint one area with a flat colour, with soft or sharp edges, for shadows, light and filling. With "
+        "only_on it stays exactly inside that object.",
+        fields(
+            ["layer", "points", "colour", "opacity"],
+            layer={**TEXT, "description": "an existing layer or the name of a new one"},
+            points={**several(several(NUMBER, 2)), "description": "outline of the area, at least 3 points"},
+            colour=TEXT,
+            opacity={**NUMBER, "description": "0 to 1"},
+            softness={
+                **NUMBER,
+                "description": "edge blur as a fraction of the picture's width, 0 is sharp, 0.02 is soft",
+            },
+            only_on={**BOX, "description": "box of the object to stay inside"},
+            under={**TEXT, "description": "a new layer goes below this layer instead of on top"},
         ),
     ),
 }
@@ -117,6 +134,11 @@ def check(value, schema, name="args"):
             check(v, schema["properties"][x], x if name == "args" else f"{name}.{x}")
 
 
+def between(value, low, high, name):
+    if not low <= value <= high:
+        raise ValueError(f"{name} has to be from {low:g} to {high:g}, not {value:g}")
+
+
 def short(what, most=40):
     """a name for a layer from the model's description of an object"""
     what = what.split(",")[0].split("(")[0].strip()
@@ -132,6 +154,7 @@ DOING = {
     "copy": "Copying the {what}",
     "move": "Moving the {what}",
     "recolour": "Recolouring the {what}",
+    "paint": "Painting on {layer}",
 }
 
 
@@ -220,6 +243,17 @@ class Tools:
             raise ValueError("nothing drawn was found in that box")
         return found
 
+    def body(self, box):
+        """everything inside the outer edge of an object. That is known exactly if its lines are closed"""
+        found = self.find(box)
+        outline = ndi.binary_fill_holes(found.outline)
+        drawn = [mask for x, mask in found.masks.items() if x not in found.painted]
+        if drawn:
+            exactly = ndi.binary_fill_holes(np.any(drawn, 0))
+            if (exactly & outline).sum() > 0.9 * outline.sum():
+                return exactly
+        return outline
+
     # ---- taking and putting
     def weight(self, found, layer, rect):
         """how much of each pixel belongs to the object, 0 to 1, for a part of the full size"""
@@ -281,9 +315,23 @@ class Tools:
 
     def free(self, layers):
         """a layer that you have locked stays as it is"""
-        if locked := [repr(x.name) for x in layers if x.locked]:
+        if locked := dict.fromkeys(repr(self.d.lock(x).name) for x in layers if self.d.lock(x)):
             be = "is" if len(locked) == 1 else "are"
             raise ValueError(f"{' and '.join(locked)} {be} locked and can't be changed")
+
+    def layer_for(self, name, under=None):
+        """a layer to paint on: one that is there, or a new one on top or below another"""
+        there = [x for x in self.d.layers if x.name.lower() == name.lower()]
+        if not there:
+            return self.d.add(name, *(("below", self.d.named(under)) if under else ()))
+        layer = there[-1]
+        if layer.type == "KisGroupLayer":
+            raise ValueError(f"{layer.name!r} is a group; name a layer in it or a new one")
+        self.d.within(layer)
+        self.free([layer])
+        if not layer.visible:
+            raise ValueError(f"{layer.name!r} is hidden; show it first or name another layer")
+        return layer
 
     # ---- the tools
     def remove(self, what, box, layer=None):
@@ -376,3 +424,37 @@ class Tools:
         below = [self.d.small(x)[..., 3] > 127 for x in found.masks if blend[x] == "normal"]
         mask = found.masks[layer]
         return bool(below) and (np.any(below, 0) & mask).sum() > mask.sum() / 2
+
+    def paint(self, layer, points, colour, opacity, softness=0, only_on=None, under=None):
+        between(opacity, 0.004, 1, "opacity")
+        between(softness, 0, 1, "softness")
+        rgb = colour_of(colour)
+        if len(points) < 3:
+            raise ValueError("an area needs at least 3 points")
+        points = np.array(points, float) * [self.d.w, self.d.h]
+        blur = softness * self.d.w
+        low, high = np.floor(points.min(0) - 3 * blur), np.ceil(points.max(0) + 3 * blur)
+        rect = Rect(*low.astype(int), *high.astype(int)).both(self.d.all)
+        if rect.empty:
+            raise ValueError("this area is outside the picture")
+        inside = None
+        if only_on:
+            inside = ndi.binary_erosion(self.body(only_on), find.EIGHT, iterations=2)
+        step = max(1, int(blur / 4))  # what is soft needs no more than this
+        area = filled(points - [rect.x0, rect.y0], -(-rect.w // step), -(-rect.h // step), step)
+        area = ndi.gaussian_filter(area, blur / step) if blur else area
+        target = self.layer_for(layer, under)
+        done = False
+        for part in rect.parts():
+            here = stretch(area, step, part.moved(-rect.x0, -rect.y0)) * opacity
+            if inside is not None:
+                here *= self.smooth(inside, part)
+            if target in self.holes:
+                here *= self.d.enlarge(self.holes[target], part)
+            here[here < 0.004] = 0
+            if here.any():
+                self.lay(target, part, np.dstack([rgb * here[..., None], here]))
+                done = True
+        if not done:
+            raise ValueError("this area does not reach what it should stay inside of")
+        return f"painted on {target.name!r}"
