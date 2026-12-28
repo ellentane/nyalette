@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Puts Kriter into the Krita on this computer.
+
+    python3 install.py            the first time, and after every update of Kriter
+    python3 install.py --remove   takes all of it out again, except the safety copies of your drawings
+
+It needs no root. The plugin goes where Krita looks for plugins, and everything else into
+~/.local/share/kriter: the helper, which is built for exactly your Krita, a Python of its own, and the models
+that run on this computer. You can go on drawing. Only at the end Krita has to be closed for a moment.
+"""
+
+import argparse
+import contextlib
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "helper"))
+import build  # noqa: E402
+
+SHARE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+DATA = SHARE / "kriter"
+KRITARC = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kritarc"
+PLUGIN = "kriter", "kriter.desktop"
+# with these it can be installed again, built for the next Krita or removed, wherever this folder has gone
+SOURCE = *PLUGIN, "worker", "helper", "install.py", "pyproject.toml", "uv.lock", "LICENSE"
+PROGRAMS = {"cmake": "cmake", "c++": "gcc", "git": "git", "uv": "uv"}  # and the packages that they are in
+
+NO_ROOT = "Start it without sudo. Kriter goes into your own home folder."
+NO_KRITA = (
+    "There is no Krita here that Kriter fits into. It has to be the one from the packages of Arch Linux or "
+    "CachyOS. With the AppImage and the Flatpak it doesn't work yet."
+)
+NO_PROGRAMS = (
+    "Something that Kriter is built with is missing. Install it first:\n\n    sudo pacman -S --needed {}"
+)
+NO_CODEX = "Kriter thinks with Codex, and I can't find it. Install it and run `codex login`."
+
+
+def problem():
+    """why it can't be installed here"""
+    if os.getuid() == 0:
+        return NO_ROOT
+    if not build.KRITA.exists() or not build.UI.exists():
+        return NO_KRITA
+    if packages := [package for program, package in PROGRAMS.items() if not shutil.which(program)]:
+        return NO_PROGRAMS.format(" ".join(packages))
+    return ""
+
+
+# ---- getting everything ready, beside a Kriter that may be there already
+def copy(what, to):
+    if what.is_dir():
+        shutil.copytree(what, to, ignore=shutil.ignore_patterns("__pycache__"))
+    else:
+        shutil.copy(what, to)
+
+
+def delete(what):
+    if what.is_dir() and not what.is_symlink():
+        shutil.rmtree(what)
+    else:
+        what.unlink(missing_ok=True)
+
+
+def prepare(new):
+    """everything that takes long or can go wrong"""
+    delete(new)
+    (new / "source").mkdir(parents=True)
+    for name in SOURCE:
+        copy(HERE / name, new / "source" / name)
+    copy(HERE / "worker", new / "worker")
+    if not build.fits(DATA / "helper"):
+        build.build(new / "helper")
+
+    print("Setting up Kriter's own Python", flush=True)
+    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME")}
+    env |= {"UV_PROJECT_ENVIRONMENT": str(DATA / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
+    env |= {"UV_PYTHON_PREFERENCE": "only-managed"}
+    subprocess.run(["uv", "sync", "--frozen", "--no-dev"], cwd=new / "source", env=env, check=True)
+
+    fetch = "from kriter_worker import models; models.fetch()"
+    env |= {"PYTHONPATH": str(new / "worker"), "PYTHONDONTWRITEBYTECODE": "1"}
+    subprocess.run([DATA / "env/bin/python", "-c", fetch], env=env, check=True)
+
+
+# ---- Krita
+def open_now():
+    """is a Krita of yours open? It writes its settings when it ends, and the new ones would be lost"""
+    yours = b"HOME=" + os.fsencode(Path.home())
+    for p in Path("/proc").glob("[0-9]*"):
+        with contextlib.suppress(OSError):  # it belongs to somebody else, or has just ended
+            if (p / "comm").read_text() == "krita\n" and yours in (p / "environ").read_bytes().split(b"\0"):
+                return True
+    return False
+
+
+def wait_until_closed(why):
+    if open_now():
+        print(f"\nPlease close Krita, so that I can {why}. I go on by myself then.", flush=True)
+        while open_now():
+            time.sleep(0.3)
+
+
+def rows(file):
+    """whatever stands in there, even if it isn't proper text, so that it can be written back as it was"""
+    return file.read_bytes().decode(errors="surrogateescape").split("\n") if file.exists() else []
+
+
+def plugins():
+    """the folder with Krita's plugins. It isn't the usual one if you have told Krita to use another"""
+    chosen = ""
+    for row in rows(KRITARC):
+        if row.startswith("["):
+            break
+        if row.startswith("ResourceDirectory="):
+            chosen = row.partition("=")[2]
+    return Path(chosen or SHARE / "krita") / "pykrita"
+
+
+def switched(rows, on):
+    """Krita's settings with Kriter switched on, or without a trace of it"""
+    kept, section = [], ""
+    for row in rows:
+        section = row if row.startswith("[") else section
+        if section != "[python]" or not row.startswith("enable_kriter="):
+            kept.append(row)
+    if on:
+        if "[python]" not in kept:
+            kept += [""] * bool(kept and kept[-1]) + ["[python]", ""]
+        kept.insert(kept.index("[python]") + 1, "enable_kriter=true")
+    elif "[python]" in kept:
+        at = kept.index("[python]")
+        if not any(kept[at + 1 : at + 2]):  # there is no other plugin
+            del kept[max(0, at - 1) : at + 1]
+    return kept
+
+
+def switch(on):
+    file = KRITARC.resolve()  # it can be a link to where you keep your settings
+    was = rows(file)
+    now = switched(was, on)
+    if now != was:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        new = file.with_name("kritarc.kriter")
+        new.write_bytes("\n".join(now).encode(errors="surrogateescape"))
+        if file.exists():
+            shutil.copymode(file, new)
+        new.replace(file)
+
+
+# ---- in and out
+def install():
+    DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+    new, folder = DATA / "new", plugins()
+    prepare(new)
+    wait_until_closed("add Kriter to it")
+    signal.signal(signal.SIGINT, signal.SIG_IGN)  # it takes only a moment now, and half of it would be bad
+    for part in new.iterdir():
+        delete(DATA / part.name)
+        part.rename(DATA / part.name)
+    new.rmdir()
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in PLUGIN:
+        delete(folder / name)
+        copy(DATA / "source" / name, folder / name)
+    switch(True)
+
+
+def remove():
+    folder = plugins()
+    wait_until_closed("take Kriter out of it")
+    switch(False)
+    for what in [folder / name for name in PLUGIN] + list(build.CACHE.glob("krita-*")):
+        delete(what)
+    for part in DATA.glob("*"):
+        if part.name != "safety":
+            delete(part)
+    for empty in (DATA / "safety", DATA, build.CACHE):
+        with contextlib.suppress(OSError):  # or not
+            empty.rmdir()
+
+
+def main():
+    words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    words.add_argument("--remove", action="store_true")
+    if words.parse_args().remove:
+        remove()
+        print("Kriter is gone.")
+        if (DATA / "safety").exists():
+            print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
+        return
+    if why := problem():
+        sys.exit(why)
+    try:
+        install()
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. Your Krita is as it was.")
+    except (OSError, subprocess.CalledProcessError) as e:
+        sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
+    print("\nKriter is in your Krita. Its panel comes by itself when you open a drawing.")
+    if not shutil.which("codex"):
+        print(NO_CODEX)
+    print(f"To take it out again:  python3 {DATA / 'source/install.py'} --remove")
+
+
+if __name__ == "__main__":
+    main()

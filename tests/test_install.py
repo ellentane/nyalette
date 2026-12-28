@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""install.py in a throwaway home folder without a network. Only what would come from there is replaced by
+stand-ins, which lie in tests/install."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+import build
+import install
+import sandbox
+import scene
+from fake_model import FakeModel
+from kriter_worker import models
+from relay import ENV, Relay
+from script import plan
+from test_build import pack
+
+STAND_INS, REPO = sandbox.REPO / "tests/install", sandbox.REPO
+# the test driver takes the part of another plugin that you use
+SETTINGS = sandbox.KRITARC.replace("enable_kriter=true\n", "").encode() + b"[Yours]\nname=\xff\xfe\nlast=1\n"
+HERE, THERE = f"python3 {REPO}/install.py", "python3 /home/test/.local/share/kriter/source/install.py"
+
+
+class Home:
+    def __init__(self, folder):
+        self.folder, self.data = folder, folder / ".local/share/kriter"
+        self.plugins, self.kritarc = folder / ".local/share/krita/pykrita", folder / ".config/kritarc"
+
+    def run(self, script, **env):
+        """a line in a terminal"""
+        out = self.folder / "out"
+        out.mkdir(exist_ok=True)
+        path = f"{STAND_INS}:{REPO}/tests/bin:/usr/bin:/bin"
+        env = {"PATH": path, "REPO": REPO, "BUILT": "/home/built.so"} | env
+        also = [(sandbox.HELPER / "kriter-helper.so", "/home/built.so")]
+        cmd = sandbox.command(self.folder, out, env, also=also, models=False)
+        return subprocess.run([*cmd, "bash", "-c", script], capture_output=True, text=True)
+
+    def files(self):
+        """all of them, except the ones that belong to this test"""
+        found = {}
+        for f in sorted(self.folder.rglob("*")):
+            name = str(f.relative_to(self.folder))
+            if f.is_file() and name.split("/")[0] not in ("out", "uv.txt", "cmake.txt"):
+                found[name] = hashlib.sha1(f.read_bytes()).hexdigest()
+        return found
+
+
+@pytest.fixture
+def home():
+    """of somebody who uses Krita, but not Kriter"""
+    sandbox.CACHE.mkdir(parents=True, exist_ok=True)
+    h = Home(Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE)))
+    h.plugins.parent.parent.mkdir(parents=True)
+    subprocess.run(["cp", "-r", "--reflink=auto", sandbox.template(), h.plugins.parent], check=True)
+    h.plugins.mkdir()
+    sandbox.add_driver(h.folder)
+    h.kritarc.parent.mkdir()
+    h.kritarc.write_bytes(SETTINGS)
+    yield h
+    shutil.rmtree(h.folder)
+
+
+@pytest.fixture
+def downloaded(home):
+    """what comes from the network is there already, except for Python and its packages"""
+    headers = home.folder / f".cache/kriter/krita-{build.krita_version()}"
+    headers.mkdir(parents=True)
+    for name in build.PACKAGES:
+        pack(headers, name)
+    models.fetch()
+    home.data.mkdir()
+    subprocess.run(["cp", "-rl", sandbox.MODELS, home.data / "models"], check=True)
+    return home
+
+
+def test_in_and_out_again(downloaded):
+    home = downloaded
+    before = {f: x for f, x in home.files().items() if "/kriter/" not in f}
+    r = home.run(HERE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Kriter is in your Krita" in r.stdout
+    assert (home.plugins / "kriter/panel.py").exists() and (home.plugins / "kriter.desktop").exists()
+    assert build.fits(home.data / "helper")
+    assert home.kritarc.read_bytes() == SETTINGS.replace(b"[python]\n", b"[python]\nenable_kriter=true\n")
+    assert not (home.data / "new").exists()
+    assert not list(home.folder.rglob(".local/share/kri*/**/__pycache__"))
+
+    (home.data / "safety").mkdir()
+    (home.data / "safety/cat 2026-12-28 12.00.00.kra").write_text("a drawing")
+    r = home.run(f"cd / && {THERE} --remove")  # the folder that it came from isn't needed for that
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "/home/test/.local/share/kriter/safety" in r.stdout
+    after = home.files()
+    assert after.pop(".local/share/kriter/safety/cat 2026-12-28 12.00.00.kra")
+    assert after == before
+
+
+def test_an_update_keeps_what_is_yours(downloaded):
+    home = downloaded
+    assert home.run(HERE).returncode == 0
+    yours = {"settings.json": '{"effort": "high"}', "log/requests.jsonl": "{}\n", "safety/a.kra": "a drawing"}
+    for name, text in yours.items():
+        (home.data / name).parent.mkdir(exist_ok=True)
+        (home.data / name).write_text(text)
+    for old in (home.plugins / "kriter/old.py", home.data / "worker/old.py", home.data / "source/old.py"):
+        old.write_text("raise Exception('from an older Kriter')")
+    r = home.run(f"cd / && {THERE}")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not list(home.folder.rglob("old.py"))
+    assert {name: (home.data / name).read_text() for name in yours} == yours
+    assert home.kritarc.read_text(errors="replace").count("enable_kriter=true") == 1
+    assert (home.folder / "cmake.txt").read_text().count("--build") == 1, "the helper still fits"
+
+
+def test_krita_has_to_be_closed_only_at_the_end(downloaded):
+    home = downloaded
+    r = home.run(
+        f"cp /usr/bin/sleep krita; ./krita 6 & {HERE} > said.txt; echo $? >> said.txt; "
+        '[ -z "$(jobs -r)" ] && echo closed >> said.txt'
+    )
+    said = (home.folder / "said.txt").read_text()
+    assert said.index("Setting up Kriter's own Python") < said.index("Please close Krita")
+    assert said.endswith("0\nclosed\n"), said + r.stderr
+
+
+@pytest.mark.parametrize("trouble", ["cmake", "uv"])
+def test_what_goes_wrong_changes_nothing(downloaded, trouble):
+    home = downloaded
+    before = {f: x for f, x in home.files().items() if "/kriter/" not in f}
+    r = home.run(HERE, BROKEN=trouble)
+    assert r.returncode == 1 and "That didn't work" in r.stderr and "Traceback" not in r.stderr
+    assert {f: x for f, x in home.files().items() if "/kriter/" not in f} == before
+    r = home.run(HERE)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_it_says_what_is_missing(home):
+    before = home.files()
+    few = "mkdir few && for x in python3 bash env dbus-run-session git c++; do ln -s /usr/bin/$x few; done; "
+    r = home.run(f"{few} PATH=$HOME/few {HERE}")
+    assert r.returncode == 1 and r.stderr.endswith("sudo pacman -S --needed cmake uv\n"), r.stderr
+    shutil.rmtree(home.folder / "few")
+    assert home.files() == before
+
+
+def test_an_installed_kriter_works(downloaded, tmp_path):
+    home = downloaded
+    assert home.run(HERE).returncode == 0
+    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
+    model = FakeModel([plan("I copied the bee.", ("copy", bee))])
+    (tmp_path / "codex").mkdir()
+    (tmp_path / "codex/config.toml").write_text(model.settings())
+    asks = json.dumps([["copy the bee", "keep"]])
+    with Relay(home.folder, env={"CODEX_HOME": str(tmp_path / "codex")}):
+        r = sandbox.krita(
+            REPO / "tests/krita/job_whole.py",
+            tmp_path / "whole",
+            drawing=scene.make("flower"),
+            keep_home=home.folder,
+            installed=True,
+            env=ENV | {"REQUESTS": asks, "WORKER": "installed"},
+        )
+    assert r.ok, f"{r.why}\n{r.tail()}"
+    [start], [copy] = [[x for x in r.rows if x["what"] == what] for what in ("start", "copy the bee")]
+    assert start == {"what": "start", "helper": ""}
+    assert copy["problems"] == [] and copy["layers"][-1] == "Copy of bee"
+    r = home.run(f"{THERE} --remove")
+    assert r.returncode == 0 and not (home.plugins / "kriter").exists()
+    assert (home.data / "safety").exists() and [f.name for f in home.data.iterdir()] == ["safety"]
+
+
+@pytest.mark.parametrize(
+    "before, on, off",
+    [
+        ("", "[python]\nenable_kriter=true\n", ""),
+        ("[a]\nx=1\n", "[a]\nx=1\n\n[python]\nenable_kriter=true\n", "[a]\nx=1\n"),
+        ("[a]\nx=1", "[a]\nx=1\n\n[python]\nenable_kriter=true\n", "[a]\nx=1"),
+        (
+            "[python]\nenable_a=true\n\n[z]\nenable_kriter=no\n",
+            "[python]\nenable_kriter=true\nenable_a=true\n\n[z]\nenable_kriter=no\n",
+            "[python]\nenable_a=true\n\n[z]\nenable_kriter=no\n",
+        ),
+        (
+            "[a]\nx=1\n\n[python]\nenable_kriter=false\n\n[z]\ny=2\n",
+            "[a]\nx=1\n\n[python]\nenable_kriter=true\n\n[z]\ny=2\n",
+            "[a]\nx=1\n\n[z]\ny=2\n",
+        ),
+    ],
+)
+def test_the_settings_of_krita(before, on, off):
+    rows = before.split("\n") if before else []
+    assert "\n".join(install.switched(rows, True)) == on
+    assert "\n".join(install.switched(rows, False)) == off
+
+
+def test_where_your_settings_and_plugins_are(tmp_path, monkeypatch):
+    real, link = tmp_path / "dotfiles/kritarc", tmp_path / "kritarc"
+    real.parent.mkdir()
+    real.write_text(f"ResourceDirectory={tmp_path}/brushes\n\n[python]\nenable_a=true\n")
+    real.chmod(0o600)
+    link.symlink_to(real)
+    monkeypatch.setattr(install, "KRITARC", link)
+    assert install.plugins() == tmp_path / "brushes/pykrita"
+    install.switch(True)
+    assert link.is_symlink() and "enable_kriter=true" in real.read_text()
+    assert real.stat().st_mode & 0o777 == 0o600
+    assert os.listdir(real.parent) == ["kritarc"]

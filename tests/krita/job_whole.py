@@ -2,6 +2,7 @@
 """The whole way with nothing prepared: the worker as it gets installed, and a codex outside, see relay.py.
 
 REQUESTS is a JSON list of [what to type, what to press afterwards: "keep", "discard" or nothing].
+WORKER=installed takes the worker that install.py has put there, instead of the one of these tests.
 """
 
 import json
@@ -11,11 +12,14 @@ import time
 import numpy as np
 
 from inside import OUT, log, look, save, until
+from kriter.link import command
+from kriter.partner import kriter
 from person import INSTALLED, Person
 
 
 def run():
-    t = Person("whole", INSTALLED)
+    t = Person("whole", command if os.environ.get("WORKER") == "installed" else INSTALLED)
+    log("start", helper=kriter().helper.why)
     yield from t.make_room()
     yield from t.ready()
     save("before.png", t.was)

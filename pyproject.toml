@@ -22,5 +22,5 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["worker", "tests", "helper"]
+pythonpath = [".", "worker", "tests", "helper"]
 addopts = "-q --dist loadgroup"

@@ -29,6 +29,7 @@ CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/te
 HELPER = Path(os.environ.get("KRITER_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
 MODELS = CACHE / "models"  # fetched by the tests of the worker
 AT_ONCE = 3  # one Krita takes about 1 GB
+SKIP = shutil.ignore_patterns("__pycache__")
 
 KRITARC = """[python]
 enable_kriter=true
@@ -114,16 +115,21 @@ def template() -> Path:
     return done
 
 
+def add_driver(home: Path):
+    """the plugin that carries out the jobs"""
+    py = home / ".local/share/krita/pykrita"
+    shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=SKIP)
+    shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
+
+
 def install(home: Path, driver=True):
     """the plugin and the test driver, the way an installed Kriter lies in a home folder"""
     py = home / ".local/share/krita/pykrita"
     py.mkdir(parents=True)
-    skip = shutil.ignore_patterns("__pycache__")
-    shutil.copytree(REPO / "kriter", py / "kriter", ignore=skip)
+    shutil.copytree(REPO / "kriter", py / "kriter", ignore=SKIP)
     shutil.copy(REPO / "kriter.desktop", py)
     if driver:
-        shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=skip)
-        shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
+        add_driver(home)
     data = home / ".local/share/kriter"
     shutil.rmtree(data / "helper", ignore_errors=True)
     if HELPER.exists():
@@ -135,10 +141,20 @@ def install(home: Path, driver=True):
 
 
 def krita(
-    job, out, *, drawing=None, timeout=120, env=None, screen="1600x1000", keep_home=None, wayland=None
+    job,
+    out,
+    *,
+    drawing=None,
+    timeout=120,
+    env=None,
+    screen="1600x1000",
+    keep_home=None,
+    installed=False,
+    wayland=None,
 ) -> Result:
     """drawing: a file that the job finds as drawing.ora or drawing.kra in its folder.
     keep_home: a folder that stays, so that Krita can be started again as the same person.
+    installed: install.py and add_driver() have been there, so nothing is put into it here.
     wayland: the socket of a desktop to use instead of an invisible X server"""
     out = Path(out).resolve()
     shutil.rmtree(out, ignore_errors=True)
@@ -150,20 +166,21 @@ def krita(
         home = Path(keep_home) if keep_home else Path(tempfile.mkdtemp(prefix="home-", dir=CACHE))
         try:
             share = home / ".local/share/krita"
-            if share.exists():
-                shutil.rmtree(share / "pykrita")
-            else:
+            if not share.exists():
                 share.parent.mkdir(parents=True, exist_ok=True)
                 subprocess.run(["cp", "-r", "--reflink=auto", str(base), str(share)], check=True)
-            return _run(job, out, home, timeout=timeout, env=env or {}, screen=screen, wayland=wayland)
+            if not installed:
+                shutil.rmtree(share / "pykrita", ignore_errors=True)
+            how = {"timeout": timeout, "env": env or {}, "screen": screen, "wayland": wayland}
+            return _run(job, out, home, **how, installed=installed)
         finally:
             if not keep_home:
                 shutil.rmtree(home, ignore_errors=True)
 
 
-def command(home: Path, out: Path, env, wayland=None, also=()):
+def command(home: Path, out: Path, env, wayland=None, also=(), models=True):
     """what a program is started with so that it has no network and sees nothing but its own two folders.
-    also: more that it may read, as (where it is, where it finds it)"""
+    also: more that it may read, as (where it is, where it finds it). models: if this home has none"""
     python = REPO / ".venv/bin/python"
     pythons = {python.resolve().parents[1], python.readlink().parents[1]}  # uv puts one more link in between
     cmd = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-net", "--unshare-ipc"]
@@ -174,7 +191,7 @@ def command(home: Path, out: Path, env, wayland=None, also=()):
     cmd += ["--bind", str(home), "/home/test", "--bind", str(out), "/home/out"]
     for folder in [REPO, *pythons]:
         cmd += ["--ro-bind", str(folder), str(folder)]
-    if MODELS.exists():
+    if models and MODELS.exists():
         cmd += ["--ro-bind", str(MODELS), "/home/test/.local/share/kriter/models"]
     for there, here in also:
         cmd += ["--ro-bind", str(there), here]
@@ -205,12 +222,13 @@ def command(home: Path, out: Path, env, wayland=None, also=()):
     return [*cmd, "dbus-run-session", "--"]
 
 
-def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result:
+def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland, installed=False) -> Result:
     out.mkdir(parents=True, exist_ok=True)
     home.mkdir(parents=True, exist_ok=True)
-    install(home)
+    if not installed:
+        install(home)
     job = {"KRITER_JOB": Path(job).resolve(), "KRITER_TESTS": REPO / "tests", "KRITER_OUT": "/home/out"}
-    cmd = command(home, out, job | env, wayland)
+    cmd = command(home, out, job | env, wayland, models=not installed)
     if not wayland:
         cmd += ["xvfb-run", "-a", "-s", f"-screen 0 {screen}x24"]
     cmd += ["/usr/bin/krita", "--nosplash"]
