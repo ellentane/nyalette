@@ -28,6 +28,7 @@ from .request import PRIVATE, kriter
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
 CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
+TALL = 430  # pixels that a conversation needs
 
 START = (
     "Say what you would like to have changed in this drawing, and go on drawing while Kriter works on it. "
@@ -364,9 +365,19 @@ class Panel(DockWidget):
         self.request = request
         if request:
             request.changed.connect(self.show_request)
+            QTimer.singleShot(0, self.introduce)
         self.talk.show_turns([])
         self.hint.say("")
         self.show_request()
+
+    def introduce(self):
+        """the very first time the panel comes by itself. Later it is where you have left it"""
+        if store.INTRODUCED.exists():
+            return
+        store.INTRODUCED.touch()
+        self.show()
+        self.raise_()
+        self.parentWidget().resizeDocks([self], [TALL], Qt.Orientation.Vertical)
 
     def showEvent(self, e):
         super().showEvent(e)

@@ -15,9 +15,10 @@ from krita import Krita
 
 from .copies import close, copy, top_step
 from .flow import Flow, Until
-from .helper import DATA
+from .helper import DATA, STATE
 
 SAFETY, LOG, SETTINGS = DATA / "safety", DATA / "log", DATA / "settings.json"
+INTRODUCED = STATE / "introduced"  # has the panel been there before?
 
 # ---- safety copies
 EVERY = 300  # seconds of painting that a crash may cost at most
