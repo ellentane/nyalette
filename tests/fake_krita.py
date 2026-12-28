@@ -62,6 +62,7 @@ class FakeKrita:
                     "blend": x.blend,
                     "bounds": [int(v) for v in b],
                     "plain": x.type == "KisPaintLayer",
+                    "fresh": all(s.id != x.id for s in self.start.layers),
                 }
             )
         return {"w": self.work.w, "h": self.work.h, "active": self.active, "layers": rows}
@@ -116,6 +117,9 @@ class FakeKrita:
                 inside = r - np.hypot(xs + x0 + 0.5 - x, ys + y0 + 0.5 - y)
                 np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
             scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
+
+    def do_guides(self, points):
+        self.work.guides = [*getattr(self.start, "guides", []), *points]
 
     def with_all(self, id):
         """a layer and everything in it"""

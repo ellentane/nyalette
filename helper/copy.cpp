@@ -83,13 +83,15 @@ using namespace kriter;
 
 extern "C" {
 // All layers and masks of a copy, from the bottom to the top, each before what is in it. Returns a job.
-// Report: {"layers": [{"id", "name", "type", "depth", "visible", "locked", "opacity", "blend", "bounds", "plain"}]}
+// Report: {"layers": [{"id", "name", "type", "depth", "visible", "locked", "opacity", "blend", "bounds", "plain",
+//                      "fresh"}]}
 // visible: also everything it is in. bounds: what is painted on it. plain: its pixels can be read and written.
-int kr_layers(void *copy)
+// fresh: it wasn't there at the start.
+int kr_layers(void *start, void *copy)
 {
-    KisImageSP i = image(copy);
-    if (!i) return 0;
-    return background([i](QJsonObject &report) {
+    KisImageSP s = image(start), i = image(copy);
+    if (!s || !i) return 0;
+    return background([s, i](QJsonObject &report) {
         QJsonArray rows;
         std::function<void(KisNodeSP, int, bool)> walk = [&](KisNodeSP parent, int depth, bool seen) {
             for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) {
@@ -106,7 +108,8 @@ int kr_layers(void *copy)
                                     {"opacity", n->opacity()},
                                     {"blend", n->compositeOpId()},
                                     {"bounds", QJsonArray{b.x(), b.y(), b.width(), b.height()}},
-                                    {"plain", n->inherits("KisPaintLayer") && plainColours(n->paintDevice())}};
+                                    {"plain", n->inherits("KisPaintLayer") && plainColours(n->paintDevice())},
+                                    {"fresh", !KisLayerUtils::findNodeByUuid(s->root(), n->uuid())}};
                 walk(n, depth + 1, visible);
             }
         };

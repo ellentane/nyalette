@@ -43,6 +43,33 @@ def filled(points, w, h, step=1):
     return np.abs(out.cumsum(1)[:, :w]).clip(0, 1)
 
 
+def rays(x, y, w, h):
+    """directions for guide lines through a vanishing point: all around it, or across the picture if it lies
+    outside of that"""
+    if 0 <= x <= w and 0 <= y <= h:
+        return np.arange(12) * math.pi / 12
+    corners = np.unwrap(np.arctan2([-y, -y, h - y, h - y], [-x, w - x, w - x, -x]))
+    return np.linspace(corners.min(), corners.max(), 13)
+
+
+def straight(lines, width, rect):
+    """how much of every pixel is covered by endless straight lines, 0 to 1. lines: x, y and the direction"""
+    out = np.zeros((rect.h, rect.w), np.float32)
+    reach = math.ceil(width) + 1
+    for x, y, angle in lines:
+        grid, (x, y), across, along = out, (x - rect.x0, y - rect.y0), math.cos(angle), math.sin(angle)
+        if abs(across) > abs(along):  # a flat one: column by column instead of row by row
+            grid, (x, y), across, along = out.T, (y, x), along, across
+        rows = np.arange(len(grid))[:, None]
+        middle = x + (rows + 0.5 - y) * across / along
+        near = np.floor(middle).astype(int) + np.arange(-reach, reach + 1)
+        there = (width / 2 + 0.5 - np.abs((near + 0.5 - middle) * along)).clip(0, 1)
+        seen = (near >= 0) & (near < grid.shape[1]) & (there > 0)
+        at = np.broadcast_to(rows, near.shape)[seen], near[seen]
+        grid[at] = np.maximum(grid[at], there[seen])
+    return out
+
+
 def stretch(small, step, rect):
     """enlarges something of which every pixel stands for step x step others: its part rect, with smooth
     transitions"""

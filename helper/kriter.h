@@ -10,6 +10,7 @@
 #include <QByteArray>
 #include <QJsonObject>
 #include <QPoint>
+#include <QPointer>
 #include <QRect>
 #include <QVector>
 
@@ -24,14 +25,19 @@
 
 class KUndo2Command;
 class KUndo2QStack;
+class KisDocument;
+class KisView;
 
 namespace kriter
 {
-// `document` is a Document of Krita's Python interface. An empty id means the finished picture.
-KisImageSP image(void *document);
-KisNodeSP node(void *document, const char *id);
-KisPaintDeviceSP device(void *document, const char *id);
-KUndo2QStack *undoStack(void *document);
+// The argument is a Document of Krita's Python interface. An empty id means the finished picture.
+QPointer<KisDocument> document(void *of);
+KisImageSP image(void *of);
+KisNodeSP node(void *of, const char *id);
+KisPaintDeviceSP device(void *of, const char *id);
+KUndo2QStack *undoStack(void *of);
+// a window with this picture, the one in front if it is there several times
+KisView *view(KisImageSP image);
 
 // Krita keeps pixels in squares of 64 x 64, and copies of a layer share every square that nobody has changed.
 constexpr int SQUARE = 64;
@@ -57,4 +63,8 @@ int alone(KisImageSP image, std::function<bool(QJsonObject &report)> work);
 
 // Puts a new layer into the picture without jumping to it. No `above` means the very bottom.
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above);
+
+// Puts the guides that work has and start hasn't into the target, at once. What it returns, if there are any,
+// belongs into the undo step of the edit.
+KUndo2Command *addGuides(void *target, void *start, void *work, int &count);
 }

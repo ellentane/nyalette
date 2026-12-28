@@ -8,6 +8,11 @@
 #include <QUuid>
 
 #include <KisDocument.h>
+#include <KisPart.h>
+#include <KisView.h>
+#include <KoCanvasController.h>
+#include <KoToolManager.h>
+#include <kis_canvas2.h>
 #include <kis_command_utils.h>
 #include <kis_layer_utils.h>
 #include <kis_processing_applicator.h>
@@ -35,31 +40,47 @@ static QThreadPool *pool()
     return threads;
 }
 
-KisImageSP image(void *document)
+QPointer<KisDocument> document(void *of)
 {
-    QPointer<KisDocument> d = document ? static_cast<Document *>(document)->document() : nullptr;
+    return of ? static_cast<Document *>(of)->document() : nullptr;
+}
+
+KisImageSP image(void *of)
+{
+    QPointer<KisDocument> d = document(of);
     return d ? KisImageSP(d->image()) : KisImageSP();
 }
 
-KUndo2QStack *undoStack(void *document)
+KUndo2QStack *undoStack(void *of)
 {
-    QPointer<KisDocument> d = document ? static_cast<Document *>(document)->document() : nullptr;
+    QPointer<KisDocument> d = document(of);
     return d ? d->undoStack() : nullptr;
 }
 
-KisNodeSP node(void *document, const char *id)
+KisView *view(KisImageSP image)
 {
-    KisImageSP i = image(document);
+    if (!image) return nullptr;
+    QList<QPointer<KisView>> views = KisPart::instance()->views();
+    KoCanvasController *front = KoToolManager::instance()->activeCanvasController();
+    if (auto *canvas = front ? dynamic_cast<KisCanvas2 *>(front->canvas()) : nullptr) views.prepend(canvas->imageView());
+    for (const QPointer<KisView> &v : views)
+        if (v && v->image().data() == image.data()) return v;
+    return nullptr;
+}
+
+KisNodeSP node(void *of, const char *id)
+{
+    KisImageSP i = image(of);
     return i ? KisLayerUtils::findNodeByUuid(i->root(), QUuid(QString::fromLatin1(id))) : KisNodeSP();
 }
 
-KisPaintDeviceSP device(void *document, const char *id)
+KisPaintDeviceSP device(void *of, const char *id)
 {
     if (!*id) {
-        KisImageSP i = image(document);
+        KisImageSP i = image(of);
         return i ? i->projection() : KisPaintDeviceSP();
     }
-    KisNodeSP n = node(document, id);
+    KisNodeSP n = node(of, id);
     return n ? n->paintDevice() : KisPaintDeviceSP();
 }
 

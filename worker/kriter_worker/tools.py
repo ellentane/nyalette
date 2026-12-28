@@ -13,7 +13,7 @@ from . import find, pen
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
-from .pixels import exact, filled, lay, light, on_white, placed, recoloured, stretch
+from .pixels import exact, filled, lay, light, on_white, placed, rays, recoloured, straight, stretch
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -136,6 +136,11 @@ SPEC = {
             **STROKES,
         ),
     ),
+    "perspective": (
+        "Add perspective guides that the user's pen snaps to, one per vanishing point, plus light guide "
+        "lines on their own locked layer. Points may lie outside the picture.",
+        fields(["points"], points=several(several(NUMBER, 2))),
+    ),
     "layer": (
         "Change a layer: rename, opacity, show, hide, lock, unlock or restack it.",
         fields(
@@ -193,6 +198,8 @@ def short(what, most=40):
     return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
 
 
+GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
+
 DOING = {
     "remove": "Removing the {what}",
     "copy": "Copying the {what}",
@@ -200,6 +207,7 @@ DOING = {
     "recolour": "Recolouring the {what}",
     "paint": "Painting on {layer}",
     "draw": "Drawing on {layer}",
+    "perspective": "Setting up the perspective",
     "layer": "Changing the layer {layer}",
 }
 
@@ -550,6 +558,26 @@ class Tools:
             size, half = np.array([k, k, 1]), np.array([0.5, 0.5, 0])  # the middle of the first pixel is at 0
             lines = [(pen.follow(x / size - half, dark, reach) + half) * size for x in lines]
         return lines
+
+    def perspective(self, points):
+        between(len(points), 1, 8, "the number of points")
+        for x in np.ravel(points):
+            between(x, -100, 100, "a vanishing point")
+        points = np.array(points, float) * [self.d.w, self.d.h]
+        self.d.guides(points)
+        lines = [(x, y, angle) for x, y in points for angle in rays(x, y, self.d.w, self.d.h)]
+        before = [x for x in self.d.layers if x.fresh and x.name == GUIDE]
+        layer = before[-1] if before else self.d.add(GUIDE)
+        for part in self.d.all.parts():
+            there = straight(lines, max(1.5, self.d.w / 1000), part) * 0.75
+            rgba = np.zeros((*there.shape, 4), np.uint8)
+            rgba[..., 3] = (there * 255).round()
+            rgba[rgba[..., 3] > 0, :3] = GUIDE_COLOUR
+            self.d.put(layer, part, rgba)
+            self.touch(part, rgba[..., 3] > 0)
+        self.d.set(layer, locked=True)
+        many = "a vanishing point" if len(points) == 1 else f"{len(points)} vanishing points"
+        return f"{many} that the pen snaps to, and a layer with guide lines"
 
     def layer(self, layer, rename=None, put=None, **settings):
         if not settings and rename is None and put is None:

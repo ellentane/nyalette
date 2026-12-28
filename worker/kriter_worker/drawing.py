@@ -101,6 +101,7 @@ class Layer:
     blend: str
     bounds: Rect
     plain: bool  # a paint layer whose pixels can be read and written
+    fresh: bool  # this edit has added it
 
     def __eq__(self, other):
         return isinstance(other, Layer) and self.id == other.id
@@ -249,6 +250,10 @@ class Drawing:
         self.krita.do("strokes", id=layer.id, counts=[len(x) for x in lines], file=self.file(points), **how)
         self.changed(layer)
         layer.bounds = layer.bounds.around(Rect.around_points(points, size))
+
+    def guides(self, points):
+        """vanishing points for the pen, in pixels, instead of those that this edit has added before"""
+        self.krita.do("guides", points=[[float(x), float(y)] for x, y in points])
 
     def changed(self, *layers):
         """these have to be read again, and the picture too"""

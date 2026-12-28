@@ -155,6 +155,8 @@ def kids(node):
 
 def nodes(root):
     for n in kids(root):
+        if n.name() == "decorations-wrapper-layer":
+            continue  # Krita's own: it is there as long as there are guides
         yield n
         yield from nodes(n)
 
@@ -165,6 +167,17 @@ def uid(node):
 
 def sha(data):
     return hashlib.sha1(bytes(data)).hexdigest()[:16]
+
+
+def guides(doc):
+    """where the vanishing points of a drawing are, in pixels"""
+    import ctypes
+
+    from kriter.request import kriter
+
+    points = (ctypes.c_double * 40)()
+    n = kriter().helper.call("kr_guided", doc, points, 20) if kriter().helper.on else 0
+    return [[round(points[2 * i], 3), round(points[2 * i + 1], 3)] for i in range(n)]
 
 
 def state(doc):
@@ -203,6 +216,7 @@ def state(doc):
         "layers": rows,
         "active": uid(active) if active else None,
         "selection": [s.x(), s.y(), s.width(), s.height()] if s else None,
+        "guides": guides(doc),
     }
 
 

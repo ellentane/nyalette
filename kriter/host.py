@@ -28,7 +28,11 @@ class Refused(Exception):
 
 
 class Host:
-    ORDERS = ("state", "read", "write", "strokes", "add", "set", "put", "mark", "back", "restart", "changed")
+    ORDERS = (
+        *("state", "read", "changed"),
+        *("write", "strokes", "guides", "add", "set", "put"),
+        *("mark", "back", "restart"),
+    )
 
     def __init__(self, helper, copies, folder):
         self.helper, self.copies, self.folder = helper, copies, Path(folder)
@@ -67,7 +71,7 @@ class Host:
 
     def state(self):
         work = self.copies.work
-        layers = (yield from self._job("kr_layers", work))["layers"]
+        layers = (yield from self._job("kr_layers", self.copies.start, work))["layers"]
         return {"w": work.width(), "h": work.height(), "active": self.copies.active, "layers": layers}
 
     def read(self, rect, id="", step=1, of="work"):
@@ -103,6 +107,13 @@ class Host:
             how = BRUSHES[brush], size, opacity, colour, part, (ctypes.c_int * len(few))(*few), len(few)
             yield from self._job("kr_strokes", self.copies.work, id, *how)
             done += len(part) * ctypes.sizeof(ctypes.c_double)
+
+    def guides(self, points):
+        """vanishing points, as x and y in pixels, instead of those that this edit has added before"""
+        numbers = [float(v) for x, y in points for v in (x, y)]
+        part = (ctypes.c_double * len(numbers))(*numbers)
+        if not self.helper.call("kr_guides", self.copies.start, self.copies.work, part, len(points)):
+            raise Refused("this Krita has no vanishing points")
 
     def add(self, name, above="", into=""):
         """a new layer right above another one; without one, at the bottom of a group or of everything"""

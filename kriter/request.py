@@ -35,6 +35,7 @@ COLOURS = (
 BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
 WRONG = "Something in Kriter went wrong. Your drawing is as it was."
 KEPT = "Kept. One Ctrl+Z takes all of it back."
+SNAPS = " Your brush now snaps to the vanishing points; {how} switches that off."
 TAKEN = "Taken back."
 PAINTED = "Where you have painted since, yours stays."
 UNDECIDED = "not decided yet"
@@ -137,6 +138,7 @@ class Request(QObject):
         self.edit = []  # the turns that this edit is about: the first words, then the changes
         self.kept, self.under = b"", b""  # the undo step of the last edit you kept, and the one before it
         self.kept_in = None  # the turn in which that was
+        self.kept_note = KEPT
 
     @property
     def open(self):
@@ -227,10 +229,12 @@ class Request(QObject):
         """several times a second: have you taken the edit back yourself, or put it back again?"""
         if self.kept and self.state == "idle":
             top, turn = top_step(self.helper, self.doc), self.kept_in
-            note = {self.kept: KEPT, self.under: TAKEN}.get(top, turn.note)
+            note = {self.kept: self.kept_note, self.under: TAKEN}.get(top, turn.note)
             if note != turn.note:
                 turn.note = note
-                turn.became = "they kept it" if note == KEPT else "they took it back"
+                turn.became = "they took it back" if note == TAKEN else "they kept it"
+                if self.kept_note != KEPT:
+                    self.helper.call("kr_snap", self.doc, note != TAKEN)
                 self.changed.emit()
 
     # ---- how it goes on
@@ -313,10 +317,17 @@ class Request(QObject):
     def _keep(self):
         self.under = top_step(self.helper, self.doc)
         name = " ".join(self.edit[0].you.split())
-        yield from self.copies.keep(f"Kriter: {name if len(name) <= 40 else name[:39] + '…'}")
+        name = name if len(name) <= 40 else name[:39] + "…"
+        report = yield from self.copies.keep(f"Kriter: {name}")
         yield idle(self.helper, self.doc)
         self.kept, self.kept_in = top_step(self.helper, self.doc), self.turn
-        self._over(KEPT, "they kept it")
+        self.kept_note = KEPT
+        if report["guides"] and self.helper.call("kr_snap", self.doc, 1) == 1:
+            action = Krita.instance().action("toggle_assistant")
+            key = action.shortcut().toString() if action else ""
+            option = f"its option {Krita.krita_i18n('Snap to Assistants')!r}"
+            self.kept_note += SNAPS.format(how=key or option)
+        self._over(self.kept_note, "they kept it")
 
     def _undo(self):
         yield idle(self.helper, self.doc)  # Krita would drop it without a word

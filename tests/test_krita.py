@@ -78,7 +78,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 
 # in how many Kritas the cases of a job run
-PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2}
+PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1}
 
 
 def shared(job):
@@ -136,6 +136,11 @@ def test_request(case, name):
 @pytest.mark.parametrize("name", shared("tools"))
 def test_tools(case, name):
     assert case("tools", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("guides"))
+def test_guides(case, name):
+    assert case("guides", name)["problems"] == []
 
 
 def test_the_line_to_the_worker(tmp_path):

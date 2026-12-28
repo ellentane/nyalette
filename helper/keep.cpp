@@ -15,16 +15,12 @@
 
 #include <KisNodeAdditionFlags.h>
 #include <KisNodeRenameCommand.h>
-#include <KisPart.h>
 #include <KisView.h>
-#include <KoCanvasController.h>
 #include <KoColorSpace.h>
-#include <KoToolManager.h>
 #include <commands/kis_image_layer_move_command.h>
 #include <commands/kis_node_compositeop_command.h>
 #include <commands/kis_node_opacity_command.h>
 #include <commands/kis_node_property_list_command.h>
-#include <kis_canvas2.h>
 #include <kis_command_utils.h>
 #include <kis_image_signal_router.h>
 #include <kis_datamanager.h>
@@ -43,7 +39,8 @@ using Children = QVector<QUuid>; // of one group, from the bottom to the top
 static Children childrenOf(KisNodeSP parent)
 {
     Children found;
-    for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) found << n->uuid();
+    for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling())
+        if (!n->isFakeNode()) found << n->uuid();
     return found;
 }
 
@@ -110,8 +107,8 @@ KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, Kis
 class Keep : public KisCommandUtils::AggregateCommand
 {
 public:
-    Keep(KisImageSP target, KisImageSP start, KisImageSP work, JobSP job)
-        : m_target(target), m_start(start->root()), m_work(work->root()), m_job(job)
+    Keep(KisImageSP target, KisImageSP start, KisImageSP work, KUndo2Command *guides, JobSP job)
+        : m_target(target), m_start(start->root()), m_work(work->root()), m_guides(guides), m_job(job)
     {
     }
 
@@ -133,6 +130,7 @@ public:
             // a new layer goes right above its neighbour, so the neighbour has to be in its place by then
             walk(m_work, [this](KisNodeSP w) { place(w); });
             walk(m_work, [this](KisNodeSP w) { add(w); });
+            if (m_guides) addCommand(m_guides.release());
         }
         QJsonObject &r = m_job->report;
         r["tiles"] = m_squares;
@@ -150,10 +148,12 @@ public:
     }
 
 private:
-    // all layers below a node, each before what is in it, from the bottom to the top
+    // All layers below a node, each before what is in it, from the bottom to the top. Not those that stand for
+    // guides and reference pictures: Krita makes them itself, and they hold on to the very drawing they are in.
     static void walk(KisNodeSP parent, const std::function<void(KisNodeSP)> &f)
     {
         for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) {
+            if (n->isFakeNode()) continue;
             f(n);
             walk(n, f);
         }
@@ -283,7 +283,7 @@ private:
     KisNodeSP below(KisNodeSP w, KisNodeSP parent)
     {
         for (KisNodeSP n = w->prevSibling(); n; n = n->prevSibling()) {
-            KisNodeSP t = inTarget(n);
+            KisNodeSP t = n->isFakeNode() ? KisNodeSP() : inTarget(n);
             if (t && t->parent() == parent) return t;
         }
         return KisNodeSP();
@@ -343,6 +343,7 @@ private:
     KisImageWSP m_target;
     KisImageSP m_image;
     KisNodeSP m_start, m_work;
+    std::unique_ptr<KUndo2Command> m_guides;
     JobSP m_job;
     int m_squares = 0;
     QJsonObject m_clash;
@@ -354,11 +355,13 @@ using namespace kriter;
 
 extern "C" {
 // Carries everything that differs between start and work over to target, as one undo step with this name.
-// `active` is the layer that you are on; without a window, as in a hidden copy, it is empty. Returns a job. Report, always with ids of layers:
+// `active` is the layer that you are on; without a window, as in a hidden copy, it is empty. Returns a job.
+// Report, always with ids of layers:
 //   tiles   how many squares were written        added, changed   what it did
 //   clash   {id: pixels that both of us changed; yours stayed}
 //   gone, locked, moved    layers that Kriter wanted to paint on, but you deleted, locked or moved them
 //   yours   layers with a setting or a place that both of us changed; yours stayed
+//   guides  how many there are more
 int kr_keep(void *target, void *start, void *work, const char *name, const char *active)
 {
     KisImageSP t = image(target), s = image(start), w = image(work);
@@ -370,9 +373,13 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
         signals_ << ComplexNodeReselectionSignal(yours, KisNodeList(), yours, KisNodeList());
     }
     JobSP job = std::make_shared<Job>();
+    int count = 0;
+    KUndo2Command *guides = addGuides(target, start, work, count);
+    job->report["guides"] = count;
     KisProcessingApplicator applicator(t, KisNodeList(), KisProcessingApplicator::NONE, signals_,
                                        kundo2_noi18n(QString::fromUtf8(name)));
-    applicator.applyCommand(new Keep(t, s, w, job), KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    applicator.applyCommand(new Keep(t, s, w, guides, job), KisStrokeJobData::SEQUENTIAL,
+                            KisStrokeJobData::EXCLUSIVE);
     applicator.end();
     job->end = applicator.successfullyCompletedFuture();
     return watch(job);
@@ -394,15 +401,9 @@ int kr_top(void *document, char *name, int size)
 int kr_active(void *document, char *id, int size)
 {
     *id = 0;
-    KisImageSP i = image(document);
-    QList<QPointer<KisView>> views = KisPart::instance()->views();
-    KoCanvasController *front = KoToolManager::instance()->activeCanvasController();
-    if (auto *canvas = front ? dynamic_cast<KisCanvas2 *>(front->canvas()) : nullptr) views.prepend(canvas->imageView());
-    for (const QPointer<KisView> &v : views) {
-        if (!i || !v || v->image().data() != i.data()) continue;
-        if (KisNodeSP n = v->currentNode()) qstrncpy(id, n->uuid().toString().toLatin1(), size);
-        break;
-    }
-    return *id != 0;
+    KisView *v = view(image(document));
+    KisNodeSP n = v ? v->currentNode() : KisNodeSP();
+    if (n) qstrncpy(id, n->uuid().toString().toLatin1(), size);
+    return bool(n);
 }
 }
