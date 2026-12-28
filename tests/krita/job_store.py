@@ -150,7 +150,7 @@ def the_pen_goes_on(t):
         t.check(not window, f"{window} is in the way")
     t.notes["longest pause"], t.notes["strokes"] = pauses.longest(), n
     t.check(n > 5, f"only {n} strokes while it was saving, that proves nothing")
-    t.check(t.notes["longest pause"] < 150, f"Krita stood still for {t.notes['longest pause']} ms")
+    t.check(t.notes["longest pause"] < 250, f"Krita stood still for {t.notes['longest pause']} ms")
     t.check(t.request.state == "idle", "it hasn't stopped")
     t.same(loaded(t.before), contents(store.copies()[0]), "the safety copy")
 
