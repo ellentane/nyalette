@@ -105,7 +105,8 @@ class FakeKrita:
         file.unlink()
         assert sum(counts) == len(points)
         layer, lines = self.layer(id), np.split(points, np.cumsum(counts)[:-1])
-        self.drawn.append({"brush": brush, "size": size, "opacity": opacity, "lines": lines})
+        how = {"brush": brush, "size": size, "opacity": opacity, "colour": colour}
+        self.drawn.append({**how, "lines": lines})
         colours = colour if isinstance(colour, list) else [colour] * len(lines)
         sizes = size if isinstance(size, list) else [size] * len(lines)
         for line, size, colour in zip(lines, sizes, colours, strict=True):
@@ -119,6 +120,9 @@ class FakeKrita:
                 ys, xs = np.ogrid[: part.shape[0], : part.shape[1]]
                 inside = r - np.hypot(xs + x0 + 0.5 - x, ys + y0 + 0.5 - y)
                 np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
+            if colour < 0:
+                layer.rgba[..., 3] = (layer.rgba[..., 3] * (1 - mask * opacity)).round()
+                continue
             rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
             scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
 

@@ -16,6 +16,7 @@ from typing import NamedTuple
 import numpy as np
 
 LONG = 3000  # the longer side of the smaller version has at most this many pixels
+ERASE = -1  # instead of a colour, for a line that takes paint away
 # numbers for the files with pixels. They go on from one request to the next, so that what is left of one that
 # failed is in nobody's way
 NAMES = itertools.count()
@@ -256,7 +257,7 @@ class Drawing:
 
     def draw(self, layer, brush, size, opacity, colour, lines):
         """draws lines with one of Krita's brushes. lines: x, y and pressure of every point, in pixels.
-        colour: 0xrrggbb. size and colour: one for all lines or one for each"""
+        colour: 0xrrggbb, or ERASE. size and colour: one for all lines or one for each"""
         points = np.vstack([np.column_stack([x, 5.0 * np.arange(len(x))]) for x in lines])  # 5 ms each
         colour, wide = np.asarray(colour).tolist(), np.asarray(size, float).tolist()
         how = {"brush": brush, "size": wide, "opacity": float(opacity), "colour": colour}

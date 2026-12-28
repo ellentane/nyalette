@@ -98,7 +98,8 @@ class Host:
 
     def strokes(self, id, brush, size, opacity, colour, counts, file):
         """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds
-        of every point; counts says how many points each line has. size, colour: for all or for each one"""
+        of every point; counts says how many points each line has. size, colour: for all or for each one. A
+        line whose colour is -1 takes paint away"""
         file = self.folder / Path(file).name
         points = file.read_bytes()
         file.unlink()

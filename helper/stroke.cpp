@@ -19,6 +19,7 @@
 #include <KoCanvasResourceProvider.h>
 #include <KoColor.h>
 #include <KoColorSpaceRegistry.h>
+#include <KoCompositeOpRegistry.h>
 #include <brushengine/kis_paint_information.h>
 #include <brushengine/kis_paintop.h>
 #include <brushengine/kis_paintop_preset.h>
@@ -40,6 +41,7 @@ struct Line {
     KoColor colour;
     double size;
     KisPaintDeviceSP device; // what it is drawn on
+    bool erases;
 };
 
 // The one that you may be painting with, together with everything you have changed about it.
@@ -64,6 +66,12 @@ static KisPaintOpPresetSP brush(const char *name)
     return saved;
 }
 
+// how a line gets onto its layer
+static QString onto(const Line &line, KisPaintOpSettingsSP settings)
+{
+    return line.erases ? COMPOSITE_ERASE : settings->effectivePaintOpCompositeOp();
+}
+
 // in the thread that calls it, all by itself
 static void draw(Line &line, KisImageSP image, KisNodeSP layer, KisPaintOpPresetSP brush)
 {
@@ -73,7 +81,7 @@ static void draw(Line &line, KisImageSP image, KisNodeSP layer, KisPaintOpPreset
     painter.setRunnableStrokeJobsInterface(&here);
     painter.setPaintColor(line.colour);
     painter.setOpacityToUnit();
-    painter.setCompositeOpId(settings->paintIncremental() ? settings->effectivePaintOpCompositeOp()
+    painter.setCompositeOpId(settings->paintIncremental() ? onto(line, settings)
                                                           : settings->indirectPaintingCompositeOp());
     painter.setStrokeStyle(KisPainter::StrokeStyleBrush);
     painter.setFillStyle(KisPainter::FillStyleNone);
@@ -128,9 +136,9 @@ static void draw(QVector<Line> &lines, KisImageSP image, KisNodeSP layer, KisPai
         for (auto line = from; line != to; ++line) line->device = target->createCompositionSourceDevice();
         QtConcurrent::blockingMap(from, to, [=](Line &line) { draw(line, image, layer, sized(line)); });
         KisPainter painter(target);
-        painter.setCompositeOpId(settings->effectivePaintOpCompositeOp());
         for (auto line = from; line != to; ++line) {
             const QRect r = line->device->extent();
+            painter.setCompositeOpId(onto(*line, settings));
             painter.bitBlt(r.topLeft(), line->device, r);
             line->device = nullptr;
             where << r;
@@ -149,9 +157,9 @@ int kr_brush(const char *name)
     return bool(yours(name));
 }
 
-// Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb. sizes: of the
-// brush for each, in pixels, at full pressure. points: x, y, pressure from 0 to 1 and milliseconds of every point
-// of all lines; counts: how many points each of the `lines` has. Returns a job.
+// Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb, or -1 for one that
+// takes paint away. sizes: of the brush for each, in pixels, at full pressure. points: x, y, pressure from 0 to 1 and
+// milliseconds of every point of all lines; counts: how many points each of the `lines` has. Returns a job.
 int kr_strokes(void *copy, const char *id, const char *name, double opacity, const int *rgb, const double *sizes,
                const double *points, const int *counts, int lines)
 {
@@ -176,7 +184,8 @@ int kr_strokes(void *copy, const char *id, const char *name, double opacity, con
         const Point *p = way.constData();
         for (int line = 0; line < many.size(); p += many[line++])
             if (many[line] > 1)
-                all << Line{p, many[line], KoColor(QColor(QRgb(colours[line])), space), wide[line], nullptr};
+                all << Line{p,          many[line], KoColor(QColor(QRgb(colours[line])), space),
+                            wide[line], nullptr,    colours[line] < 0};
         draw(all, i, layer, mine);
         layer->paintDevice()->purgeDefaultPixels(); // empty squares take no memory
         return true;

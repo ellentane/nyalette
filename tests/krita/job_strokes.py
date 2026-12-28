@@ -130,11 +130,12 @@ def no_holes(t):
 
 @case
 def each_line_has_its_own(t):
-    """many lines at once look like the same lines one after the other, each with its own size and colour"""
+    """many lines at once look like the same lines one after the other, each with its own size and colour, and
+    some of them take paint away"""
     yield from t.begin()
     lines = [wave(60 + 25 * i, 60 + 80 * i, 40) for i in range(12)]
     sizes = [6.0 + 5 * i for i in range(12)]
-    colours = [0x30A0E0 - 0x020905 * i for i in range(12)]
+    colours = [-1 if i % 4 == 3 else 0x30A0E0 - 0x020905 * i for i in range(12)]
     for brush in BRUSHES:
         ids = []
         for name in ("at once", "one by one"):
@@ -146,6 +147,20 @@ def each_line_has_its_own(t):
         a = yield from t.read(ids[0], [0, 0, 1600, 1200])
         b = yield from t.read(ids[1], [0, 0, 1600, 1200])
         t.check(like(brush, a, b), f"{brush} makes something else of many lines")
+
+
+@case
+def it_takes_paint_away(t):
+    yield from t.begin()
+    level = np.array([[x, 600.0, 1.0, x] for x in np.linspace(200, 1400, 25)])
+    yield from t.draw(t.id("Bee"), "round", level, size=80, colour=0xC02040)
+    before = yield from t.read(t.id("Bee"), [0, 0, 1600, 1200])
+    yield from t.draw(t.id("Bee"), "round", level, size=24, colour=-1)
+    after = yield from t.read(t.id("Bee"), [0, 0, 1600, 1200])
+    t.check((before[600, 300:1300, 3] == 255).all(), "there was no paint")
+    t.check((after[594:606, 300:1300, 3] == 0).all(), "some paint is left")
+    rest = np.r_[0:586, 614:1200]
+    t.check((after[rest] == before[rest]).all(), "it took more than the line")
 
 
 @case
