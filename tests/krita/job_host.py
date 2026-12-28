@@ -123,6 +123,15 @@ def taking_back(t):
 
 
 @case
+def closing_twice(t):
+    """Krita would crash"""
+    yield from t.begin()
+    again = t.copies.close()
+    yield from t.over()
+    yield from again
+
+
+@case
 def refusing(t):
     group = t.doc.createGroupLayer("Group")
     t.doc.rootNode().addChildNode(group, None)
