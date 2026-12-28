@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Lines with pressure, drawn by Krita's own brushes on a hidden copy. Whatever you have switched on for your own
-// brush, such as the eraser or mirroring, makes no difference and stays as it is.
+// brush, such as the eraser, mirroring or another blending mode, makes no difference and stays as it is.
 //
 // They look exactly like strokes of Krita, but they aren't any: Krita needs a while to begin and to end one, and
 // a painting has thousands.
@@ -13,6 +13,7 @@
 #include <KisFakeRunnableStrokeJobsExecutor.h>
 #include <KisGlobalResourcesInterface.h>
 #include <KisPerStrokeRandomSource.h>
+#include <KisResourceModel.h>
 #include <KisResourceTypes.h>
 #include <KisRunnableStrokeJobData.h>
 #include <KoCanvasResourceProvider.h>
@@ -41,11 +42,26 @@ struct Line {
     KisPaintDeviceSP device; // what it is drawn on
 };
 
-static KisPaintOpPresetSP brush(const char *name)
+// The one that you may be painting with, together with everything you have changed about it.
+static KisPaintOpPresetSP yours(const char *name)
 {
     return KisGlobalResourcesInterface::instance()
         ->source<KisPaintOpPreset>(ResourceType::PaintOpPresets)
         .bestMatch("", "", QString::fromUtf8(name));
+}
+
+// The same brush as it was saved.
+static KisPaintOpPresetSP brush(const char *name)
+{
+    static auto *known = new QHash<QPair<int, int>, KisPaintOpPresetSP>; // never freed, Krita ends before it would be
+    KisPaintOpPresetSP found = yours(name);
+    if (!found) return found;
+    KisPaintOpPresetSP &saved = (*known)[{found->resourceId(), found->version()}];
+    if (!saved) {
+        saved = found->clone().dynamicCast<KisPaintOpPreset>();
+        KisResourceModel(ResourceType::PaintOpPresets).reloadResource(saved);
+    }
+    return saved;
 }
 
 // in the thread that calls it, all by itself
@@ -130,7 +146,7 @@ extern "C" {
 // Is there a brush with this name?
 int kr_brush(const char *name)
 {
-    return bool(brush(name));
+    return bool(yours(name));
 }
 
 // Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb. sizes: of the
@@ -147,7 +163,6 @@ int kr_strokes(void *copy, const char *id, const char *name, double opacity, con
     KisPaintOpPresetSP mine = found->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(),
                                                                 own->canvasResourcesInterface(), nullptr);
     mine->settings()->setPaintOpOpacity(opacity);
-    mine->settings()->setEraserMode(false);
 
     int all = 0;
     for (int line = 0; line < lines; line++) all += counts[line];

@@ -21,11 +21,12 @@ def wave(x, y, points=30, step=20.0):
 
 
 def drawn(t):
-    """what each brush makes of the same line"""
+    """what each brush makes of two lines that cross each other"""
     found = {}
-    for i, brush in enumerate(BRUSHES):
+    for brush in BRUSHES:
         new = (yield from t.host.carry("add", name=brush, above=t.id("Bee")))["id"]
-        yield from t.draw(new, brush, wave(150, 150 + 200 * i))
+        yield from t.draw(new, brush, wave(150, 500))
+        yield from t.draw(new, brush, wave(150, 540), colour=0x30A0E0)
         found[brush] = yield from t.read(new, [0, 0, 1600, 1200])
     return found
 
@@ -52,7 +53,9 @@ def like(brush, a, b):
 
 @case
 def your_brush_has_no_say(t):
+    """not even if it is the same one that Kriter draws with"""
     view, canvas = t.view, t.view.canvas()
+    view.setCurrentBrushPreset(app.resources("preset")[BRUSHES["soft"]])
     menu = lambda name: lambda: app.action(name).trigger()  # noqa: E731
 
     def select():
