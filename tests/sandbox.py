@@ -233,6 +233,9 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland) -> Result
             if why:
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
+    said = home / ".local/share/kriter/log/worker.txt"  # what went wrong in the worker, if anything
+    if said.exists() and said.stat().st_size:
+        shutil.copy(said, out / "worker.txt")
     code = end.read_text().strip() if end.exists() else None
     if why is None and code != "0":
         why = f"the job ended with {code}, Krita with {p.returncode}"
