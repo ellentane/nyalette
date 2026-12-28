@@ -99,6 +99,18 @@ def test_only_the_question_leaves(start, tmp_path):
     assert list((tmp_path / "traps").iterdir()) == [], "something of yours was started"
 
 
+def test_your_model_and_effort(start):
+    c, model = start()
+    c.begin("rules", "gpt-6.3-astra", "low")
+    c.ask("question")
+    assert (model.asked[0]["model"], model.asked[0]["reasoning"]["effort"]) == ("gpt-6.3-astra", "low")
+    assert (c.used["model"], c.used["effort"]) == ("gpt-6.3-astra", "low")
+    assert (c.used["tokens"]["inputTokens"], c.used["tokens"]["outputTokens"]) == (100, 20)
+    c.begin("rules")
+    c.ask("question")
+    assert (model.asked[1]["model"], model.asked[1]["reasoning"]["effort"]) == ("gpt-6.2-sol", "medium")
+
+
 def test_words_arrive_while_it_writes(start):
     c, _ = start(pause=0.02)
     seen = []

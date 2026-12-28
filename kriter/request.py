@@ -102,7 +102,7 @@ class Kriter(QObject):
         request.job = self.jobs
         self.link.wake()
         request.host = Host(self.helper, request.copies, self.link.folder)
-        self.link.send("ask", job=self.jobs, **message)
+        self.link.send("ask", job=self.jobs, **store.settings(), **message)
 
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""

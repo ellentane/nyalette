@@ -150,12 +150,12 @@ class Codex:
             self.settings = self._call(line, "config/read", includeLayers=False)["config"]
             return line
 
-    def begin(self, rules):
+    def begin(self, rules, model="", effort=""):
         """a new conversation, in which nothing of an earlier one is known"""
         self.stopped.clear()
         line = self.open()
-        self.model = TESTED if TESTED in self.offered else ""
-        self.effort = EFFORT
+        self.model = model or (TESTED if TESTED in self.offered else "")
+        self.effort = effort or EFFORT
         servers = {name: {"enabled": False} for name in self.settings.get("mcp_servers") or {}}
         conversation = self._call(
             line,

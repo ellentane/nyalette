@@ -19,9 +19,9 @@ class Script:
         self.begun = 0
         self.used = {"model": "a script", "effort": "", "tokens": {}}
 
-    def begin(self, rules):
+    def begin(self, rules, model="", effort=""):
         self.begun += 1
-        self.rules = rules
+        self.rules, self.wanted = rules, (model, effort)
 
     def ask(self, text, picture=None, schema=None, words=None):
         self.asked.append((text, picture))

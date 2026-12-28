@@ -192,7 +192,7 @@ class Steps:
 
 class Partner:
     """answers requests. brain: ask(text, picture, schema, words) -> the model's answer as text. It goes on
-    with the same conversation until begin() starts a new one"""
+    with the same conversation until begin(rules, model, effort) starts a new one"""
 
     def __init__(self, brain, eye):
         self.brain, self.eye = brain, eye
@@ -208,7 +208,7 @@ class Partner:
         # the model needs some seconds, enough for the eye to have a look as well
         threading.Thread(target=self.eye.look, args=[picture], daemon=True).start()
 
-        self.brain.begin(instructions())
+        self.brain.begin(instructions(), message.get("model", ""), message.get("effort", ""))
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):

@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings and a log of
-what was asked. Nothing of it is sent anywhere."""
+"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings, a log of what
+was asked, and settings. Nothing of it is sent anywhere."""
 
 import contextlib
 import ctypes
 import json
 import re
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -16,7 +17,7 @@ from .copies import close, copy, top_step
 from .flow import Flow, Until
 from .helper import DATA
 
-SAFETY, LOG = DATA / "safety", DATA / "log"
+SAFETY, LOG, SETTINGS = DATA / "safety", DATA / "log", DATA / "settings.json"
 
 # ---- safety copies
 EVERY = 300  # seconds of painting that a crash may cost at most
@@ -144,3 +145,19 @@ class Log:
         self.file.unlink(missing_ok=True)
         if self.rest.exists():
             self.rest.write_text("")  # the worker may still be writing into it
+
+
+# ---- settings
+TESTED = {"model": "", "effort": "medium"}  # no model means the one that Kriter was tested with
+
+
+def settings(file=SETTINGS):
+    """what stands in settings.json; what isn't there stays as it was tested"""
+    try:
+        yours = json.loads(Path(file).read_text())
+        return {name: str(yours.get(name) or tested) for name, tested in TESTED.items()}
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, AttributeError) as e:
+        print(f"Kriter can't read {file}: {e}", file=sys.stderr)
+    return dict(TESTED)

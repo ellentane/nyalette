@@ -138,7 +138,8 @@ def test_a_promise_about_a_change(eye):
 
 def test_the_log_gets_every_answer(eye):
     wrong, right = plan("Done.", ("copy", {**COPY[1], "box": [0.02, 0.9, 0.08, 0.98]})), plan("Done.", COPY)
-    krita = ask(eye, wrong, right)
+    krita = ask(eye, wrong, right, model="some-model", effort="high")
+    assert krita.brain.wanted == ("some-model", "high")
     logged = [x for x in krita.said if x["what"] == "log"]
     assert [x["answer"] for x in logged] == [wrong, right]
     assert all(x["model"] == "a script" and x["seconds"] >= 0 for x in logged)
