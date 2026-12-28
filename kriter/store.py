@@ -93,3 +93,20 @@ def open_copy(file):
         doc.setModified(True)
         krita.activeWindow().addView(doc)
     return doc
+
+
+# ---- private drawings
+PRIVATE = "kriter-private"
+
+
+def private(doc):
+    """a mark inside the drawing, so that it stays when you rename the file or give it away"""
+    return bool(doc.annotation(PRIVATE))
+
+
+def set_private(doc, on):
+    if on:
+        doc.setAnnotation(PRIVATE, "Kriter sends nothing of this drawing", b"yes")
+    else:
+        doc.removeAnnotation(PRIVATE)
+    doc.setModified(True)

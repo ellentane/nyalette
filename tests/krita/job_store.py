@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on the computer: safety copies of your drawings."""
+"""What Kriter keeps on the computer: safety copies and the mark of a private drawing."""
 
 import os
 
 from PyQt6.QtWidgets import QApplication
 
 from cases import case, run_cases
-from inside import OUT, Pauses, app, close, paint, state, until
+from inside import OUT, Pauses, app, close, open_drawing, paint, state, until
 from kriter import request, store
 from person import Person
 
@@ -182,6 +182,39 @@ def it_cant_be_saved(t):
         t.check(t.reads()[-1] == request.KEPT, f"{where}: {t.reads()[-1]!r}")
     yield from t.undo(2)
     t.same(t.before, state(t.doc), "after undo")
+
+
+@case
+def a_private_drawing(t):
+    yield from t.ready()
+    asked = OUT / "asked.jsonl"
+    before = asked.read_text() if asked.exists() else ""
+    menu, jobs = t.panel.more.menu(), t.kriter.jobs
+    menu.aboutToShow.emit()
+    t.check(not t.panel.private.isChecked(), "it is private from the start")
+    t.type("think for long")
+    yield 600
+    t.panel.private.trigger()
+    yield 300
+    t.check(t.request.state == "idle", "it goes on with a drawing that is private now")
+    t.check(not t.panel.field.isEnabled() and not t.panel.go.isEnabled(), "you can still type something")
+    heard = asked.read_text()
+    t.check(heard.count("\n") == before.count("\n") + 1, "the test began with something else")
+    t.check(t.request.ask("copy the bee") == request.PRIVATE, "it takes the request")
+    yield 500
+    t.check(asked.read_text() == heard and t.kriter.jobs == jobs + 1, "something was sent")
+
+    file = OUT / "private.kra"
+    t.doc.saveAs(str(file))
+    again, _ = open_drawing(file)
+    yield 500
+    t.check(t.request.doc == again and t.request.private, "it isn't private any more")
+    t.check(t.panel.talk.invitation.text() == request.PRIVATE, f"{t.panel.talk.invitation.text()}")
+    t.panel.private.trigger()
+    t.check(not t.request.private and t.panel.field.isEnabled(), "it stays private")
+    yield from t.ask("copy the bee")
+    yield from decide(t, t.panel.discard)
+    yield from close(again)
 
 
 @case

@@ -23,7 +23,7 @@ from krita import DockWidget, Krita
 
 from . import store
 from .helper import CRASHED
-from .request import kriter
+from .request import PRIVATE, kriter
 
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
@@ -35,6 +35,7 @@ START = (
 )
 NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
+HUSH = "This drawing is private"
 SAFE = " The menu below has safety copies of your drawings."
 
 
@@ -328,16 +329,21 @@ class Panel(DockWidget):
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setIcon(drawn(dots))
-        b.setToolTip("Safety copies")
+        b.setToolTip("Private drawings and safety copies")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator { image: none }")
         menu = QMenu(b)
+        self.private = menu.addAction("Keep this drawing private")
+        self.private.setCheckable(True)
+        self.private.triggered.connect(lambda on: self.request.keep_private(on))
         self.saved = menu.addMenu("Open a safety copy")
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
 
     def fill_menu(self):
+        self.private.setEnabled(bool(self.request))
+        self.private.setChecked(bool(self.request) and self.request.private)
         self.saved.clear()
         for f in store.copies():
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
@@ -372,17 +378,17 @@ class Panel(DockWidget):
     # ---- what there is to see
     def show_request(self):
         r = self.request
-        state = r.state if r else "idle"
+        state, private = r.state if r else "idle", bool(r) and r.private
         self.talk.show_turns(r.turns if r else [], self.invitation())
         self.choice.setVisible(state in ("showing", "keeping"))
         self.choice.setEnabled(state == "showing")
-        self.field.setEnabled(bool(r))
-        self.field.setPlaceholderText(CHANGE if state == "showing" else ASK)
+        self.field.setEnabled(bool(r) and not private)
+        self.field.setPlaceholderText(HUSH if private else CHANGE if state == "showing" else ASK)
         self.field.viewport().update()  # Qt forgets this when one question follows another
         go = "Stop" if state == "working" else "Send (Enter)"
         self.go.setIcon(self.icons[go])
         self.go.setToolTip(go)
-        self.go.setEnabled(bool(r) and state != "keeping")
+        self.go.setEnabled(bool(r) and not private and state != "keeping")
         if r:
             r.cover()
         self.look()
@@ -392,7 +398,9 @@ class Panel(DockWidget):
         why = self.kriter.helper.why
         if why:
             return why + (SAFE if why == CRASHED and store.copies() else "")
-        return START if self.request else NO_DRAWING
+        if not self.request:
+            return NO_DRAWING
+        return PRIVATE if self.request.private else START
 
     def look(self):
         self.back.setVisible(bool(self.request) and self.request.can_undo)

@@ -34,6 +34,7 @@ COLOURS = (
     "Image > Convert Image Color Space changes that."
 )
 BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
+PRIVATE = "This drawing is private, so Kriter sends nothing of it. You can change that in the menu."
 WRONG = "Something in Kriter went wrong. Your drawing is as it was."
 KEPT = "Kept. One Ctrl+Z takes all of it back."
 SNAPS = "Your brush now snaps to the vanishing points; {how} switches that off."
@@ -148,6 +149,7 @@ class Request(QObject):
         super().__init__(kriter)
         self.kriter, self.helper, self.doc = kriter, kriter.helper, doc
         self.preview, self.safety = Preview(self.helper, doc), store.Safety(self.helper, doc)
+        self.private = store.private(doc)
         self.state = "idle"  # working, showing (you decide), keeping
         self.turns = []
         self.flow = self.copies = self.shown = self.host = self.end = None
@@ -200,6 +202,14 @@ class Request(QObject):
     def discard(self):
         if self.state == "showing":
             self._over("Discarded.", "they discarded it")
+
+    def keep_private(self, on):
+        """nothing of this drawing is sent any more, or it may be again"""
+        if on:
+            self.stop()
+        store.set_private(self.doc, on)
+        self.private = on
+        self.changed.emit()
 
     def cover(self):
         """your drawing as it is, while you hold Before or have put away the panel with the buttons"""
@@ -256,6 +266,8 @@ class Request(QObject):
 
     # ---- how it goes on
     def _problem(self):
+        if self.private:
+            return PRIVATE
         if not self.helper.on:
             return self.helper.why
         if not self.helper.call("kr_plain", self.doc, ""):
