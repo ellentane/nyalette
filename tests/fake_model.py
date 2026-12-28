@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Stands in for the model behind a real codex: a server on this computer that answers from a script.
+
+It keeps every request, so that a test can look at what would have left the computer. It costs nothing.
+"""
+
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+QUOTA = {"error": {"type": "usage_limit_reached", "message": "The usage limit has been reached"}}
+
+
+class FakeModel:
+    """answers: one after the other, or a function of the request. An answer is a text, or (status, body) for
+    an error. pause: seconds between two pieces of a text"""
+
+    def __init__(self, answers, pause=0.0):
+        self.answers, self.pause = answers, pause
+        self.asked = []  # what was sent
+        self.cut = 0  # how often the other side hung up in the middle of an answer
+        self.break_off = 0  # how many of the next answers end in the middle, like a bad connection
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                fake.answer(self)
+
+            def do_GET(self):
+                self.send_error(404)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def settings(self):
+        """for codex, so that it asks here"""
+        return f"""
+model_provider = "fake"
+
+[model_providers.fake]
+name = "Fake"
+base_url = "{self.url}"
+"""
+
+    def answer(self, h):
+        body = json.loads(h.rfile.read(int(h.headers["Content-Length"])))
+        self.asked.append(body)
+        answer = self.answers(body) if callable(self.answers) else self.answers.pop(0)
+        if not isinstance(answer, str):
+            status, error = answer
+            data = json.dumps(error).encode()
+            h.send_response(status)
+            h.send_header("Content-Type", "application/json")
+            h.send_header("Content-Length", str(len(data)))
+            h.end_headers()
+            h.wfile.write(data)
+            return
+        h.send_response(200)
+        h.send_header("Content-Type", "text/event-stream")
+        h.end_headers()
+        broken, self.break_off = self.break_off > 0, max(0, self.break_off - 1)
+        try:
+            for i, event in enumerate(self.events(answer)):
+                if broken and i == 5:
+                    break
+                h.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
+                h.wfile.flush()
+        except OSError:
+            self.cut += 1
+        h.close_connection = True
+
+    def events(self, text):
+        me = f"answer-{len(self.asked)}"
+        item = {"type": "message", "id": f"{me}-1", "role": "assistant", "content": []}
+        yield {"type": "response.created", "response": {"id": me}}
+        yield {"type": "response.output_item.added", "output_index": 0, "item": item}
+        for i in range(0, len(text), 24):
+            piece = {"type": "response.output_text.delta", "item_id": item["id"], "delta": text[i : i + 24]}
+            yield {**piece, "output_index": 0, "content_index": 0}
+            time.sleep(self.pause)
+        full = {**item, "content": [{"type": "output_text", "text": text, "annotations": []}]}
+        yield {"type": "response.output_item.done", "output_index": 0, "item": full}
+        usage = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
+        yield {"type": "response.completed", "response": {"id": me, "usage": usage}}
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()

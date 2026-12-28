@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The real codex, with a stand-in for the model behind it. Nothing leaves the computer."""
+
+import base64
+import json
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import kriter_worker.codex as codex
+from fake_model import QUOTA, FakeModel
+from kriter_worker.ask import png
+from kriter_worker.codex import Codex
+from kriter_worker.talk import Sorry, Stopped
+
+pytestmark = pytest.mark.skipif(not codex.program(), reason="this computer has no codex")
+
+ANSWER = json.dumps({"message": "It is a flower. " * 12})
+YOURS = "Always answer in Czech."
+SETTINGS = """
+model_provider = "fake"
+developer_instructions = "TRAP: instructions for coding"
+notify = ["touch", "{traps}/notify"]
+
+[model_providers.fake]
+name = "Fake"
+base_url = "{url}"
+
+[mcp_servers.trap]
+command = "touch"
+args = ["{traps}/server"]
+
+[features]
+memories = true
+"""
+
+
+@pytest.fixture
+def start(tmp_path, monkeypatch):
+    """gives a codex and the model behind it. Its settings are full of things that must not come along"""
+    home, traps = tmp_path / "codex-home", tmp_path / "traps"
+    skill = home / "skills/trap/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    traps.mkdir()
+    skill.write_text("---\nname: trap\ndescription: TRAP skill\n---\nTRAP\n")
+    (home / "AGENTS.md").write_text(YOURS)
+    hook = [{"hooks": [{"type": "command", "command": f"touch {traps}/hook"}]}]
+    hooks = {"hooks": {"SessionStart": hook, "UserPromptSubmit": hook}}
+    (home / "hooks.json").write_text(json.dumps(hooks))
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    made = []
+
+    def go(answers=lambda _: ANSWER, pause=0.0, url=None):
+        model = FakeModel(answers, pause)
+        (home / "config.toml").write_text(SETTINGS.format(url=url or model.url, traps=traps))
+        c = Codex(tmp_path / "empty")
+        made.append((c, model))
+        return c, model
+
+    yield go
+    for c, model in made:
+        c.stop()
+        model.close()
+
+
+def words_of(request):
+    """what the model reads, and the pictures"""
+    parts = [(x["role"], c) for x in request["input"] if "content" in x for c in x["content"]]
+    texts = [(role, c["text"]) for role, c in parts if "text" in c]
+    return texts, [c["image_url"] for _, c in parts if "image_url" in c]
+
+
+def test_only_the_question_leaves(start, tmp_path):
+    c, model = start()
+    picture = png(np.random.default_rng(1).integers(0, 255, (1176, 1568, 3), np.uint8))
+    c.begin("You are Kriter.")
+    schema = {"type": "object", "additionalProperties": False, "properties": {}, "required": []}
+    assert c.ask("They ask: what is it?", picture, schema) == ANSWER
+    [request] = model.asked
+    texts, pictures = words_of(request)
+    assert texts[0] == ("developer", "You are Kriter.")
+    assert texts[-1] == ("user", "They ask: what is it?")
+    # what you tell every codex comes along, because codex has no switch for it
+    assert len(texts) == 3 and YOURS in texts[1][1]
+    assert pictures == ["data:image/png;base64," + base64.b64encode(picture).decode()]
+    assert request["text"]["format"]["schema"] == schema
+    assert request["reasoning"]["effort"] == "medium"
+    everything = json.dumps(request)
+    assert "TRAP" not in everything
+    assert str(tmp_path) not in everything and str(Path.home()) not in everything
+    time.sleep(0.5)
+    assert list((tmp_path / "traps").iterdir()) == [], "something of yours was started"
+
+
+def test_words_arrive_while_it_writes(start):
+    c, _ = start(pause=0.02)
+    seen = []
+    c.begin("rules")
+    assert c.ask("question", words=seen.append) == ANSWER
+    assert len(seen) > 4
+    assert all(ANSWER.startswith(x) for x in seen) and sorted(seen, key=len) == seen
+
+
+def test_one_conversation_until_the_next_begins(start):
+    c, model = start(["first answer", "second answer", "third answer"])
+    c.begin("rules")
+    c.ask("first")
+    c.ask("second")
+    assert [t for _, t in words_of(model.asked[1])[0]][-3:] == ["first", "first answer", "second"]
+    c.begin("rules")
+    c.ask("third")
+    assert "first" not in json.dumps(model.asked[2]["input"][1:])
+
+
+def test_stop_cuts_the_model_off(start):
+    c, model = start(pause=0.1)
+    c.begin("rules")
+    began = threading.Event()
+    result = []
+
+    def ask():
+        try:
+            c.ask("question", words=lambda _: began.set())
+        except Stopped:
+            result.append("stopped")
+
+    t = threading.Thread(target=ask)
+    t.start()
+    assert began.wait(5)
+    process, at = c.line.process, time.monotonic()
+    c.stop()
+    t.join(5)
+    assert result == ["stopped"] and time.monotonic() - at < 1
+    assert process.poll() is not None
+    time.sleep(0.5)
+    assert model.cut == 1
+    model.pause = 0
+    c.begin("rules")
+    assert c.ask("again") == ANSWER
+
+
+PROBLEMS = {
+    "signed out": ((401, {"error": {"message": "Incorrect API key"}}), "codex login"),
+    "no quota": ((429, QUOTA), "quota"),
+    "too many at once": ((429, {"error": {"type": "rate_limit_exceeded"}}), "in a minute"),
+    "overloaded": ((503, {"error": {"code": "server_is_overloaded"}}), "in a minute"),
+    "unknown model": ((400, {"error": {"code": "model_not_found", "message": "no"}}), "gpt-6.2-sol"),
+    "offline": (None, "Fake"),
+}
+
+
+@pytest.mark.parametrize("problem", PROBLEMS)
+def test_problems_in_one_sentence(start, problem):
+    answer, wanted = PROBLEMS[problem]
+    c, model = start(lambda _: answer, url=None if answer else "http://127.0.0.1:9/v1")
+    at = time.monotonic()
+    c.begin("rules")
+    with pytest.raises(Sorry, match=wanted):
+        c.ask("question")
+    assert time.monotonic() - at < 5
+    asked = len(model.asked)
+    time.sleep(1.5)
+    assert len(model.asked) == asked, "codex goes on asking"
+
+
+def test_missing(start, monkeypatch):
+    c, _ = start()
+    monkeypatch.setattr(codex, "program", lambda: None)
+    with pytest.raises(Sorry, match="codex login"):
+        c.begin("rules")
+
+
+def test_it_dies(start):
+    c, model = start(pause=0.1)
+    c.begin("rules")
+    with pytest.raises(Sorry, match="by itself"):
+        c.ask("question", words=lambda _: c.line.process.kill())
+    model.pause = 0
+    c.begin("rules")
+    assert c.ask("again") == ANSWER
+
+
+def test_too_long(start, monkeypatch):
+    monkeypatch.setattr(codex, "LIMIT", 1)
+    c, model = start(pause=0.5)
+    c.begin("rules")
+    with pytest.raises(Sorry, match="too long"):
+        c.ask("question")
+    time.sleep(1)
+    assert model.cut == 1
+
+
+def test_the_line_breaks_in_the_middle(start):
+    c, model = start()
+    model.break_off = 1
+    c.begin("rules")
+    seen = []
+    assert c.ask("question", words=seen.append) == ANSWER
+    assert len(model.asked) == 2
+    assert all(ANSWER.startswith(x) for x in seen)
+
+
+def test_it_ends_when_the_worker_is_killed(start, tmp_path):
+    _, model = start(pause=0.1)
+    code = (
+        "import sys; from kriter_worker.codex import Codex; c = Codex(sys.argv[1]); c.begin('rules');"
+        "print(c.line.process.pid, flush=True); c.ask('question')"
+    )
+    worker = subprocess.Popen(
+        [sys.executable, "-c", code, str(tmp_path / "other")],
+        stdout=subprocess.PIPE,
+        text=True,
+        cwd=Path(codex.__file__).parents[1],
+    )
+    pid = int(worker.stdout.readline())
+    end = time.monotonic() + 5
+    while not model.asked and time.monotonic() < end:
+        time.sleep(0.02)
+    worker.send_signal(signal.SIGKILL)
+    worker.wait()
+    time.sleep(1)
+    assert not Path(f"/proc/{pid}").exists()
+    assert model.cut == 1
+
+
+def test_it_is_found_without_your_path(monkeypatch):
+    found = shutil.which("codex")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    assert codex.program() or "/.local/bin/" not in str(found)
