@@ -25,6 +25,21 @@ def alive(pid):
         return False
 
 
+def test_large_arrays_need_no_huge_pages():
+    """for those, Linux first has to clear room when memory is nearly full"""
+    look = """
+import kriter_worker, numpy as np
+large = np.ones(100_000_000, np.uint8)
+print(sum("hg" in line.split() for line in open("/proc/self/smaps") if line.startswith("VmFlags")))
+"""
+    around = {"PYTHONPATH": str(TESTS.parent / "worker")}
+    said = [
+        subprocess.run([sys.executable, "-c", look], env=around | more, capture_output=True, text=True).stdout
+        for more in ({}, {"NUMPY_MADVISE_HUGEPAGE": "1"})
+    ]
+    assert said[0] == "0\n" and said[1] != "0\n"  # and it would be noticed
+
+
 def test_it_ends_when_krita_is_gone(tmp_path):
     folder = tmp_path / "kriter-1-test"
     folder.mkdir()
