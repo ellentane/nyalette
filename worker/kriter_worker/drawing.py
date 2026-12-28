@@ -255,12 +255,14 @@ class Drawing:
             layer.bounds = layer.bounds.around(rect)
 
     def draw(self, layer, brush, size, opacity, colour, lines):
-        """draws lines with one of Krita's brushes. lines: x, y and pressure of every point, in pixels"""
+        """draws lines with one of Krita's brushes. lines: x, y and pressure of every point, in pixels.
+        colour: 0xrrggbb. size and colour: one for all lines or one for each"""
         points = np.vstack([np.column_stack([x, 5.0 * np.arange(len(x))]) for x in lines])  # 5 ms each
-        how = {"brush": brush, "size": float(size), "opacity": float(opacity), "colour": int(colour)}
+        colour, wide = np.asarray(colour).tolist(), np.asarray(size, float).tolist()
+        how = {"brush": brush, "size": wide, "opacity": float(opacity), "colour": colour}
         self.krita.do("strokes", id=layer.id, counts=[len(x) for x in lines], file=self.file(points), **how)
         self.changed(layer)
-        layer.bounds = layer.bounds.around(Rect.around_points(points, size))
+        layer.bounds = layer.bounds.around(Rect.around_points(points, np.max(size)))
 
     def guides(self, points):
         """vanishing points for the pen, in pixels, instead of those that this edit has added before"""

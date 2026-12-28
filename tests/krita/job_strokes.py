@@ -110,7 +110,8 @@ def your_brush_has_no_say(t):
 
 @case
 def no_holes(t):
-    """2000 lines. Without makeSquares() one or two of them lose a piece, so a proof takes more ROUNDS"""
+    """2000 lines. When several threads painted on the same layer, one or two of them lost a piece, so a proof
+    takes more ROUNDS"""
     yield from t.begin()
     rows = [wave(20 + 780 * a, 15 + 45 * b, 36) for b in range(25) for a in range(2)]
     first, different, rounds = None, 0, int(os.environ.get("ROUNDS", 40))
@@ -122,6 +123,26 @@ def no_holes(t):
         different += now != first
         yield from t.host.carry("back")
     t.check(different == 0, f"{different} of {rounds} pictures with 50 lines each are different")
+
+
+@case
+def each_line_has_its_own(t):
+    """many lines at once look like the same lines one after the other, each with its own size and colour"""
+    yield from t.begin()
+    lines = [wave(60 + 25 * i, 60 + 80 * i, 40) for i in range(12)]
+    sizes = [6.0 + 5 * i for i in range(12)]
+    colours = [0x30A0E0 - 0x020905 * i for i in range(12)]
+    for brush in BRUSHES:
+        ids = []
+        for name in ("at once", "one by one"):
+            new = yield from t.host.carry("add", name=f"{brush} {name}", above=t.id("Bee"))
+            ids.append(new["id"])
+        yield from t.draw(ids[0], brush, *lines, size=sizes, colour=colours)
+        for line, size, colour in zip(lines, sizes, colours, strict=True):
+            yield from t.draw(ids[1], brush, line, size=size, colour=colour)
+        a = yield from t.read(ids[0], [0, 0, 1600, 1200])
+        b = yield from t.read(ids[1], [0, 0, 1600, 1200])
+        t.check(like(brush, a, b), f"{brush} makes something else of many lines")
 
 
 @case

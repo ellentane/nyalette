@@ -20,7 +20,7 @@ BRUSHES = {
     "marker": "b) Basic-1",
 }
 POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
-AT_ONCE = 2000  # points that are handed over in one go, so that Krita never stands still for long
+AT_ONCE = 4000  # points that are handed over in one go, so that Krita never stands still for long
 
 
 class Refused(Exception):
@@ -90,7 +90,7 @@ class Host:
 
     def strokes(self, id, brush, size, opacity, colour, counts, file):
         """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds
-        of every point; counts says how many points each line has"""
+        of every point; counts says how many points each line has. size, colour: for all or for each one"""
         file = self.folder / Path(file).name
         points = file.read_bytes()
         file.unlink()
@@ -98,15 +98,20 @@ class Host:
             raise Refused("points are missing")
         if not self.helper.call("kr_brush", BRUSHES[brush]):
             raise Refused(f"Krita's brush {BRUSHES[brush]!r} isn't there")
-        done = 0
+        colours = [colour] * len(counts) if isinstance(colour, int) else colour
+        sizes = size if isinstance(size, list) else [size] * len(counts)
+        done = drawn = 0
         while counts:
             few = [counts.pop(0)]
             while counts and sum(few) + counts[0] <= AT_ONCE:
                 few.append(counts.pop(0))
             part = (ctypes.c_double * (4 * sum(few))).from_buffer_copy(points, done)
-            how = BRUSHES[brush], size, opacity, colour, part, (ctypes.c_int * len(few))(*few), len(few)
-            yield from self._job("kr_strokes", self.copies.work, id, *how)
+            paint = (ctypes.c_int * len(few))(*colours[drawn : drawn + len(few)])
+            wide = (ctypes.c_double * len(few))(*sizes[drawn : drawn + len(few)])
+            how = opacity, paint, wide, part, (ctypes.c_int * len(few))(*few), len(few)
+            yield from self._job("kr_strokes", self.copies.work, id, BRUSHES[brush], *how)
             done += len(part) * ctypes.sizeof(ctypes.c_double)
+            drawn += len(few)
 
     def guides(self, points):
         """vanishing points, as x and y in pixels, instead of those that this edit has added before"""

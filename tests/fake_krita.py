@@ -103,10 +103,11 @@ class FakeKrita:
         points = np.fromfile(file, np.float64).reshape(-1, 4)
         file.unlink()
         assert sum(counts) == len(points)
-        layer, rgb = self.layer(id), [colour >> 16, colour >> 8 & 255, colour & 255]
-        lines = np.split(points, np.cumsum(counts)[:-1])
+        layer, lines = self.layer(id), np.split(points, np.cumsum(counts)[:-1])
         self.drawn.append({"brush": brush, "size": size, "opacity": opacity, "lines": lines})
-        for line in lines:
+        colours = colour if isinstance(colour, list) else [colour] * len(lines)
+        sizes = size if isinstance(size, list) else [size] * len(lines)
+        for line, size, colour in zip(lines, sizes, colours, strict=True):
             mask = np.zeros((self.work.h, self.work.w), np.float32)
             way = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
             close = np.linspace(0, way[-1], int(way[-1]) + 2)  # one dot every pixel
@@ -117,6 +118,7 @@ class FakeKrita:
                 ys, xs = np.ogrid[: part.shape[0], : part.shape[1]]
                 inside = r - np.hypot(xs + x0 + 0.5 - x, ys + y0 + 0.5 - y)
                 np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
+            rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
             scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
 
     def do_guides(self, points):

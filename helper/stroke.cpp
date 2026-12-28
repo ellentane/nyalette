@@ -1,37 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Lines with pressure, drawn by Krita's own brushes on a hidden copy. They have settings of their own: whatever
-// you have switched on for your brush, such as the eraser or mirroring, makes no difference and stays as it is.
+// Lines with pressure, drawn by Krita's own brushes on a hidden copy. Whatever you have switched on for your own
+// brush, such as the eraser or mirroring, makes no difference and stays as it is.
+//
+// They look exactly like strokes of Krita, but they aren't any: Krita needs a while to begin and to end one, and
+// a painting has thousands.
 #include "kriter.h"
 
-#include <QLineF>
-#include <QSet>
-#include <QtMath>
+#include <QThread>
+#include <QtConcurrent>
 
-#include <KisAsynchronousStrokeUpdateHelper.h>
+#include <KisFakeRunnableStrokeJobsExecutor.h>
 #include <KisGlobalResourcesInterface.h>
+#include <KisPerStrokeRandomSource.h>
 #include <KisResourceTypes.h>
 #include <KisRunnableStrokeJobData.h>
 #include <KoCanvasResourceProvider.h>
-#include <KoCanvasResourcesIds.h>
 #include <KoColor.h>
 #include <KoColorSpaceRegistry.h>
 #include <brushengine/kis_paint_information.h>
+#include <brushengine/kis_paintop.h>
 #include <brushengine/kis_paintop_preset.h>
 #include <brushengine/kis_paintop_settings.h>
-#include <kis_datamanager.h>
-#include <kis_indirect_painting_support.h>
+#include <kis_distance_information.h>
 #include <kis_painter.h>
-#include <kis_resources_snapshot.h>
-#include <strokes/KisFreehandStrokeInfo.h>
-#include <strokes/freehand_stroke.h>
+#include <kis_random_source.h>
 
 namespace kriter
 {
 struct Point { // as it comes from Python
     double x, y, pressure, ms;
-    QPointF place() const { return QPointF(x, y); }
-    KisPaintInformation pen() const { return KisPaintInformation(place(), pressure, 0, 0, 0, 0, 1.0, ms, 0); }
+    KisPaintInformation pen() const { return KisPaintInformation(QPointF(x, y), pressure, 0, 0, 0, 0, 1.0, ms, 0); }
+};
+
+struct Line {
+    const Point *points;
+    int count;
+    KoColor colour;
+    double size;
+    KisPaintDeviceSP device; // what it is drawn on
 };
 
 static KisPaintOpPresetSP brush(const char *name)
@@ -41,45 +48,79 @@ static KisPaintOpPresetSP brush(const char *name)
         .bestMatch("", "", QString::fromUtf8(name));
 }
 
-// Most brushes paint on a temporary layer, with several threads, and Krita merges it at the end. About one line
-// in 500 lost whole squares there, also with Krita's own functions. Not one of 13,580 did after a single thread
-// had made all the squares first. Why they get lost isn't known.
-static void makeSquares(KisPaintDeviceSP device, const QVector<QPointF> &way, double reach)
+// in the thread that calls it, all by itself
+static void draw(Line &line, KisImageSP image, KisNodeSP layer, KisPaintOpPresetSP brush)
 {
-    KisDataManagerSP squares = device->dataManager();
-    QSet<QPoint> made;
-    for (int i = 1; i < way.size(); i++) {
-        const QPointF from = way[i - 1], step = way[i] - from;
-        const int steps = qMax(1, qCeil(QLineF(QPointF(), step).length() / (SQUARE / 2)));
-        for (int j = 0; j <= steps; j++) {
-            const QPointF at = from + step * j / steps - QPointF(device->x(), device->y());
-            for (int row = qFloor(at.y() - reach) >> 6; row <= qFloor(at.y() + reach) >> 6; row++) {
-                for (int column = qFloor(at.x() - reach) >> 6; column <= qFloor(at.x() + reach) >> 6; column++) {
-                    if (made.contains(QPoint(column, row))) continue;
-                    made.insert(QPoint(column, row));
-                    squares->getTile(column, row, true);
-                }
-            }
+    KisFakeRunnableStrokeJobsExecutor here(KisFakeRunnableStrokeJobsExecutor::AllowBarrierJobs);
+    KisPaintOpSettingsSP settings = brush->settings();
+    KisPainter painter(line.device);
+    painter.setRunnableStrokeJobsInterface(&here);
+    painter.setPaintColor(line.colour);
+    painter.setOpacityToUnit();
+    painter.setCompositeOpId(settings->paintIncremental() ? settings->effectivePaintOpCompositeOp()
+                                                          : settings->indirectPaintingCompositeOp());
+    painter.setStrokeStyle(KisPainter::StrokeStyleBrush);
+    painter.setFillStyle(KisPainter::FillStyleNone);
+    painter.setPaintOpPreset(brush, layer, image);
+    if (!painter.paintOp()) return;
+    KisRandomSourceSP chance = new KisRandomSource();
+    KisPerStrokeRandomSourceSP once = new KisPerStrokeRandomSource();
+    const auto put = [&painter, &here](bool all) {
+        for (bool more = true; more;) {
+            QVector<KisRunnableStrokeJobData *> jobs;
+            more = painter.paintOp()->doAsynchronousUpdate(jobs).second && all;
+            static_cast<KisRunnableStrokeJobsInterface &>(here).addRunnableJobs(jobs);
         }
+    };
+    KisDistanceInformation way;
+    for (int i = 1; i < line.count; i++) {
+        KisPaintInformation from = line.points[i - 1].pen(), to = line.points[i].pen();
+        for (KisPaintInformation *x : {&from, &to}) {
+            x->setRandomSource(chance);
+            x->setPerStrokeRandomSource(once);
+        }
+        painter.paintLine(from, to, &way);
+        put(false);
     }
+    put(true);
 }
 
-static void draw(KisImageSP image, KisNodeSP layer, KisResourcesSnapshotSP settings, const Point *p, int n, double size)
+// Most brushes paint on a temporary layer first. Every line gets one of its own, so all cores can work at the same
+// time. But only one thread ever touches the same layer: when several made its squares, about one stroke in 500 had
+// a hole, also with Krita's own functions. Why isn't known.
+static void draw(QVector<Line> &lines, KisImageSP image, KisNodeSP layer, KisPaintOpPresetSP brush)
 {
-    KisStrokeId line = image->startStroke(
-        new FreehandStrokeStrategy(settings, new KisFreehandStrokeInfo(), kundo2_noi18n(QStringLiteral("Kriter"))));
-    QVector<QPointF> way;
-    for (int i = 0; i < n; i++) way << p[i].place();
-    const auto prepare = [layer, way, size]() mutable {
-        auto *support = dynamic_cast<KisIndirectPaintingSupport *>(layer.data());
-        const bool temporary = support && support->hasTemporaryTarget();
-        makeSquares(temporary ? support->temporaryTarget() : layer->paintDevice(), way, size + 16);
+    KisPaintDeviceSP target = layer->paintDevice();
+    KisPaintOpSettingsSP settings = brush->settings();
+    const auto sized = [brush](const Line &line) { // a brush of its own
+        KisPaintOpPresetSP own = brush->clone().dynamicCast<KisPaintOpPreset>();
+        own->settings()->setPaintOpSize(line.size);
+        return own;
     };
-    image->addJob(line, new KisRunnableStrokeJobData(prepare, KisStrokeJobData::BARRIER));
-    for (int i = 1; i < n; i++)
-        image->addJob(line, new FreehandStrokeStrategy::Data(0, p[i - 1].pen(), p[i].pen()));
-    image->addJob(line, new KisAsynchronousStrokeUpdateHelper::UpdateData(true));
-    image->endStroke(line);
+    if (settings->paintIncremental()) { // these mix with what is below
+        for (Line &line : lines) {
+            line.device = target;
+            draw(line, image, layer, sized(line));
+        }
+        layer->setDirty();
+        return;
+    }
+    QVector<QRect> where;
+    const int some = 4 * QThread::idealThreadCount();
+    for (int i = 0; i < lines.size(); i += some) {
+        const auto from = lines.begin() + i, to = lines.begin() + qMin(i + some, int(lines.size()));
+        for (auto line = from; line != to; ++line) line->device = target->createCompositionSourceDevice();
+        QtConcurrent::blockingMap(from, to, [=](Line &line) { draw(line, image, layer, sized(line)); });
+        KisPainter painter(target);
+        painter.setCompositeOpId(settings->effectivePaintOpCompositeOp());
+        for (auto line = from; line != to; ++line) {
+            const QRect r = line->device->extent();
+            painter.bitBlt(r.topLeft(), line->device, r);
+            line->device = nullptr;
+            where << r;
+        }
+    }
+    layer->setDirty(where);
 }
 }
 
@@ -92,44 +133,36 @@ int kr_brush(const char *name)
     return bool(brush(name));
 }
 
-// Draws lines on a layer of a hidden copy, one after the other. points: x, y, pressure from 0 to 1 and
-// milliseconds of every point of all lines; counts: how many points each of the `lines` has. size: in pixels, at
-// full pressure. rgb: 0xrrggbb. Returns a job.
-int kr_strokes(void *copy, const char *id, const char *name, double size, double opacity, int rgb,
+// Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb. sizes: of the
+// brush for each, in pixels, at full pressure. points: x, y, pressure from 0 to 1 and milliseconds of every point
+// of all lines; counts: how many points each of the `lines` has. Returns a job.
+int kr_strokes(void *copy, const char *id, const char *name, double opacity, const int *rgb, const double *sizes,
                const double *points, const int *counts, int lines)
 {
     KisImageSP i = image(copy);
     KisNodeSP layer = *id ? node(copy, id) : KisNodeSP();
     KisPaintOpPresetSP found = brush(name);
     if (!i || !layer || !layer->inherits("KisPaintLayer") || !found) return 0;
-    KisPaintOpPresetSP mine = found->clone().dynamicCast<KisPaintOpPreset>();
-    mine->settings()->setPaintOpSize(size);
+    static auto *own = new KoCanvasResourceProvider; // for good, because brushes keep a pointer to it
+    KisPaintOpPresetSP mine = found->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(),
+                                                                own->canvasResourcesInterface(), nullptr);
     mine->settings()->setPaintOpOpacity(opacity);
     mine->settings()->setEraserMode(false);
 
-    using namespace KoCanvasResource;
-    static auto *own = new KoCanvasResourceProvider; // for good, because brushes keep a pointer to it
-    const KoColor colour(QColor(QRgb(rgb)), KoColorSpaceRegistry::instance()->rgb8());
-    own->setResource(ForegroundColor, QVariant::fromValue(colour));
-    own->setResource(CurrentPaintOpPreset, QVariant::fromValue(mine));
-    own->setResource(CurrentEffectiveCompositeOp, mine->settings()->effectivePaintOpCompositeOp());
-    own->setResource(Opacity, 1.0);
-    own->setResource(EffectiveZoom, 1.0);
-    for (int off : {int(MirrorHorizontal), int(MirrorVertical), int(EraserMode), int(GlobalAlphaLock),
-                    int(EffectiveLodAvailability)})
-        own->setResource(off, false);
-
+    int all = 0;
+    for (int line = 0; line < lines; line++) all += counts[line];
     const auto *p = reinterpret_cast<const Point *>(points);
-    for (int line = 0; line < lines; p += counts[line++]) {
-        if (counts[line] < 2) continue;
-        KisResourcesSnapshotSP settings = new KisResourcesSnapshot(i, layer, own);
-        settings->setStrokeStyle(KisPainter::StrokeStyleBrush);
-        settings->setFillStyle(KisPainter::FillStyleNone);
-        settings->setSelectionOverride(KisSelectionSP()); // what you have selected doesn't cut an edit
-        draw(i, layer, settings, p, counts[line], size);
-    }
-    // only when they are finished it is this job's turn
-    return alone(i, [layer](QJsonObject &) {
+    const QVector<Point> way(p, p + all);
+    const QVector<int> many(counts, counts + lines), colours(rgb, rgb + lines);
+    const QVector<double> wide(sizes, sizes + lines);
+    return alone(i, [=](QJsonObject &) {
+        const KoColorSpace *space = KoColorSpaceRegistry::instance()->rgb8();
+        QVector<Line> all;
+        const Point *p = way.constData();
+        for (int line = 0; line < many.size(); p += many[line++])
+            if (many[line] > 1)
+                all << Line{p, many[line], KoColor(QColor(QRgb(colours[line])), space), wide[line], nullptr};
+        draw(all, i, layer, mine);
         layer->paintDevice()->purgeDefaultPixels(); // empty squares take no memory
         return true;
     });

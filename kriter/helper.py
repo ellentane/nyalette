@@ -30,6 +30,7 @@ CRASHED = (
 )
 
 DOC, ID, NAME = c_void_p, c_char_p, c_char_p
+INTS, NUMBERS = POINTER(c_int), POINTER(c_double)
 FUNCTIONS = {
     "kr_job": [c_int],
     "kr_report": [c_int, c_char_p, c_int],
@@ -51,9 +52,9 @@ FUNCTIONS = {
     "kr_put": [DOC, ID, ID, ID],
     "kr_set": [DOC, ID, NAME, c_int, c_int, c_int],
     "kr_brush": [NAME],
-    "kr_strokes": [DOC, ID, NAME, c_double, c_double, c_int, POINTER(c_double), POINTER(c_int), c_int],
-    "kr_guides": [DOC, DOC, POINTER(c_double), c_int],
-    "kr_guided": [DOC, POINTER(c_double), c_int],
+    "kr_strokes": [DOC, ID, NAME, c_double, INTS, NUMBERS, NUMBERS, INTS, c_int],
+    "kr_guides": [DOC, DOC, NUMBERS, c_int],
+    "kr_guided": [DOC, NUMBERS, c_int],
     "kr_snap": [DOC, c_int],
     "kr_save": [DOC, NAME],
     "kr_saved": [DOC, c_char_p, c_int],
