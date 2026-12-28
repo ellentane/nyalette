@@ -76,18 +76,18 @@ class Host:
         finally:
             file.unlink(missing_ok=True)
 
-    def add(self, name, above=""):
-        """a new layer right above another one; without one, at the very bottom"""
+    def add(self, name, above="", into=""):
+        """a new layer right above another one; without one, at the bottom of a group or of everything"""
         new = ctypes.create_string_buffer(64)
-        yield from self._job("kr_add", self.copies.work, name, above, new)
+        yield from self._job("kr_add", self.copies.work, name, above, into, new)
         return {"id": new.value.decode()}
 
     def set(self, id, name=None, opacity=None, visible=None, locked=None):
         numbers = [-1 if x is None else int(x) for x in (opacity, visible, locked)]
         yield from self._job("kr_set", self.copies.work, id, name, *numbers)
 
-    def put(self, id, above=""):
-        yield from self._job("kr_put", self.copies.work, id, above)
+    def put(self, id, above="", into=""):
+        yield from self._job("kr_put", self.copies.work, id, above, into)
 
     def mark(self):
         return self.copies.mark()

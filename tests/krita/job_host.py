@@ -131,13 +131,30 @@ def layers(t):
     t.check(t.layers["Ombré – 影"]["bounds"] == [5, 6, 10, 10], f"{t.layers}")
     yield from t.host.carry("set", id=new, name="Shade", opacity=100)
     yield from t.host.carry("set", id=t.id("Lines"), visible=False, locked=True)
-    yield from t.host.carry("put", id=new, above="")
+    yield from t.host.carry("put", id=new)
     yield from t.host.carry("add", name="Lowest")
     yield from t.look()
     t.check(t.names == ["Lowest", "Shade", "Paper", "Colour", "Lines", "Bee"], f"{t.names}")
     t.check((t.layers["Shade"]["opacity"], t.layers["Shade"]["visible"]) == (100, True), f"{t.layers}")
     x = t.layers["Lines"]
     t.check((x["visible"], x["locked"], x["opacity"]) == (False, True, 255), f"{x}")
+
+
+@case
+def layers_in_groups(t):
+    group = t.doc.createGroupLayer("Group")
+    t.doc.rootNode().addChildNode(group, t.doc.nodeByName("Colour"))
+    group.addChildNode(t.doc.createNode("Inside", "paintlayer"), None)
+    yield from t.begin()
+    yield from t.host.carry("add", name="Lowest inside", into=t.id("Group"))
+    yield from t.host.carry("add", name="Above it", above=t.id("Inside"))
+    yield from t.host.carry("put", id=t.id("Bee"), into=t.id("Group"))
+    yield from t.host.carry("put", id=t.id("Inside"), above=t.id("Paper"))
+    s = yield from t.look()
+    now = [(x["name"], x["depth"]) for x in s["layers"]]
+    inside = [("Bee", 2), ("Lowest inside", 2), ("Above it", 2)]
+    want = [("Paper", 1), ("Inside", 1), ("Colour", 1), ("Group", 1), *inside, ("Lines", 1)]
+    t.check(now == want, f"{now}")
 
 
 @case
@@ -160,6 +177,7 @@ def taking_back(t):
 def refusing(t):
     group = t.doc.createGroupLayer("Group")
     t.doc.rootNode().addChildNode(group, None)
+    group.addChildNode(t.doc.createNode("Inside", "paintlayer"), None)
     yield 300
     yield from t.begin()
     said = [
@@ -168,6 +186,11 @@ def refusing(t):
         (yield from t.refused("write", id=t.id("Group"), rect=[0, 0, 9, 9], file="missing")),
         (yield from t.refused("write", id=t.id("Lines"), rect=[0, 0, 9, 9], file="missing")),
         (yield from t.refused("put", id=t.id("Lines"), above=t.id("Lines"))),
+        (yield from t.refused("put", id=t.id("Lines"), into=t.id("Bee"))),
+        (yield from t.refused("put", id=t.id("Group"), into=t.id("Group"))),
+        (yield from t.refused("put", id=t.id("Group"), above=t.id("Inside"))),
+        (yield from t.refused("add", name="New", into=t.id("Bee"))),
+        (yield from t.refused("add", name="New", above="{00000000-0000-0000-0000-000000000000}")),
     ]
     t.check(all(said), f"{said}")
 

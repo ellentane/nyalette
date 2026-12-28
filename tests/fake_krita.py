@@ -101,22 +101,25 @@ class FakeKrita:
         rest = self.work.layers[self.work.layers.index(x) + 1 :]
         return [x, *takewhile(lambda y: y.depth > x.depth, rest)]
 
-    def insert(self, new, above):
-        """puts layers above another one and everything in it, or to the very bottom"""
+    def insert(self, new, above, into):
+        """puts layers above another one and everything in it, or to the bottom of a group or of everything"""
         at, depth = 0, 1
         if above:
             below = self.with_all(above)
             at, depth = self.work.layers.index(below[-1]) + 1, below[0].depth
+        elif into:
+            group = self.layer(into)
+            at, depth = self.work.layers.index(group) + 1, group.depth + 1
         deeper = depth - new[0].depth
         for x in new:
             x.depth += deeper
         self.work.layers[at:at] = new
 
-    def do_add(self, name, above=""):
+    def do_add(self, name, above="", into=""):
         new = scene.Layer(name, np.zeros((self.work.h, self.work.w, 4), np.uint8))
         self.files += 1
         new.id = f"new-{self.files}"
-        self.insert([new], above)
+        self.insert([new], above, into)
         return {"id": new.id}
 
     def do_set(self, id, name=None, opacity=None, visible=None, locked=None):
@@ -126,10 +129,10 @@ class FakeKrita:
         x.visible = x.visible if visible is None else visible
         x.locked = x.locked if locked is None else locked
 
-    def do_put(self, id, above=""):
+    def do_put(self, id, above="", into=""):
         all = self.with_all(id)
         self.work.layers = [x for x in self.work.layers if x not in all]
-        self.insert(all, above)
+        self.insert(all, above, into)
 
     def do_mark(self):
         self.marked = copy.deepcopy(self.work)

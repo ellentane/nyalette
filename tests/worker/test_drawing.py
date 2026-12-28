@@ -89,3 +89,46 @@ def test_what_was_edited():
     new = d.add("New")
     d.put(new, Rect(0, 0, 5, 5), np.full((5, 5, 4), 50, np.uint8))
     assert d.edited() == {d.named("Lines"): [Rect(64, 0, 128, 64)], new: [Rect(0, 0, 64, 64)]}
+
+
+def order(krita):
+    """the layers from the bottom to the top, those in groups with their depth"""
+    return " ".join(x.name + "'" * (x.depth - 1) for x in krita.work.layers)
+
+
+@pytest.mark.parametrize(
+    ("layer", "where", "of", "want"),
+    [
+        ("Paper", "top", None, "Flower Colour' Lines' Bee Paper"),
+        ("Bee", "top", None, "Paper Flower Colour' Lines' Bee"),
+        ("Bee", "bottom", None, "Bee Paper Flower Colour' Lines'"),
+        ("Lines", "bottom", None, "Lines Paper Flower Colour' Bee"),
+        ("Bee", "above", "Colour", "Paper Flower Colour' Bee' Lines'"),
+        ("Bee", "below", "Colour", "Paper Flower Bee' Colour' Lines'"),
+        ("Bee", "below", "Lines", "Paper Flower Colour' Bee' Lines'"),
+        ("Bee", "below", "Flower", "Paper Bee Flower Colour' Lines'"),
+        ("Paper", "above", "Flower", "Flower Colour' Lines' Paper Bee"),
+        ("Flower", "top", None, "Paper Bee Flower Colour' Lines'"),
+        ("Flower", "below", "Paper", "Flower Colour' Lines' Paper Bee"),
+        ("Colour", "below", "Lines", "Paper Flower Colour' Lines' Bee"),
+    ],
+)
+def test_places(layer, where, of, want):
+    scenery = scene.read(scene.make("flower"))
+    scenery.group("Flower", "Colour", "Lines")
+    krita = FakeKrita(scenery)
+    d = Drawing(krita)
+    d.move(d.named(layer), where, of and d.named(of))
+    assert order(krita) == want
+    assert [x.name for x in d.layers] == [x.name for x in krita.work.layers]
+
+
+def test_a_new_layer_goes_where_it_is_wanted():
+    scenery = scene.read(scene.make("flower"))
+    scenery.group("Flower", "Colour", "Lines")
+    krita = FakeKrita(scenery)
+    d = Drawing(krita)
+    d.add("A")
+    d.add("B", "below", d.named("Colour"))
+    d.add("C", "below", d.named("Paper"))
+    assert order(krita) == "C Paper Flower B' Colour' Lines' Bee A"

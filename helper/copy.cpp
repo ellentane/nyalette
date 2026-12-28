@@ -38,6 +38,27 @@ static void once(KUndo2Command *command)
     delete command;
 }
 
+// Where a layer goes: right above another one, or to the bottom of a group or of everything
+struct Place {
+    KisNodeSP group, above;
+    Place(void *copy, const char *over, const char *into)
+    {
+        KisImageSP i = image(copy);
+        KisNodeSP a = *over ? node(copy, over) : KisNodeSP();
+        if (!i || (*over && !a)) return;
+        KisNodeSP g = *into ? node(copy, into) : a ? a->parent() : i->root();
+        if (!g || !g->inherits("KisGroupLayer") || (a && a->parent() != g)) return;
+        group = g;
+        above = a;
+    }
+    bool isIn(KisNodeSP n) const
+    {
+        for (KisNodeSP p = group; p; p = p->parent())
+            if (p == n) return true;
+        return false;
+    }
+};
+
 // Every step x step pixels become one: their average, in which see-through pixels count for less.
 static void shrink(const quint8 *in, int w, int lines, int step, quint8 *out)
 {
@@ -151,29 +172,30 @@ int kr_write(void *copy, const char *id, int x, int y, int w, int h, const char 
     });
 }
 
-// A new, empty paint layer right above another one in the same group, or at the very bottom. Its id is written to
-// `id`, which needs 64 bytes. Returns a job.
-int kr_add(void *copy, const char *name, const char *above, char *id)
+// A new, empty paint layer right above another one. Without one, at the bottom of a group, or of everything if
+// that is empty, too. Its id is written to `id`, which needs 64 bytes. Returns a job.
+int kr_add(void *copy, const char *name, const char *above, const char *into, char *id)
 {
     KisImageSP i = image(copy);
-    KisNodeSP a = *above ? node(copy, above) : KisNodeSP();
-    if (!i || (*above && !a)) return 0;
+    const Place place(copy, above, into);
+    if (!place.group) return 0;
     KisNodeSP layer(new KisPaintLayer(i, QString::fromUtf8(name), OPACITY_OPAQUE_U8));
     qstrncpy(id, layer->uuid().toString().toLatin1().constData(), 64);
     return alone(i, [=](QJsonObject &) {
-        once(addLayer(i, layer, a ? a->parent() : i->root(), a));
+        once(addLayer(i, layer, place.group, place.above));
         return true;
     });
 }
 
-// Puts a layer right above another one, into its group, or at the very bottom. Returns a job.
-int kr_put(void *copy, const char *id, const char *above)
+// Puts a layer somewhere else; where, is said in the same way. Returns a job.
+int kr_put(void *copy, const char *id, const char *above, const char *into)
 {
     KisImageSP i = image(copy);
-    KisNodeSP n = node(copy, id), a = *above ? node(copy, above) : KisNodeSP();
-    if (!i || !n || n == a || (*above && !a)) return 0;
+    KisNodeSP n = node(copy, id);
+    const Place place(copy, above, into);
+    if (!n || n->inherits("KisMask") || !place.group || n == place.above || place.isIn(n)) return 0;
     return alone(i, [=](QJsonObject &) {
-        once(new KisImageLayerMoveCommand(i, n, a ? a->parent() : i->root(), a, true));
+        once(new KisImageLayerMoveCommand(i, n, place.group, place.above, true));
         return true;
     });
 }

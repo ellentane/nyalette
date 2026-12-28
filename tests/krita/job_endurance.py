@@ -90,7 +90,7 @@ def kriter_edits(helper, copies, i, spots):
         r.choice(mine).setOpacity(r.randrange(60, 256))
     if r.random() < 0.2:
         a, b = r.sample(mine, 2)
-        yield helper.start("kr_put", work, uid(a), uid(b))
+        yield helper.start("kr_put", work, uid(a), uid(b), "")
 
 
 def you_paint(doc, view, spots):

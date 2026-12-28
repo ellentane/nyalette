@@ -125,7 +125,7 @@ def everything_in_one_undo(t):
     t.mine("Colour").setName("Paint")
     t.mine("Paint").setOpacity(153)
     t.mine("Lines").setLocked(True)
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     wanted = state(work)
     report = yield from t.keep()
     t.same(wanted, t.after, "not what Kriter had made", but=("active", "picture"))
@@ -154,7 +154,7 @@ def your_active_layer_is_moved(t):
     t.doc.setActiveNode(t.node("Bee"))
     yield 100
     yield from t.begin()
-    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     yield from t.keep()
     t.check(t.before["active"] == t.after["active"] == uid(t.node("Bee")), "your active layer changed")
 
@@ -174,7 +174,7 @@ def new_layer_beside_a_moved_one(t):
     work = t.copies.work
     new = work.createNode("Copy", "paintlayer")
     work.rootNode().addChildNode(new, t.mine("Paper"))
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     yield from t.keep()
     t.check(tree(t.doc) == ["Paper", "Bee", "Copy", "Colour", "Lines"], f"wrong order: {tree(t.doc)}")
 
@@ -189,9 +189,9 @@ def into_and_out_of_a_group(t):
     yield 300
     yield from t.begin()
     work = t.copies.work
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Below")))
-    yield t.helper.start("kr_put", work, uid(t.mine("Inside")), uid(t.mine("Paper")))
-    yield t.helper.start("kr_put", work, uid(t.mine("Lines")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Below")), "")
+    yield t.helper.start("kr_put", work, uid(t.mine("Inside")), uid(t.mine("Paper")), "")
+    yield t.helper.start("kr_put", work, uid(t.mine("Lines")), uid(t.mine("Paper")), "")
     root.removeChildNode(t.node("Lines"))  # you put it somewhere else at the same time
     yield from t.keep()
     want = ["Paper", "Inside", "Colour", ["Group", "Below", "Bee"]]
@@ -206,7 +206,7 @@ def you_moved_the_same_layer(t):
     root.addChildNode(group, t.node("Colour"))
     yield 300
     yield from t.begin()
-    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")))
+    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     bee = t.node("Bee")
     root.removeChildNode(bee)
     group.addChildNode(bee, None)

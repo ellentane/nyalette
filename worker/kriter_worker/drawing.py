@@ -149,10 +149,14 @@ class Drawing:
             layer = self.group(layer)
         return opacity, blend
 
+    def with_all(self, layer):
+        """a layer and everything in it"""
+        rest = self.layers[self.layers.index(layer) + 1 :]
+        return [layer, *itertools.takewhile(lambda x: x.depth > layer.depth, rest)]
+
     def within(self, layer):
         """the paint layers of a group, or the layer itself"""
-        rest = self.layers[self.layers.index(layer) + 1 :]
-        all = [layer, *itertools.takewhile(lambda x: x.depth > layer.depth, rest)]
+        all = self.with_all(layer)
         for x in all:
             if not x.plain and x.type != "KisGroupLayer":
                 raise ValueError(f"{x.name!r} is not a paint layer with 8-bit colours and can't be changed")
@@ -224,11 +228,23 @@ class Drawing:
             self.seen.pop((x.id, "work"), None)
         self.seen.pop(("", "work"), None)
 
-    def add(self, name, above=None):
-        """a new, empty layer above another one, or on top of everything"""
-        if above is None:
-            above = next((x for x in reversed(self.layers) if x.depth == 1), None)
-        id = self.krita.do("add", name=name, above=above.id if above else "")["id"]
+    def place(self, where, of=None, without=()):
+        """for Krita: top, bottom, or above or below another layer. without: what is moved there"""
+        rest = [x for x in self.layers if x not in without]
+        if where == "above":
+            return {"above": of.id}
+        depth, group = (of.depth, self.group(of)) if where == "below" else (1, None)
+        if where == "below":
+            rest = rest[: rest.index(of)]
+        if where != "bottom":
+            same = itertools.takewhile(lambda x: x.depth >= depth, reversed(rest))
+            if below := next((x for x in same if x.depth == depth), None):
+                return {"above": below.id}
+        return {"into": group.id} if group else {}
+
+    def add(self, name, where="top", of=None):
+        """a new, empty layer"""
+        id = self.krita.do("add", name=name, **self.place(where, of))["id"]
         self.refresh()
         return self.layer(id)
 
@@ -238,9 +254,9 @@ class Drawing:
         self.changed()
         self.refresh()
 
-    def move(self, layer, above):
-        """right above another layer, or to the very bottom"""
-        self.krita.do("put", id=layer.id, above=above.id if above else "")
+    def move(self, layer, where, of=None):
+        """puts a layer, with everything in it, somewhere else"""
+        self.krita.do("put", id=layer.id, **self.place(where, of, self.with_all(layer)))
         self.changed()
         self.refresh()
 
