@@ -12,7 +12,7 @@ from start import start
 import scene
 from fake_krita import FakeKrita
 from kriter_worker import speedpaint, things
-from kriter_worker.drawing import ERASE, Drawing
+from kriter_worker.drawing import ERASE, Drawing, Rect
 from kriter_worker.hand import seen
 from kriter_worker.pixels import on_white
 from kriter_worker.talk import Refused, Sorry
@@ -369,6 +369,52 @@ def test_the_picture_below_a_layer(eye, under, hide):
     want = [scene.Layer(x.name, x.rgba, opacity=x.opacity * (0.7 if x.depth > 1 else 1)) for x in parts]
     want = on_white(scene.flat(scene.Drawing(d.w, d.h, want)))
     assert np.abs(got.astype(int) - want).max() <= 2
+
+
+def on_a_wall():
+    """a drawing on paper: a flower with lines of its own, a bee beside it, and a dot that touches it"""
+    d = scene.Drawing(W, H, [])
+    d.layer("Paper").rgba[:] = 255
+    flower = scene.ring(150, 150, 70, 60)
+    scene.fill(d.layer("Colour"), flower, (242, 150, 178))
+    scene.stroke(d.layer("Lines"), flower, 7, closed=True)
+    scene.fill(d.layer("Bee"), scene.ring(330, 80, 25, 20), (250, 206, 92))
+    scene.fill(d.layer("Dot"), scene.ring(222, 150, 4, 4), (20, 20, 20))
+    return d
+
+
+def test_old_lines_do_not_look_out(eye):
+    _, t = start(eye, on_a_wall())
+    new = t.d.add("New")
+    names = lambda: [x.name for x in t.replaced(new)]  # noqa: E731
+    assert names() == [], "nothing has been painted yet"
+    a = scene.Layer("New", np.zeros((H, W, 4), np.uint8))
+    scene.fill(a, scene.ring(150, 150, 68, 58), (200, 90, 120))
+    t.d.put(new, Rect(0, 0, W, H), a.rgba)
+    assert names() == ["Colour", "Lines"], "and nothing else, not even what touches it"
+    t.d.set(t.d.named("Lines"), visible=False)
+    assert names() == ["Colour"]
+    scene.fill(a, scene.ring(150, 150, 80, 70), (200, 90, 120))
+    t.d.put(new, Rect(0, 0, W, H), a.rgba)
+    assert names() == [], "nothing looks out any more"
+
+
+def test_they_are_hidden_and_it_says_so(eye, monkeypatch):
+    krita, t = start(eye, on_a_wall())
+    t.pictures = Pictures()
+    monkeypatch.setattr(things, "look", lambda *_: picture()[1])
+    monkeypatch.setattr(t, "replaced", lambda new: [t.d.named("Colour"), t.d.named("Lines")])
+    said = t.run("speedpaint", {**HOUSE, "finish": "rough", "like_drawing": True, "under": "Bee"})
+    assert said.endswith("strokes on 'House' and hid Colour, Lines")
+    assert t.hid == ["Colour", "Lines"], "their ids, which are the same here"
+    shown = {x.name for x in krita.work.layers if x.visible}
+    assert shown == {"Paper", "House", "Bee", "Dot"}
+    last = [m for m in krita.said if m["what"] == "step"][-1]
+    assert (last["text"], last["more"], last["done"]) == ("Hiding what it replaces", "Colour, Lines", True)
+    t.run("speedpaint", {**HOUSE, "layer": "Another", "finish": "rough"})
+    assert {x.name for x in krita.work.layers if x.visible} == shown | {"Another"}, (
+        "it wasn't made after them"
+    )
 
 
 def test_what_is_hidden_does_not_come_along(tool):

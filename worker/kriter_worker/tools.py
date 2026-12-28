@@ -183,7 +183,9 @@ SPEC = {
             like_drawing={
                 **YES_OR_NO,
                 "description": "keep what the drawing shows, with the same outlines in the same places. The "
-                "image model then sees everything that is below the new layer",
+                "image model then sees everything that is below the new layer. Layers that the painting "
+                "replaces are hidden for you. If what it replaces shares a layer with other things, remove "
+                "it from that layer in a later step",
             },
             finish={
                 **TEXT,
@@ -272,6 +274,8 @@ ALONE = (
     "exactly the plain colour of the attached picture's paper."
 )
 
+LOOKS_OUT = 0.02  # how far an old line may be from the painting that replaces it, of the picture's side
+
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
 NAMING = {"remove", "copy", "move", "recolour"}  # tools whose steps name an object
 
@@ -319,6 +323,7 @@ class Tools:
         self.holes = {}  # {layer: where something was taken away}, for repairs
         self.taken = []  # what was removed: (its name, the picture before, where it was)
         self.left = []  # the names of those that can still be seen
+        self.hid = []  # the ids of their layers that a painting has replaced
         side = max(drawing.w, drawing.h) // 2
         self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
         self.seen = None, None
@@ -328,13 +333,13 @@ class Tools:
         if name not in SPEC:
             raise ValueError(f"there is no tool {name!r}, only {list(SPEC)}")
         check(args, SPEC[name][1])
-        area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left
+        area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left, list(self.hid)
         self.d.mark()
         try:
             said = getattr(self, name)(**args)
         except Exception:
             self.d.back()
-            self.area, (self.holes, self.taken, self.left) = area, before
+            self.area, (self.holes, self.taken, self.left, self.hid) = area, before
             raise
         if name not in NAMING and "only_on" not in args:
             self.area = area  # drawing somewhere doesn't make it a part of the object
@@ -677,7 +682,7 @@ class Tools:
         tell("log", picture=picture, seconds=round(time.monotonic() - start, 1), tokens=self.pictures.used)
         with self.steps.on("Looking at what is where"):
             scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
-        painter, before, now, shown = Painter(self.d, target, guide, scene), 0, 0, 0.0
+        painter, before, now, shown, more = Painter(self.d, target, guide, scene), 0, 0, 0.0, ""
         for stage, batches in itertools.groupby(painter.paint(finish)):
             with self.steps.on(stage) as line:
                 for _ in batches:
@@ -687,7 +692,33 @@ class Tools:
                         shown = time.monotonic()
                         self.steps.show(line)
                 before = now  # the painter has begun with the next stage already
-        return f"painted {painter.strokes} strokes on {target.name!r}"
+        if like_drawing and (old := self.replaced(target)):
+            names = ", ".join(x.name for x in old)
+            with self.steps.on("Hiding what it replaces") as line:
+                line["more"] = names
+                for x in old:
+                    self.d.set(x, visible=False)
+                self.hid += [x.id for x in old]
+            more = f" and hid {names}"
+        return f"painted {painter.strokes} strokes on {target.name!r}{more}"
+
+    def replaced(self, new):
+        """a painting made after a drawing doesn't cover it to the pixel, and old lines may look out from
+        under it. If they do, these are the layers below that show nothing but what has been painted again"""
+        painted, old, looks_out = self.d.small(new)[..., 3] > 127, [], False
+        if not painted.any():
+            return []
+        near = ndi.distance_transform_edt(~painted) < LOOKS_OUT * painted.size**0.5
+        for x in self.d.layers[: self.d.layers.index(new)]:
+            if x.type == "KisGroupLayer" or x.type.endswith("Mask") or self.d.hidden(x) or x.bounds.empty:
+                continue
+            there = self.d.small(x)[..., 3] > 25
+            whole = ndi.binary_fill_holes(there)  # also of something that is only an outline
+            alone = (there & near).sum() > 0.98 * there.sum()
+            if alone and there.mean() < 0.95 and (whole & painted).sum() > 0.6 * whole.sum():
+                old.append(x)
+                looks_out |= bool((there & ~painted).any())
+        return old if looks_out else []
 
     def perspective(self, points):
         between(len(points), 1, 8, "the number of points")

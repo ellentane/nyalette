@@ -256,4 +256,9 @@ class Partner:
             return []
         if not checks.visible(before, tools.rgb):
             return ["The picture looks the same as before."]
-        return [f"Some of the {what} may still be there." for what in tools.left]
+        said = [f"Some of the {what} may still be there." for what in tools.left]
+        if hid := [x.name for x in tools.d.layers if x.id in tools.hid and not x.visible]:
+            them, are = ("it", "It is") if len(hid) == 1 else ("them", "They are")
+            layers = f"your layer{'s' * (len(hid) > 1)} {' and '.join(hid)}"
+            said.append(f"I hid {layers}, because the painting replaces {them}. {are} still there.")
+        return said

@@ -7,6 +7,7 @@ import json
 import numpy as np
 import pytest
 from PIL import Image
+from start import start
 
 import scene
 from fake_krita import FakeKrita
@@ -177,6 +178,21 @@ def test_a_change_that_nobody_sees(eye):
     opacity = "layer", {"layer": "Bee", "opacity": 0.5}
     krita = ask(eye, plan("Done.", opacity, scope="anywhere"))
     assert krita.said[-1]["notes"] == [] and krita.said[-1]["edit"]
+
+
+def test_what_a_painting_replaces_is_told(eye):
+    _, t = start(eye)
+    before, d, notes = t.rgb, t.d, lambda: Partner.notes(None, t, [("speedpaint", {})], before)
+    for name in ("Colour", "Lines"):
+        t.hid.append(d.named(name).id)
+        d.set(d.named(name), visible=False)
+    assert notes() == [
+        "I hid your layers Colour and Lines, because the painting replaces them. They are still there."
+    ]
+    t.run("layer", {"layer": "Colour", "visible": True})  # a later step may think differently
+    assert notes() == ["I hid your layer Lines, because the painting replaces it. It is still there."]
+    t.run("layer", {"layer": "Lines", "visible": True})
+    assert notes() == ["The picture looks the same as before."]
 
 
 def test_a_message_that_is_still_being_written():
