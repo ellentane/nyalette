@@ -6,6 +6,7 @@ import copy
 import tempfile
 from collections import Counter
 from dataclasses import replace
+from itertools import takewhile
 from pathlib import Path
 
 import numpy as np
@@ -94,12 +95,28 @@ class FakeKrita:
         if x1 > x0 and y1 > y0:
             rgba[y0:y1, x0:x1] = new[y0 - y : y1 - y, x0 - x : x1 - x]
 
+    def with_all(self, id):
+        """a layer and everything in it"""
+        x = self.layer(id)
+        rest = self.work.layers[self.work.layers.index(x) + 1 :]
+        return [x, *takewhile(lambda y: y.depth > x.depth, rest)]
+
+    def insert(self, new, above):
+        """puts layers above another one and everything in it, or to the very bottom"""
+        at, depth = 0, 1
+        if above:
+            below = self.with_all(above)
+            at, depth = self.work.layers.index(below[-1]) + 1, below[0].depth
+        deeper = depth - new[0].depth
+        for x in new:
+            x.depth += deeper
+        self.work.layers[at:at] = new
+
     def do_add(self, name, above=""):
         new = scene.Layer(name, np.zeros((self.work.h, self.work.w, 4), np.uint8))
         self.files += 1
         new.id = f"new-{self.files}"
-        at = self.work.layers.index(self.layer(above)) + 1 if above else 0
-        self.work.layers.insert(at, new)
+        self.insert([new], above)
         return {"id": new.id}
 
     def do_set(self, id, name=None, opacity=None, visible=None, locked=None):
@@ -110,9 +127,9 @@ class FakeKrita:
         x.locked = x.locked if locked is None else locked
 
     def do_put(self, id, above=""):
-        x = self.layer(id)
-        self.work.layers.remove(x)
-        self.work.layers.insert(self.work.layers.index(self.layer(above)) + 1 if above else 0, x)
+        all = self.with_all(id)
+        self.work.layers = [x for x in self.work.layers if x not in all]
+        self.insert(all, above)
 
     def do_mark(self):
         self.marked = copy.deepcopy(self.work)

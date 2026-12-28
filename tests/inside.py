@@ -301,6 +301,12 @@ def look():
     return numbers(c.grabFramebuffer() if isinstance(c, QOpenGLWidget) else c.grab().toImage())
 
 
+def box(node, colour, x, y, w, h):
+    """a rectangle of one colour, #rrggbb or #aarrggbb, without an undo step"""
+    c = QColor(colour)
+    node.setPixelData(bytes([c.blue(), c.green(), c.red(), c.alpha()]) * (w * h), x, y, w, h)
+
+
 def paint(view, node, points, size=24, colour="#d03030", brush="b) Basic-5 Size"):
     """one stroke of yours, with your brush and one undo step"""
     view.setCurrentBrushPreset(app.resources("preset")[brush])

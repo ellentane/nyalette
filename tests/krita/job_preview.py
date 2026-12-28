@@ -2,17 +2,11 @@
 """The preview over the canvas looks exactly like the drawing after Keep, and gives way where you paint."""
 
 import numpy as np
-from PyQt6.QtGui import QColor
 
 from cases import Case, case, run_cases
-from inside import app, close, differences, look, paint, save, state, tabs, until
+from inside import app, box, close, differences, look, paint, save, state, tabs, until
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
-
-
-def box(node, colour, x, y, w, h):
-    c = QColor(colour)
-    node.setPixelData(bytes([c.blue(), c.green(), c.red(), c.alpha()]) * (w * h), x, y, w, h)
 
 
 class Over(Case):

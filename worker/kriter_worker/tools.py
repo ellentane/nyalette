@@ -266,11 +266,11 @@ class Tools:
         colours = stretch(new, self.d.k, rect)
         self.lay(layer, rect, np.dstack([colours * there, there]))
 
-    def lay(self, layer, rect, piece):
+    def lay(self, layer, rect, piece, blend="normal"):
         """puts a piece over what is on a layer"""
         if rect.empty:
             return
-        self.d.put(layer, rect, lay(piece, self.d.crop(layer, rect)))
+        self.d.put(layer, rect, lay(piece, self.d.crop(layer, rect), blend))
         self.touch(rect, piece[..., 3] > 0)
 
     def touch(self, rect, mask):
@@ -300,8 +300,9 @@ class Tools:
             to = middle + np.array(p["by"]) * [self.d.w, self.d.h]
             how = {k: v for k, v in p.items() if k != "by"}
             for x, (rect, piece) in pieces.items():
-                piece = piece * (x.opacity / 255) if x.opacity < 255 else piece
-                self.lay(new, *placed(piece, rect, middle, to, self.room, **how))
+                opacity, blend = self.d.look(x)
+                piece = piece * opacity if opacity < 1 else piece
+                self.lay(new, *placed(piece, rect, middle, to, self.room, **how), blend)
         return f"{len(places)} copies of {what} on layer {new.name!r}"
 
     def move(self, what, box=None, layer=None, by=None, **how):
@@ -369,8 +370,9 @@ class Tools:
     def only_shades(self, found, layer):
         """does this layer just darken or light up what the object has on others? Then the others get the new
         colour, and their light and shadow follow by themselves"""
-        if layer.blend == "normal" or layer.blend.startswith(("color", "hue")):
+        blend = {x: self.d.look(x)[1] for x in found.masks}
+        if blend[layer] == "normal" or blend[layer].startswith(("color", "hue")):
             return False
-        below = [self.d.small(x)[..., 3] > 127 for x in found.masks if x.blend == "normal"]
+        below = [self.d.small(x)[..., 3] > 127 for x in found.masks if blend[x] == "normal"]
         mask = found.masks[layer]
         return bool(below) and (np.any(below, 0) & mask).sum() > mask.sum() / 2

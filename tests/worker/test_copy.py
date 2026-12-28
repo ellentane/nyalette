@@ -6,6 +6,7 @@ import pytest
 from start import BEE, FLOWER, shifted, start, untouched
 
 import scene
+from kriter_worker.pixels import lay
 from kriter_worker.tools import short
 
 
@@ -75,6 +76,43 @@ def test_a_faint_layer_gives_a_faint_copy(eye):
     t.run("copy", {"what": "bee", "box": BEE, "places": [{"by": [0, 0.5]}]})
     want = shifted(krita.start["Bee"].rgba, 0, 600)[..., 3] * (128 / 255)
     assert np.abs(krita.work.layers[-1].rgba[..., 3] - want).max() <= 0.51
+
+
+def test_a_copy_looks_like_the_object(eye):
+    """with a shadow that multiplies, and with the settings of the group it is in"""
+    d = scene.Drawing(1000, 600)
+    d.layer("Paper").rgba[:] = 255
+    ball = scene.ring(260, 300, 120, 120)
+    scene.fill(d.layer("Ball"), ball, (230, 120, 60))
+    scene.fill(d.layer("Shade", blend="multiply", opacity=0.8), scene.ring(300, 340, 60, 50), (150, 140, 200))
+    scene.stroke(d.layer("Lines"), ball, 8, closed=True)
+    d.layers[2].rgba[200:260, 300:330] = (90, 200, 120, 160)  # half transparent, partly over the edge
+    krita, t = start(eye, d)
+    t.run("copy", {"what": "ball", "box": [0.13, 0.28, 0.39, 0.72], "places": [{"by": [0.4, 0]}]})
+    now = scene.flat(krita.work).astype(int)
+    old, new = now[160:440, 120:400], now[160:440, 520:800]
+    assert (old[:12] == 255).all()  # there is some paper around it
+    assert np.abs(old - new).max() <= 2
+
+
+@pytest.mark.parametrize(("blend", "shows"), [("multiply", True), ("screen", False)])
+def test_what_lies_beside_the_object(blend, shows):
+    """on white paper a shadow shows, and light doesn't"""
+    piece, below = np.full((1, 2, 4), (100, 50, 0, 0.5), np.float32), np.zeros((1, 2, 4), np.uint8)
+    below[0, 0] = 60, 60, 60, 255
+    on, beside = lay(piece, below, blend)[0]
+    assert (on != below[0, 0]).any() and on[3] == 255
+    assert tuple(beside) == ((200, 100, 0, 128) if shows else (0, 0, 0, 0))
+
+
+def test_a_faint_group_gives_a_faint_copy(eye):
+    d = scene.read(scene.make("flower"))
+    d.group("Insects", "Bee")
+    d["Insects"].opacity = 0.5
+    krita, t = start(eye, d)
+    t.run("copy", {"what": "the bee", "box": BEE, "places": [{"by": [0.1, 0.4]}]})
+    old, new = (x.rgba[..., 3].astype(int) for x in (d["Bee"], krita.work.layers[-1]))
+    assert np.abs(new[480:, 160:] - old[:-480, :-160] * 0.5).max() <= 1
 
 
 def test_hidden_layers_are_not_part_of_it(eye):

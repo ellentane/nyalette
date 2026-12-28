@@ -140,6 +140,15 @@ class Drawing:
         before = self.layers[: self.layers.index(layer)]
         return next((x for x in reversed(before) if x.depth < layer.depth), None)
 
+    def look(self, layer):
+        """its opacity, from 0 to 1, and how it mixes with what is below, both together with its groups"""
+        opacity, blend = 1.0, "normal"
+        while layer:
+            opacity *= layer.opacity / 255
+            blend = layer.blend if blend == "normal" else blend
+            layer = self.group(layer)
+        return opacity, blend
+
     def within(self, layer):
         """the paint layers of a group, or the layer itself"""
         rest = self.layers[self.layers.index(layer) + 1 :]

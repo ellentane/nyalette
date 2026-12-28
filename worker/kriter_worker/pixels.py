@@ -41,12 +41,34 @@ def stretch(small, step, rect):
     return out
 
 
-def lay(piece, below):
-    """a piece of light over 8-bit pixels. Where the piece has nothing, the pixels stay exactly as they are"""
-    top = piece[..., 3]
-    rest = below[..., 3].astype(np.float32) / 255 * (1 - top)
+# What Krita makes of two colours that lie on each other: a is below, b above, both from 0 to 1. These are the
+# modes in which light and shadow are usually painted
+BLENDS = {
+    "multiply": lambda a, b: a * b,
+    "screen": lambda a, b: a + b - a * b,
+    "add": lambda a, b: a + b,
+    "linear_dodge": lambda a, b: a + b,
+    "darken": np.minimum,
+    "lighten": np.maximum,
+    "overlay": lambda a, b: np.where(a > 0.5, 1 - 2 * (1 - a) * (1 - b), 2 * a * b),
+    "soft_light": lambda a, b: a + (2 * b - 1) * np.where(b > 0.5, np.sqrt(a) - a, a - a * a),
+}
+
+
+def lay(piece, below, blend="normal"):
+    """a piece of light over 8-bit pixels. Where the piece has nothing, the pixels stay exactly as they are.
+    Where there is nothing below, it becomes what it would be on white paper: a shadow, or no light at all"""
+    top, under = piece[..., 3], below[..., 3].astype(np.float32) / 255
+    above = piece[..., :3]
+    if blend in BLENDS:
+        b = above / np.maximum(255 * top, 1e-3)[..., None]
+        if blend not in ("multiply", "darken"):
+            above, top = above * under[..., None], top * under
+        mixed = BLENDS[blend](below[..., :3].astype(np.float32) / 255, b.clip(0, 1)).clip(0, 1)
+        above = above * (1 - under)[..., None] + 255 * mixed * (top * under)[..., None]
+    rest = under * (1 - top)
     alpha = top + rest
-    colour = (piece[..., :3] + below[..., :3] * rest[..., None]) / np.maximum(alpha, 1e-6)[..., None]
+    colour = (above + below[..., :3] * rest[..., None]) / np.maximum(alpha, 1e-6)[..., None]
     out = np.dstack([colour, alpha * 255]).round().clip(0, 255).astype(np.uint8)
     nothing = top <= 0.002
     out[nothing] = below[nothing]
