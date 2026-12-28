@@ -6,6 +6,7 @@ are taken back, and the model may correct itself once.
 """
 
 import io
+import itertools
 import json
 import re
 import threading
@@ -177,13 +178,16 @@ class Steps:
         """a line that gets its tick when the block is over. A block that fails takes its line away"""
         n, self.n = self.n, self.n + 1
         line = {"n": n, "text": text, "more": more}
-        self.krita.tell("step", **line, done=False)
+        self.show(line)
         try:
             yield line
         except BaseException:
             self.back(n)
             raise
-        self.krita.tell("step", **line, done=True)
+        self.show(line, done=True)
+
+    def show(self, line, done=False):
+        self.krita.tell("step", **line, done=done)
 
     def back(self, n):
         self.n = n
@@ -251,12 +255,17 @@ class Partner:
         return plan
 
     def carry_out(self, tools, steps, plan):
-        for i, (name, args) in enumerate(plan):
-            try:
-                with steps.on(doing(name, args)):
-                    tools.run(name, args)
-            except (ValueError, Refused) as e:
-                raise Wrong(f"Step {i + 1} ({name}) failed: {e}", e) from None
+        """steps that would read the same share a line, which counts them"""
+        for text, same in itertools.groupby(enumerate(plan, 1), lambda x: doing(*x[1])):
+            with steps.on(text) as line:
+                for times, (i, (name, args)) in enumerate(same, 1):
+                    if times > 1:
+                        line["more"] = f"{times} times"
+                        steps.show(line)
+                    try:
+                        tools.run(name, args)
+                    except (ValueError, Refused) as e:
+                        raise Wrong(f"Step {i} ({name}) failed: {e}", e) from None
 
     def keep_promise(self, tools, steps):
         with steps.on("Checking that nothing else changed"):
