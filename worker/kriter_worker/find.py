@@ -9,14 +9,12 @@ numbers of pixels here are for the smaller version of a drawing, with at most 3,
 import threading
 
 import numpy as np
-import onnxruntime
 from PIL import Image
 from scipy import ndimage as ndi
 
 from . import models
 
 EIGHT = np.ones((3, 3), bool)  # a pixel has eight neighbours
-THREADS = 4  # more isn't faster when Krita and other programs are busy as well
 SIDE = 1024  # the size in which SAM looks at a picture
 MEAN, SPREAD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])
 
@@ -38,12 +36,8 @@ class Eye:
     def _open(self):
         if self.encoder:
             return
-        options = onnxruntime.SessionOptions()
-        options.intra_op_num_threads = THREADS
         self.decoder, self.encoder = (
-            onnxruntime.InferenceSession(
-                str(models.path("sam2.1-small", f"{part}.onnx")), options, providers=["CPUExecutionProvider"]
-            )
+            models.start("sam2.1-small", f"{part}.onnx")
             for part in ("prompt_encoder_mask_decoder", "vision_encoder")
         )
 

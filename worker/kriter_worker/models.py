@@ -7,8 +7,11 @@ import os
 import urllib.request
 from pathlib import Path
 
+import onnxruntime
+
 from .talk import Sorry
 
+THREADS = 4  # more isn't faster when Krita and other programs are busy as well
 LIST = Path(__file__).with_name("models.json")
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "kriter"
 
@@ -33,6 +36,15 @@ def path(model, file) -> Path:
     if not p.exists():
         raise Sorry("A file that Kriter needs to find things in a drawing is missing. Run install.py again.")
     return p
+
+
+def start(model, file):
+    """a model, ready to run"""
+    options = onnxruntime.SessionOptions()
+    options.intra_op_num_threads = THREADS
+    options.log_severity_level = 3  # errors only
+    options.enable_cpu_mem_arena = False  # it would keep more than a gigabyte for the next time
+    return onnxruntime.InferenceSession(str(path(model, file)), options, providers=["CPUExecutionProvider"])
 
 
 def fetch(say=print, only=None):

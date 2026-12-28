@@ -1,4 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -111,3 +116,21 @@ def test_the_model_sees_a_bee(eye):
     ys, xs = np.nonzero(bee)
     outline = eye.outline(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
     assert (outline & bee).sum() / (outline | bee).sum() > 0.85
+
+
+LOOK = """
+import numpy as np
+from kriter_worker.find import Eye
+def used():
+    lines = open("/proc/self/status").read().splitlines()
+    return int(next(x for x in lines if x.startswith("VmRSS")).split()[1]) // 1024
+before, eye = used(), Eye()
+eye.outline(np.zeros((600, 800, 3), np.uint8), [100, 100, 300, 300])
+print(used() - before)
+"""
+
+
+def test_it_gives_memory_back(eye):
+    around = {**os.environ, "PYTHONPATH": str(Path(find.__file__).parents[1])}
+    r = subprocess.run([sys.executable, "-c", LOOK], env=around, capture_output=True, text=True, check=True)
+    assert int(r.stdout) < 700  # megabytes, for as long as Krita is open
