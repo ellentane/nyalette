@@ -190,12 +190,33 @@ def large(d: Drawing, times=3) -> Drawing:
     return big
 
 
+def page() -> Drawing:
+    """A4 for print, at 600 dpi: the flower four times as large, on paper with grain, with shading over it"""
+    d, small, grain = Drawing(7016, 4961), flower(), np.random.default_rng(1)
+
+    def full(layer, top, bottom):
+        fall = np.linspace(top, bottom, d.h).round().astype(np.int16)[:, None]
+        layer.rgba[..., :3] = (fall + grain.integers(-4, 5, (d.h, d.w, 1), np.int16)).clip(0, 255)
+        layer.rgba[..., 3] = 255
+
+    full(d.layer("Paper", locked=True), (250, 249, 244), (244, 240, 232))
+    for name in ("Colour", "Shading", "Lines", "Bee"):
+        if name == "Shading":
+            full(d.layer(name, opacity=0.35, blend="multiply"), (255, 250, 240), (170, 160, 200))
+        else:
+            big = small[name].rgba.repeat(4, 0).repeat(4, 1)
+            d.layer(name).rgba[80 : 80 + big.shape[0], 308 : 308 + big.shape[1]] = big
+    stroke(d.layer("Notes"), [(200, 700), (500, 620), (800, 720), (1100, 640)], 12)
+    return d
+
+
 SCENES = {
     "flower": flower,
     "flower-half": lambda: half(flower()),
     "flower-large": lambda: large(flower()),
     "meadow": meadow,
     "meadow-without": lambda: meadow(False),
+    "page": page,
 }
 
 

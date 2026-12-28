@@ -34,6 +34,13 @@ python3 helper/build.py ~/.cache/kriter/tests/helper    # again after every chan
 uv run pytest -n 3
 ```
 
+Two longer ones are started by hand. The first makes hundreds of edits while somebody paints. The second measures how long Krita and the pen have to wait on a page for print, and nothing else may run at the same time.
+
+```
+uv run python tests/endurance.py
+uv run python tests/pauses.py
+```
+
 ## Licence
 
 GPL-3.0-or-later, like Krita itself.

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 import scene
 from kriter_worker.ask import Partner
 from kriter_worker.find import Eye
-from kriter_worker.pictures import Pictures
+from kriter_worker.pictures import Pictures, fitting
 from kriter_worker.talk import Krita
 from script import Script, plan
 
@@ -59,7 +59,7 @@ class Imagined(Pictures):
     """an image model that only knows a house on a hill"""
 
     def _make(self, words, w, h, like, paper):
-        return scene.house(w, h)[0]
+        return scene.house(*fitting(w, h))[0]  # it makes none larger than that
 
 
 said = []
