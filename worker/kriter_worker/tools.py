@@ -2,6 +2,7 @@
 """What the model may do to the hidden copy. It says which object and what should happen; finding the exact
 pixels and changing them is done here. Coordinates are fractions of the picture."""
 
+import re
 from dataclasses import dataclass
 
 import numpy as np
@@ -81,6 +82,7 @@ def check(value, schema, name="args"):
 def short(what, most=40):
     """a name for a layer from the model's description of an object"""
     what = what.split(",")[0].split("(")[0].strip()
+    what = re.sub(r" (on|in|from|of) (the )?(\S+ )?layer\b.*", "", what, flags=re.I)  # you see where it is
     for start in ("the ", "a ", "an ", "entire ", "complete ", "whole "):
         if what.lower().startswith(start):
             what = what[len(start) :]

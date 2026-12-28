@@ -158,7 +158,17 @@ def test_unknown_tools_are_refused():
         t.run("explode", {})
 
 
-def test_short_names():
-    assert short("the complete pencil eye, including its eyebrow, lashes") == "pencil eye"
-    assert short("Entire butterfly (left)") == "butterfly"
-    assert len(short("very " * 30)) <= 40
+@pytest.mark.parametrize(
+    ("said", "name"),
+    [
+        ("the complete pencil eye, including its eyebrow, lashes", "pencil eye"),
+        ("Entire butterfly (left)", "butterfly"),
+        ("the bee on the Bee layer", "bee"),
+        ("The apple in the bowl (left)", "apple in the bowl"),
+        ("entire flower from layer 'Lines'", "flower"),
+        ("a very long description of a thing that nobody reads", "very long description of a thing that"),
+        ("the layer", "layer"),
+    ],
+)
+def test_names_are_short(said, name):
+    assert short(said) == name
