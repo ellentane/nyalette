@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import ndimage as ndi
 
-from . import find, pen
+from . import checks, find, pen
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
 from .pixels import colour as colour_of
@@ -199,6 +199,7 @@ def short(what, most=40):
 
 
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
+NAMING = {"remove", "copy", "move", "recolour"}  # tools whose steps name an object
 
 DOING = {
     "remove": "Removing the {what}",
@@ -237,8 +238,10 @@ class Found:
 class Tools:
     def __init__(self, drawing: Drawing, eye):
         self.d, self.eye = drawing, eye
-        self.area = np.zeros(drawing.shape, bool)  # where this edit was allowed to change something
+        self.area = np.zeros(drawing.shape, bool)  # where the objects that the steps name are, or were
         self.holes = {}  # {layer: where something was taken away}, for repairs
+        self.taken = []  # what was removed: (its name, the picture before, where it was)
+        self.left = []  # the names of those that can still be seen
         side = max(drawing.w, drawing.h) // 2
         self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
         self.seen = None, None
@@ -248,14 +251,17 @@ class Tools:
         if name not in SPEC:
             raise ValueError(f"there is no tool {name!r}, only {list(SPEC)}")
         check(args, SPEC[name][1])
-        area, holes = self.area.copy(), dict(self.holes)
+        area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left
         self.d.mark()
         try:
-            return getattr(self, name)(**args)
+            said = getattr(self, name)(**args)
         except Exception:
             self.d.back()
-            self.area, self.holes = area, holes
+            self.area, (self.holes, self.taken, self.left) = area, before
             raise
+        if name not in NAMING and "only_on" not in args:
+            self.area = area  # drawing somewhere doesn't make it a part of the object
+        return said
 
     # ---- finding
     @property
@@ -295,6 +301,7 @@ class Tools:
                     found.masks[x] = mask
         if not found.masks:
             raise ValueError("nothing drawn was found in that box")
+        self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
 
     def body(self, box):
@@ -338,7 +345,6 @@ class Tools:
         for x, mask in found.masks.items():
             hole = mask | found.outline if gone else mask
             self.holes[x] = self.holes.get(x, False) | hole
-            self.area |= hole
             if x in found.painted:
                 self.paint_over(x, find.wider(mask, round(max(mask.shape) / find.DOTS)))
                 continue
@@ -362,7 +368,7 @@ class Tools:
         self.touch(rect, piece[..., 3] > 0)
 
     def touch(self, rect, mask):
-        """remembers where this edit may have changed something"""
+        """remembers where the object is now"""
         inside = rect.both(self.d.all)
         ys, xs = np.nonzero(mask[inside.moved(-rect.x0, -rect.y0).cut])
         self.area[(ys + inside.y0) // self.d.k, (xs + inside.x0) // self.d.k] = True
@@ -389,9 +395,11 @@ class Tools:
 
     # ---- the tools
     def remove(self, what, box, layer=None, mend=None):
-        found = self.find(box, layer)
+        before, found = self.rgb, self.find(box, layer)
         self.free(found.masks)
         self.cut(found, gone=True)
+        self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
+        self.left = [name for name, was, there in self.taken if checks.still_there(was, self.rgb, there)]
         said = f"removed {what} from {', '.join(x.name for x in found.masks)}"
         if mend:
             layer = max(reversed(found.masks), key=lambda x: self.cut_lines(found, x))
@@ -531,19 +539,16 @@ class Tools:
         between(size, 0, 0.2, "size")
         between(opacity, 0.004, 1, "opacity")
         red, green, blue = colour_of(colour).astype(int)
-        lines, size, k = self.lines(strokes, follow), max(1, size * self.d.w), self.d.k
-        reached, hole = pen.reached([x / k for x in lines], size / k, self.d.shape), self.holes.get(layer)
+        lines, size, hole = self.lines(strokes, follow), max(1, size * self.d.w), self.holes.get(layer)
         before = []
         if hole is not None:
             before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
-            reached &= hole
         self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
         for part, old in before:
             new, inside = np.zeros((part.h, part.w, 1), bool), part.both(self.d.all)
             if not inside.empty:
                 new[inside.moved(-part.x0, -part.y0).cut] = self.d.enlarge(hole, inside)[..., None]
             self.d.put(layer, part, np.where(new, self.d.crop(layer, part), old))
-        self.area |= reached
         return len(lines)
 
     def lines(self, texts, follow):
@@ -574,7 +579,6 @@ class Tools:
             rgba[..., 3] = (there * 255).round()
             rgba[rgba[..., 3] > 0, :3] = GUIDE_COLOUR
             self.d.put(layer, part, rgba)
-            self.touch(part, rgba[..., 3] > 0)
         self.d.set(layer, locked=True)
         many = "a vanishing point" if len(points) == 1 else f"{len(points)} vanishing points"
         return f"{many} that the pen snaps to, and a layer with guide lines"

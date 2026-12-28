@@ -14,6 +14,7 @@ from contextlib import contextmanager
 
 from PIL import Image
 
+from . import checks
 from .drawing import Drawing
 from .talk import Refused, Sorry
 from .tools import SPEC, Tools, doing
@@ -74,6 +75,20 @@ KINDS = {
     "KisSelectionMask": "selectionmask",
     "KisColorizeMask": "colorizemask",
 }
+
+
+PROMISE = (
+    "You promised scope object, but this would also change: {other}. If they want that, send scope anywhere. "
+    "If not, leave it out."
+)
+
+
+class Wrong(Exception):
+    """the plan doesn't work. The text is for the model, `why` for the person"""
+
+    def __init__(self, text, why):
+        super().__init__(text)
+        self.why = why
 
 
 def instructions():
@@ -197,20 +212,24 @@ class Partner:
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
-            words, _, plan = self.think(krita, steps, said, sent)
+            words, scope, plan = self.think(krita, steps, said, sent)
             first = steps.n
-            wrong = self.carry_out(krita, tools, steps, plan)
-            if not wrong:
+            try:
+                self.carry_out(tools, steps, plan)
+                if plan and scope == "object":
+                    self.keep_promise(tools, steps)
                 break
+            except Wrong as e:
+                wrong = e
             krita.tell("words", text="")  # it said what it has done, and that isn't true
             if not left:
-                raise Sorry(f"I tried it twice, and it didn't work: {wrong}. Try it in other words.")
+                raise Sorry(f"I tried it twice, and it didn't work: {wrong.why}. Try it in other words.")
             drawing.restart()
             tools = Tools(drawing, self.eye)
             steps.back(first)
             said = f"{wrong}\nNothing was changed. Send the whole corrected answer again."
             sent = None  # it has seen the picture
-        krita.tell("done", message=words, edit=bool(plan), notes=[])
+        krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, picture))
 
     def think(self, krita, steps, said, picture):
         start = time.monotonic()
@@ -229,12 +248,25 @@ class Partner:
         krita.tell("words", text=plan[0])
         return plan
 
-    def carry_out(self, krita, tools, steps, plan):
-        """returns what went wrong, in words for the model"""
+    def carry_out(self, tools, steps, plan):
         for i, (name, args) in enumerate(plan):
             try:
                 with steps.on(doing(name, args)):
                     tools.run(name, args)
             except (ValueError, Refused) as e:
-                return f"Step {i + 1} ({name}) failed: {e}"
-        return ""
+                raise Wrong(f"Step {i + 1} ({name}) failed: {e}", e) from None
+
+    def keep_promise(self, tools, steps):
+        with steps.on("Checking that nothing else changed"):
+            if other := checks.outside(tools.d, tools.area):
+                why = "it would have changed more than what you asked for"
+                raise Wrong(PROMISE.format(other=", ".join(other)), why)
+
+    def notes(self, tools, plan, before):
+        """what the person should know about the result before they decide"""
+        names = all(name == "layer" and not {"opacity", "visible", "put"} & set(args) for name, args in plan)
+        if names:  # nobody expects to see any of this in the picture
+            return []
+        if not checks.visible(before, tools.rgb):
+            return ["The picture looks the same as before."]
+        return [f"Some of the {what} may still be there." for what in tools.left]

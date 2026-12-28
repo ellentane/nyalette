@@ -4,7 +4,6 @@
 import re
 
 import numpy as np
-from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 STEP = 4  # pixels from one point of a smooth line to the next
@@ -92,15 +91,3 @@ def follow(line, dark, reach):
         return line
     moved = line[:, :2] + ndi.gaussian_filter1d(away[way], 2, mode="nearest")[:, None] * aside
     return np.column_stack([ndi.gaussian_filter1d(moved, 1.5, axis=0, mode="nearest"), line[:, 2]])
-
-
-def reached(lines, size, shape):
-    """where these lines, `size` pixels wide, may have left something, as a mask"""
-    image = Image.new("1", shape[::-1])
-    draw, half = ImageDraw.Draw(image), size / 2 + 2
-    for line in lines:
-        points = [tuple(p) for p in line[:, :2].tolist()]
-        draw.line(points, fill=1, width=int(2 * half) + 1, joint="curve")
-        for x, y in points[:: max(1, len(points) - 1)]:
-            draw.ellipse((x - half, y - half, x + half, y + half), fill=1)
-    return np.array(image)

@@ -52,6 +52,7 @@ def ask_see_keep(t):
         "+ Looking at the drawing",
         "+ Thinking",
         "+ Copying the bee",
+        "+ Checking that nothing else changed",
         "I copied the bee.",
     ]
     t.check(t.reads() == want, f"{t.reads()}")
@@ -394,6 +395,8 @@ def words_only_and_mistakes(t):
     yield from t.ask("copy the moon", then="idle")
     t.check("tried it twice" in t.reads()[-1], f"{t.reads()}")
     t.check("Done." not in t.reads(), f"it says that it has done what it hasn't: {t.reads()}")
+    yield from t.ask("only the bee", then="idle")
+    t.check("changed more than what you asked for" in t.reads()[-1], f"{t.reads()}")
     yield from t.ask("go wrong", then="idle")
     t.check("went wrong" in t.reads()[-1], f"{t.reads()}")
     yield from t.ask("die", then="idle")

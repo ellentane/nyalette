@@ -50,7 +50,7 @@ def test_reading_back_gives_what_was_written():
         d.put(lines, Rect(50, 20, 97, 51), new)
         assert (d.crop(lines, Rect(50, 20, 97, 51)) == new).all()
         assert (d.crop(lines, Rect(40, 52, 50, 60)) == (10, 20, 30, 200)).all()
-        assert (d.crop(lines, Rect(40, 30, 50, 40), of="start") == (10, 20, 30, 200)).all()
+        assert (d.crop(lines, Rect(40, 30, 50, 40), of="before") == (10, 20, 30, 200)).all()
         assert not list(krita.folder.iterdir()), "files are left behind"
 
 

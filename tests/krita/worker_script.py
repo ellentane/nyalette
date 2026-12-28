@@ -23,6 +23,7 @@ def copy(*by):
 
 
 NOTHING_THERE = "copy", {**copy(0.1, 0)[1], "box": [0.02, 0.9, 0.08, 0.98]}
+ELSEWHERE = "layer", {"layer": "Lines", "opacity": 0.4}
 ANSWERS = {
     "copy the bee": plan("I copied the bee.", copy(0.1, 0.5)),
     "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
@@ -30,6 +31,7 @@ ANSWERS = {
     "what is it?": plan("It is a flower with a bee."),
     "copy the moon": plan("Done.", NOTHING_THERE),
     "copy both": plan("Done.", copy(-0.62, 0.55), NOTHING_THERE),
+    "only the bee": plan("Done.", copy(0.1, 0.5), ELSEWHERE),
 }
 
 
@@ -49,11 +51,17 @@ class Brain(Script):
         return super().ask(text, picture, schema, words)
 
 
+said = []
+
+
 def answer(text):
-    asked = text.rsplit("They ask: ", 1)[-1]
+    """whoever only hears what was wrong says the same again"""
+    _, new, asked = text.rpartition("They ask: ")
     if asked == "carry it out":
-        return plan("Done.", *json.loads((OUT / "steps.json").read_text()), scope="anywhere")
-    return ANSWERS.get(asked, ANSWERS["copy the moon"])
+        said.append(plan("Done.", *json.loads((OUT / "steps.json").read_text()), scope="anywhere"))
+    elif new:
+        said.append(ANSWERS[asked])
+    return said[-1]
 
 
 partner = Partner(Brain(answer, pause=0.01), Eye())

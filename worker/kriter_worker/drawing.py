@@ -103,6 +103,12 @@ class Layer:
     plain: bool  # a paint layer whose pixels can be read and written
     fresh: bool  # this edit has added it
 
+    @classmethod
+    def of(cls, row):
+        """as Krita describes it"""
+        left, top, w, h = row["bounds"]
+        return cls(**row | {"bounds": Rect(left, top, left + w, top + h)})
+
     def __eq__(self, other):
         return isinstance(other, Layer) and self.id == other.id
 
@@ -113,7 +119,7 @@ class Layer:
 class Drawing:
     def __init__(self, krita):
         self.krita = krita
-        self.seen = {}  # small versions: (id of the layer or "" for the picture, "work" or "start") -> pixels
+        self.seen = {}  # small versions: (id of a layer, or "" for the picture; "work" or "before")
         self.names = itertools.count()
         self.saved = None
         self.refresh()
@@ -123,10 +129,11 @@ class Drawing:
         s = self.krita.do("state")
         self.w, self.h, self.active = s["w"], s["h"], s["active"]
         self.k = max(1, math.ceil(max(self.w, self.h) / LONG))
-        self.layers = []
-        for x in s["layers"]:
-            left, top, w, h = x.pop("bounds")
-            self.layers.append(Layer(**x, bounds=Rect(left, top, left + w, top + h)))
+        self.layers = [Layer.of(x) for x in s["layers"]]
+
+    def before(self):
+        """the layers as they were before this request"""
+        return [Layer.of(x) for x in self.krita.do("state", of="before")["layers"]]
 
     @property
     def all(self):
@@ -190,7 +197,7 @@ class Drawing:
                 part = Rect(b.x0 // k * k, b.y0 // k * k, -(-b.x1 // k) * k, -(-b.y1 // k) * k).both(self.all)
             if not part.empty:
                 s = Rect(*(v // self.k for v in part[:2]), *(-(-v // self.k) for v in part[2:]))
-                out[s.cut] = self._read(key[0], part, self.k, of)
+                out[s.cut] = self.read(layer, part, self.k, of)
             out.flags.writeable = False
             self.seen[key] = out
         return self.seen[key]
@@ -199,9 +206,11 @@ class Drawing:
         """a part of a layer in full size. It may lie outside the picture, where layers go on"""
         if self.k == 1 and rect == rect.both(self.all):
             return self.small(layer, of)[rect.cut].copy()
-        return self._read(layer.id if layer else "", rect, 1, of)
+        return self.read(layer, rect, 1, of)
 
-    def _read(self, id, rect, step, of):
+    def read(self, layer, rect, step=1, of="work"):
+        """the same straight from Krita, without what is remembered here"""
+        id = layer.id if layer else ""
         file = Path(self.krita.do("read", id=id, rect=rect.wire, step=step, of=of)["file"])
         try:
             pixels = np.fromfile(file, np.uint8)
@@ -310,7 +319,7 @@ class Drawing:
         self.refresh()
 
     def edited(self):
-        """what differs from the start: {layer: [parts]}"""
+        """what this request has painted so far: {layer: [parts]}"""
         layers = self.krita.do("changed")["layers"]
         return {
             self.layer(id): [Rect(x, y, x + w, y + h) for x, y, w, h in parts] for id, parts in layers.items()

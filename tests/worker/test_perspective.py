@@ -52,7 +52,6 @@ def test_two_points_outside(eye):
     assert 180 <= alpha.max() <= 191
     far, faint = compare(alpha, [(x, y, a) for x, y in krita.work.guides for a in directions(x, y)])
     assert far < 1.4 and faint > 60
-    assert (t.area == (alpha > 0)).all()
 
 
 def test_a_point_inside(eye):
@@ -94,7 +93,6 @@ def test_a_large_drawing(eye, monkeypatch):
     assert u.d.k == 2
     u.run("perspective", {"points": [LEFT, INSIDE]})
     assert (guide(krita).rgba == guide(small).rgba).all() and small.work.guides == krita.work.guides
-    assert (u.d.enlarge(u.area, u.d.all) | ~t.area).all()
 
 
 @pytest.mark.parametrize(

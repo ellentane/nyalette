@@ -46,7 +46,12 @@ def lines(krita):
 
 def test_a_request(eye):
     krita = ask(eye, plan("I copied the bee.", COPY))
-    assert lines(krita) == [("Looking at the drawing", True), ("Thinking", True), ("Copying the bee", True)]
+    assert lines(krita) == [
+        ("Looking at the drawing", True),
+        ("Thinking", True),
+        ("Copying the bee", True),
+        ("Checking that nothing else changed", True),
+    ]
     assert krita.said[-1] == {
         "what": "done",
         "message": "I copied the bee.",
@@ -64,6 +69,7 @@ def test_a_request(eye):
 def test_only_an_answer(eye):
     krita = ask(eye, plan("It is a flower."))
     assert krita.said[-1]["edit"] is False
+    assert lines(krita)[-1] == ("Thinking", True)
     assert krita.work.layers[-1].name == krita.start.layers[-1].name
 
 
@@ -71,7 +77,7 @@ def test_a_step_that_fails_is_told_once(eye):
     krita = ask(eye, plan("Done.", COPY, NOTHING), plan("I copied the bee.", COPY))
     assert [x.name for x in krita.work.layers].count("Copy of bee") == 1
     assert krita.said[-1]["message"] == "I copied the bee."
-    assert [text for text, _ in lines(krita)][1:] == ["Thinking", "Thinking again", "Copying the bee"]
+    assert [text for text, _ in lines(krita)][1:4] == ["Thinking", "Thinking again", "Copying the bee"]
     asked, picture = krita.brain.asked[1]
     assert asked.startswith("Step 2 (copy) failed: nothing drawn was found in that box\nNothing was changed.")
     assert picture is None and krita.brain.begun == 1
@@ -79,7 +85,7 @@ def test_a_step_that_fails_is_told_once(eye):
 
 def test_a_step_that_fails_twice(eye):
     krita = flower()
-    with pytest.raises(Sorry, match=r"tried it twice.*nothing drawn was found"):
+    with pytest.raises(Sorry, match=r"twice, and it didn't work: nothing drawn was found in that box\. Try"):
         ask(eye, plan("Done.", NOTHING), plan("Done.", NOTHING), krita=krita)
     assert [m["text"] for m in krita.said if m["what"] == "words"][-1] == "", "it still says that it is done"
 
@@ -94,6 +100,73 @@ def test_a_tool_that_does_not_exist(eye):
     krita = ask(eye, plan("Done.", ("erase", {"what": "x"})), plan("I copied the bee.", COPY))
     assert "there is no tool 'erase'" in krita.brain.asked[1][0]
     assert krita.said[-1]["edit"]
+
+
+INK = {"brush": "ink", "size": 0.004, "colour": "#203040", "strokes": ["100,950,9 900,950,9"]}
+LINE = "draw", {"layer": "Ink", **INK}
+
+
+def test_a_broken_promise(eye):
+    """the model hears about it once"""
+    krita = ask(eye, plan("Done.", COPY, LINE), plan("I copied the bee.", COPY))
+    asked, _ = krita.brain.asked[1]
+    assert asked.startswith(
+        "You promised scope object, but this would also change: what is drawn on 'Ink'. If they want that, "
+        "send scope anywhere. If not, leave it out.\nNothing was changed."
+    )
+    assert [x.name for x in krita.work.layers][-1] == "Copy of bee"
+    assert [text for text, _ in lines(krita)][2:] == [
+        "Thinking again",
+        "Copying the bee",
+        "Checking that nothing else changed",
+    ]
+    assert krita.said[-1]["message"] == "I copied the bee."
+
+
+def test_a_promise_about_a_change(eye):
+    """it is about what you saw before, not about your drawing without the edit"""
+    krita = ask(eye, plan("Done.", COPY))
+    krita.go_on()
+    ask(eye, plan("There are two now.", COPY), krita=krita, change=True)
+    assert len(krita.brain.asked) == 1 and krita.said[-1]["message"] == "There are two now."
+    assert [x.name for x in krita.work.layers].count("Copy of bee") == 2
+    krita.go_on()
+    ask(eye, plan("Done.", COPY, LINE), plan("Three.", COPY), krita=krita, change=True)
+    assert "would also change: what is drawn on 'Ink'." in krita.brain.asked[1][0]
+    assert [x.name for x in krita.work.layers].count("Copy of bee") == 3
+
+
+def test_a_line_that_was_promised_to_nobody(eye):
+    krita = ask(eye, plan("Done.", COPY, LINE, scope="anywhere"))
+    assert len(krita.brain.asked) == 1 and krita.said[-1]["edit"]
+    assert lines(krita)[-1] == ("Drawing on Ink", True)
+
+
+def test_a_promise_that_is_broken_twice(eye):
+    krita = flower()
+    with pytest.raises(Sorry, match=r"didn't work: it would have changed more than what you asked for\. Try"):
+        ask(eye, plan("Done.", COPY, LINE), plan("Done.", COPY, LINE), krita=krita)
+
+
+def test_what_is_left_is_told(eye):
+    d = scene.read(scene.make("flower"))
+    d["Lines"].type = "KisShapeLayer"
+    remove = "remove", {"what": "the pink flower", "box": [0.21, 0.11, 0.565, 0.905]}
+    krita = ask(eye, plan("The flower is gone.", remove), krita=FakeKrita(d))
+    assert krita.said[-1]["notes"] == ["Some of the pink flower may still be there."]
+
+
+def test_a_change_that_nobody_sees(eye):
+    under = "draw", {"layer": "Hidden", **INK}
+    down = "layer", {"layer": "Hidden", "put": "bottom"}
+    krita = ask(eye, plan("Done.", under, down, scope="anywhere"))
+    assert krita.said[-1]["notes"] == ["The picture looks the same as before."]
+    name = "layer", {"layer": "Bee", "rename": "Biene", "locked": True}
+    krita = ask(eye, plan("Done.", name))
+    assert krita.said[-1]["notes"] == [] and krita.said[-1]["edit"], "nobody expects to see a name"
+    opacity = "layer", {"layer": "Bee", "opacity": 0.5}
+    krita = ask(eye, plan("Done.", opacity, scope="anywhere"))
+    assert krita.said[-1]["notes"] == [] and krita.said[-1]["edit"]
 
 
 def test_a_message_that_is_still_being_written():

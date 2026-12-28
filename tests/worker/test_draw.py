@@ -31,7 +31,7 @@ def test_on_a_new_layer(eye):
     assert middle(ink, 330) == pytest.approx(1080, abs=2)
     thick = (ink.rgba[..., 3] > 127).sum(0)
     assert thick[340] < 5 and 6 <= thick[800] <= 8
-    assert (t.area | (ink.rgba[..., 3] == 0)).all() and t.area.mean() < 0.02
+    assert not t.area.any(), "a free line says nothing about where an object is"
 
 
 def test_on_a_layer_that_is_there(eye):

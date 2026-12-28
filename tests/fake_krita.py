@@ -18,7 +18,8 @@ from smaller import smaller
 
 class FakeKrita:
     def __init__(self, drawing: scene.Drawing, active=None):
-        self.start, self.work = drawing, copy.deepcopy(drawing)
+        self.start = self.before = drawing
+        self.work = copy.deepcopy(drawing)
         for d in (self.start, self.work):
             for x in d.layers:
                 x.id = x.name  # simple ids: the name that the layer had at first
@@ -45,9 +46,9 @@ class FakeKrita:
                 return x
         raise Refused("this layer doesn't exist, or its pixels can't be changed")
 
-    def do_state(self):
+    def do_state(self, of="work"):
         rows = []
-        for x in self.work.layers:
+        for x in (self.before if of == "before" else self.work).layers:
             ys, xs = (np.flatnonzero((x.rgba[..., 3] > 0).any(a)) for a in (1, 0))
             b = [0, 0, 0, 0] if not len(xs) else [xs.min(), ys.min(), np.ptp(xs) + 1, np.ptp(ys) + 1]
             rows.append(
@@ -69,7 +70,7 @@ class FakeKrita:
 
     def do_read(self, rect, id="", step=1, of="work"):
         self.asked[f"read {id or 'picture'}"] += 1
-        drawing = self.start if of == "start" else self.work
+        drawing = self.before if of == "before" else self.work
         x, y, w, h = rect
         out = np.zeros((h, w, 4), np.uint8)
         x0, y0, x1, y1 = max(x, 0), max(y, 0), min(x + w, drawing.w), min(y + h, drawing.h)
@@ -170,7 +171,7 @@ class FakeKrita:
         """in squares of 64, like Krita"""
         found = {}
         for x in self.work.layers:
-            old = next((s.rgba for s in self.start.layers if s.id == x.id), np.zeros_like(x.rgba))
+            old = next((s.rgba for s in self.before.layers if s.id == x.id), np.zeros_like(x.rgba))
             d = (old != x.rgba).any(-1)
             parts = [
                 [c, r, 64, 64]
@@ -183,4 +184,8 @@ class FakeKrita:
         return {"layers": found}
 
     def do_restart(self):
-        self.work, self.marked = copy.deepcopy(self.start), None
+        self.work, self.marked = copy.deepcopy(self.before), None
+
+    def go_on(self):
+        """you want the edit to be different"""
+        self.before = copy.deepcopy(self.work)

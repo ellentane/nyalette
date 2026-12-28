@@ -79,6 +79,11 @@ class Copies:
         self.marked = None  # before the step that is being done
         self.safe = None  # before the change that is being worked on
 
+    @property
+    def before(self):
+        """what you saw when you asked: your drawing, or an edit that you want to be different"""
+        return self.safe or self.start
+
     @classmethod
     def make(cls, helper, doc):
         helper.call("kr_settle", doc)
@@ -106,7 +111,7 @@ class Copies:
 
     def restart(self):
         """takes back every step of this request"""
-        [fresh] = yield from copy(self.helper, self.safe or self.start, 1)
+        [fresh] = yield from copy(self.helper, self.before, 1)
         self._drop(self.work, self.marked)
         self.work, self.marked = fresh, None
 

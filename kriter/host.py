@@ -69,10 +69,10 @@ class Host:
             said = yield from said
         return said or {}
 
-    def state(self):
-        work = self.copies.work
-        layers = (yield from self._job("kr_layers", self.copies.start, work))["layers"]
-        return {"w": work.width(), "h": work.height(), "active": self.copies.active, "layers": layers}
+    def state(self, of="work"):
+        doc = self._copy(of)
+        layers = (yield from self._job("kr_layers", self.copies.start, doc))["layers"]
+        return {"w": doc.width(), "h": doc.height(), "active": self.copies.active, "layers": layers}
 
     def read(self, rect, id="", step=1, of="work"):
         """a part of a layer, or of the finished picture. step 3 makes one pixel of every 3 x 3"""
@@ -138,10 +138,10 @@ class Host:
         return self.copies.restart()
 
     def changed(self):
-        return (yield from self._job("kr_changed", self.copies.start, self.copies.work))
+        return (yield from self._job("kr_changed", self.copies.before, self.copies.work))
 
     def _copy(self, of):
-        return self.copies.start if of == "start" else self.copies.work
+        return self.copies.before if of == "before" else self.copies.work
 
     def _job(self, name, *args):
         try:

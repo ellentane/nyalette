@@ -25,7 +25,7 @@ def test_a_sharp_area(eye):
     outside[300:600, 400:800] = False
     assert not new.rgba[outside].any()
     assert untouched(krita)
-    assert t.area[310:590, 410:790].all() and not t.area[outside].any()
+    assert not t.area.any()
 
 
 @pytest.mark.parametrize("step", [1, 5])
