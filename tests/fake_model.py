@@ -16,12 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image
 
+USAGE = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
 QUOTA = {"error": {"type": "usage_limit_reached", "message": "The usage limit has been reached"}}
 
 
 class FakeModel:
-    """answers: one after the other, or a function of the request. An answer is a text, or (status, body) for
-    an error. pause: seconds between two pieces of a text"""
+    """answers: one after the other, or a function of the request. An answer is a text, {"exec": code} for
+    something that codex has to compute first, or (status, body) for an error. pause: seconds between two
+    pieces of a text"""
 
     def __init__(self, answers, pause=0.0, picture=None):
         """picture: what a request for one gets, red green blue, or (status, body). It takes `pause` s"""
@@ -60,7 +62,7 @@ base_url = "{self.url}"
         body = json.loads(h.rfile.read(int(h.headers["Content-Length"])))
         self.asked.append(body)
         answer = self.answers(body) if callable(self.answers) else self.answers.pop(0)
-        if not isinstance(answer, str):
+        if isinstance(answer, tuple):
             self.reply(h, *answer)
             return
         h.send_response(200)
@@ -68,7 +70,8 @@ base_url = "{self.url}"
         h.end_headers()
         broken, self.break_off = self.break_off > 0, max(0, self.break_off - 1)
         try:
-            for i, event in enumerate(self.events(answer)):
+            events = self.computes(answer["exec"]) if isinstance(answer, dict) else self.events(answer)
+            for i, event in enumerate(events):
                 if broken and i == 5:
                     break
                 h.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
@@ -123,8 +126,16 @@ base_url = "{self.url}"
             time.sleep(self.pause)
         full = {**item, "content": [{"type": "output_text", "text": text, "annotations": []}]}
         yield {"type": "response.output_item.done", "output_index": 0, "item": full}
-        usage = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120}
-        yield {"type": "response.completed", "response": {"id": me, "usage": usage}}
+        yield {"type": "response.completed", "response": {"id": me, "usage": USAGE}}
+
+    def computes(self, code):
+        """codex runs this and then asks again, with what came out"""
+        me = f"answer-{len(self.asked)}"
+        item = {"type": "custom_tool_call", "id": f"{me}-1", "call_id": me, "namespace": "functions"}
+        item |= {"name": "exec", "input": code, "status": "completed"}
+        yield {"type": "response.created", "response": {"id": me}}
+        yield {"type": "response.output_item.done", "output_index": 0, "item": item}
+        yield {"type": "response.completed", "response": {"id": me, "usage": USAGE}}
 
     def close(self):
         self.server.shutdown()

@@ -111,6 +111,21 @@ def test_your_model_and_effort(start):
     assert (model.asked[1]["model"], model.asked[1]["reasoning"]["effort"]) == ("gpt-6.2-sol", "medium")
 
 
+def test_the_model_may_compute_something_first(start):
+    """codex can't be told to leave out its JavaScript. Every use of it is one more call, which is counted"""
+    c, model = start([{"exec": "text(String(6 * 7))"}, ANSWER, ANSWER])
+    c.begin("rules")
+    assert c.ask("question") == ANSWER
+    assert "42" in json.dumps(model.asked[1]["input"][-1])
+    assert (c.used["calls"], c.used["tokens"]["inputTokens"], c.used["tokens"]["outputTokens"]) == (
+        2,
+        200,
+        40,
+    )
+    c.ask("another one")
+    assert (c.used["calls"], c.used["tokens"]["inputTokens"]) == (1, 100)
+
+
 def test_words_arrive_while_it_writes(start):
     c, _ = start(pause=0.02)
     seen = []

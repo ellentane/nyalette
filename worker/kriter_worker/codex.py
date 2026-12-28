@@ -131,7 +131,7 @@ class Codex:
         self.line = self.thread = None
         self.model = self.effort = self.provider = ""
         self.settings = {}  # what stands in codex's config.toml
-        self.tokens = {}  # of the last answer
+        self.calls, self.tokens = 0, {}  # for the last answer
         self.opening = threading.Lock()
         self.stopped = threading.Event()
 
@@ -184,7 +184,7 @@ class Codex:
         try:
             if not line:
                 raise Stopped
-            self.tokens = {}
+            self.calls, self.tokens = 0, {}
             question = line.call(
                 "turn/start", threadId=self.thread, input=said, effort=self.effort, outputSchema=schema
             )
@@ -196,7 +196,7 @@ class Codex:
     @property
     def used(self):
         """for the log"""
-        return {"model": self.model, "effort": self.effort, "tokens": self.tokens}
+        return {"model": self.model, "effort": self.effort, "calls": self.calls, "tokens": self.tokens}
 
     def stop(self):
         """ends whatever is going on, from any thread. The next conversation starts a new codex"""
@@ -249,7 +249,9 @@ class Codex:
             elif what == "item/completed" and details["item"]["type"] == "agentMessage":
                 answer = details["item"]["text"]
             elif what == "thread/tokenUsage/updated":
-                self.tokens = details["tokenUsage"]["last"]
+                self.calls += 1  # there are more if the model has something computed before it answers
+                for kind, n in details["tokenUsage"]["last"].items():
+                    self.tokens[kind] = self.tokens.get(kind, 0) + n
             elif what == "error" and details["willRetry"]:
                 if why := self._hopeless(details["error"]):
                     raise Sorry(why)
