@@ -5,6 +5,7 @@ import base64
 import importlib
 import io
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -16,6 +17,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+import build
 import endurance
 import sandbox
 import scene
@@ -38,6 +40,13 @@ def run(job, tmp_path, **kw):
     errors = [x["error"] for x in r.rows if x.get("error")]
     assert not errors, errors[0]
     return r
+
+
+@pytest.fixture(scope="session", autouse=True)
+def helper_from_here():
+    """or all of this would be about an older one"""
+    if "KRITER_TEST_HELPER" not in os.environ:
+        assert build.fits(sandbox.HELPER), "build the helper again first, see README.md"
 
 
 @pytest.fixture

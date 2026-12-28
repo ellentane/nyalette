@@ -14,7 +14,7 @@ package = false
 
 [tool.ruff]
 line-length = 110
-src = [".", "tests", "worker"]
+src = [".", "tests", "worker", "helper"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
@@ -22,5 +22,5 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["worker", "tests"]
+pythonpath = ["worker", "tests", "helper"]
 addopts = "-q --dist loadgroup"

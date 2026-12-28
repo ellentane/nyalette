@@ -31,8 +31,9 @@ if Path(sys.prefix) != HERE / ".venv":
     if not PYTHON.exists():
         sys.exit(f"First run `uv sync` in {HERE}.")
     os.execv(PYTHON, [str(PYTHON), *sys.argv])
-sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker")]
+sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker"), str(HERE / "helper")]
 
+import build  # noqa: E402
 import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
@@ -137,7 +138,7 @@ def main():
         sys.exit(f"There is no drawing {drawing}.")
     if not desktop().exists():
         sys.exit("This needs a Wayland desktop to show a window on.")
-    if not sandbox.HELPER.exists():
+    if not build.fits(sandbox.HELPER):
         sys.exit(f"First build the helper: python3 {HERE}/helper/build.py {sandbox.HELPER}")
     signal.signal(signal.SIGHUP, signal.SIG_IGN)  # Krita stays open if you close this terminal
     tidy_up()

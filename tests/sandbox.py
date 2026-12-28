@@ -22,6 +22,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "helper"))
+import build  # noqa: E402
+
 CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests"))
 HELPER = Path(os.environ.get("KRITER_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
 MODELS = CACHE / "models"  # fetched by the tests of the worker
@@ -93,13 +96,9 @@ def free_mb() -> int:
     return int(line.split()[1]) // 1024
 
 
-def krita_version() -> str:
-    return subprocess.run(["krita", "--version"], capture_output=True, text=True).stdout.split()[-1]
-
-
 def template() -> Path:
     """a home folder in which Krita has already unpacked its own brushes, made once for every version"""
-    done = CACHE / f"home-{krita_version()}"
+    done = CACHE / f"home-{build.krita_version()}"
     with open(CACHE / "template.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if not done.exists():
