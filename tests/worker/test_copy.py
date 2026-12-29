@@ -168,6 +168,16 @@ def test_wrong_arguments_are_explained(args, why):
     assert not krita.asked["mark"]
 
 
+@pytest.mark.parametrize(
+    ("by", "why"), [([400, 0], "in fractions"), ([0.8, 0], "nothing of it would be left")]
+)
+def test_a_copy_that_nobody_would_see(eye, by, why):
+    krita, t = start(eye)
+    with pytest.raises(ValueError, match=why):
+        t.run("copy", {"what": "bee", "box": BEE, "places": [{"by": [0.1, 0]}, {"by": by}]})
+    assert untouched(krita) and len(krita.work.layers) == 4
+
+
 def test_unknown_tools_are_refused():
     _, t = start(None)
     with pytest.raises(ValueError, match="no tool 'explode'"):

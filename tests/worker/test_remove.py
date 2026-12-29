@@ -73,6 +73,14 @@ def test_locked_layers_stay(eye):
     assert untouched(krita, but="Colour")
 
 
+def test_a_box_in_pixels_is_refused(eye):
+    """it would have been cut to the corner of the picture"""
+    krita, t = start(eye)
+    with pytest.raises(ValueError, match="box has to be in fractions of the picture, from 0 to 1"):
+        t.run("remove", {"what": "bee", "box": [1075, 198, 1264, 390]})
+    assert untouched(krita)
+
+
 def test_hidden_layers_have_to_be_shown_first(eye):
     d = scene.read(scene.make("flower"))
     d["Bee"].visible = False

@@ -252,6 +252,12 @@ def between(value, low, high, name):
         raise ValueError(f"{name} has to be from {low:g} to {high:g}, not {value:g}")
 
 
+def fractions(values, name):
+    """the model has mixed them up with pixels or thousandths if they are larger than this"""
+    if max(map(abs, values)) > 2:
+        raise ValueError(f"{name} has to be in fractions of the picture, from 0 to 1, not {values}")
+
+
 def short(what, most=40):
     """a name for a layer from the model's description of an object"""
     what = what.split(",")[0].split("(")[0].strip()
@@ -358,6 +364,7 @@ class Tools:
 
     def box(self, box):
         """from fractions to pixels of the smaller version"""
+        fractions(box, "box")
         h, w = self.d.shape
         corners = np.clip(np.reshape(box, (2, 2)).astype(float), -0.5, 1.5) * [w, h]
         return np.sort(corners, 0).reshape(4)
@@ -520,6 +527,15 @@ class Tools:
             raise ValueError(f"{layer.name!r} is hidden; show it first or name another layer")
         return layer
 
+    def far(self, by):
+        """from fractions to pixels"""
+        fractions(by, "by")
+        return np.array(by) * [self.d.w, self.d.h]
+
+    def still_seen(self, places):
+        if all(rect.both(self.d.all).empty for rect in places):
+            raise ValueError("nothing of it would be left in the picture")
+
     # ---- the tools
     def remove(self, what, box, layer=None, mend=None):
         before, found = self.rgb, self.find(box, layer)
@@ -547,34 +563,40 @@ class Tools:
         pieces, middle = self.pieces(found)
         new = self.d.add(f"Copy of {short(what)}")
         for p in places:
-            to = middle + np.array(p["by"]) * [self.d.w, self.d.h]
+            to, there = middle + self.far(p["by"]), []
             how = {k: v for k, v in p.items() if k != "by"}
             for x, (rect, piece) in pieces.items():
                 opacity, blend = self.d.look(x)
                 piece = piece * opacity if opacity < 1 else piece
-                self.lay(new, *placed(piece, rect, middle, to, self.room, **how), blend)
+                rect, piece = placed(piece, rect, middle, to, self.room, **how)
+                self.lay(new, rect, piece, blend)
+                there.append(rect)
+            self.still_seen(there)
         return f"{len(places)} copies of {what} on layer {new.name!r}"
 
     def move(self, what, box=None, layer=None, by=None, **how):
         if by is None and not how:
             raise ValueError("say how it should change: by, scale, rotate or mirror")
-        by = np.array(by or [0, 0]) * [self.d.w, self.d.h]
+        by, there = self.far(by or [0, 0]), []
         if box:
             found = self.find(box, layer)
             self.free(found.masks)
             pieces, middle = self.pieces(found)
             self.cut(found)
             for x, (rect, piece) in pieces.items():
-                self.lay(x, *placed(piece, rect, middle, middle + by, self.room, **how))
+                rect, piece = placed(piece, rect, middle, middle + by, self.room, **how)
+                self.lay(x, rect, piece)
+                there.append(rect)
         elif layer:
-            self.move_all(layer, by, how)
+            there = self.move_all(layer, by, how)
         else:
             raise ValueError("give a box or a layer")
+        self.still_seen(there)
         return f"moved {what}"
 
     def move_all(self, name, by, how):
-        """everything on a layer or in a group, also what lies outside the picture"""
-        layers = {}
+        """everything on a layer or in a group, also what lies outside the picture. Returns the new places"""
+        layers, there = {}, []
         for x in self.d.within(self.d.named(name)):
             drawn = Rect.of(self.d.crop(x, x.bounds)[..., 3]) if not x.bounds.empty else x.bounds
             if not drawn.empty:
@@ -591,11 +613,13 @@ class Tools:
             piece = rgba if same else light(rgba)
             room = None if same else self.room.around(around)
             new, piece = placed(piece, rect, around.middle, around.middle + by, room, **how)
+            there.append(new)
             if same:
                 self.d.put(x, new, piece)
                 self.touch(new, piece[..., 3] > 0)
             else:
                 self.lay(x, new, piece)
+        return there
 
     def recolour(self, what, box, colour, layer=None):
         rgb = colour_of(colour)

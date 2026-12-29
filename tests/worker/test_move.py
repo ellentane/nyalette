@@ -102,6 +102,12 @@ def test_within_a_painting(eye):
         ({"layer": "Paper", "by": [0.1, 0]}, "'Paper' is locked"),
         ({"box": BEE, "scale": 0}, "scale has to be"),
         ({"box": BEE, "scale": -1}, "scale has to be"),
+        ({"box": [1075, 198, 1264, 390], "by": [0.1, 0]}, "box has to be in fractions"),
+        ({"box": [672, 165, 790, 325], "layer": "Bee", "by": [0.1, 0]}, "box has to be in fractions"),
+        ({"box": BEE, "by": [160, 0]}, "by has to be in fractions"),
+        ({"layer": "Bee", "by": [160, 0]}, "by has to be in fractions"),
+        ({"box": BEE, "by": [0.9, 0]}, "nothing of it would be left in the picture"),
+        ({"layer": "Bee", "by": [0, -1]}, "nothing of it would be left in the picture"),
     ],
 )
 def test_what_makes_no_sense_is_refused(eye, args, why):
