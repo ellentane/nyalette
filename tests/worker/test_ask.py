@@ -252,6 +252,12 @@ def test_the_drawing_in_words():
         "- 'Lines' locked opacity 50% blend mode multiply empty\n"
         "- 'Paper' (active) hidden drawn area [0.1, 0.1, 0.6, 0.6]"
     )
+    d.layers[1].name = "Paper"
+    assert about(Drawing(FakeKrita(d))) == (
+        "Picture 200 x 100 pixels. Layers from top to bottom (those with the same name have a number):\n"
+        "- 'Paper #1' (active) locked opacity 50% blend mode multiply empty\n"
+        "- 'Paper #2' hidden drawn area [0.1, 0.1, 0.6, 0.6]"
+    )
 
 
 def test_a_longer_conversation():

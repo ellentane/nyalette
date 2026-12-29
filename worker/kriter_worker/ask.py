@@ -98,7 +98,7 @@ def about(drawing):
     rows, w, h = [], drawing.w, drawing.h
     for x in reversed(drawing.layers):
         b = x.bounds
-        row = f"- {x.name!r}"
+        row = f"- {x.label!r}"
         row += " (active)" if x.id == drawing.active else ""
         row += " locked" if x.locked else ""
         row += "" if x.visible else " hidden"
@@ -107,10 +107,12 @@ def about(drawing):
         row += "" if x.blend == "normal" else f" blend mode {x.blend}"
         row += " clipped to what is below it" if x.clipped else ""
         inside = drawing.group(x)
-        row += f" in {inside.name!r}" if inside else ""
+        row += f" in {inside.label!r}" if inside else ""
         area = [round(v, 3) for v in (b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h)]
         rows.append(row + (" empty" if b.empty else f" drawn area {area}"))
-    return f"Picture {w} x {h} pixels. Layers from top to bottom:\n" + "\n".join(rows)
+    same = any(x.label != x.name for x in drawing.layers)
+    how = "from top to bottom" + " (those with the same name have a number)" * same
+    return f"Picture {w} x {h} pixels. Layers {how}:\n" + "\n".join(rows)
 
 
 def question(drawing, message):

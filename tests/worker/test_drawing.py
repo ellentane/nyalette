@@ -155,3 +155,51 @@ def test_a_new_layer_goes_where_it_is_wanted():
     d.add("B", "below", d.named("Colour"))
     d.add("C", "below", d.named("Paper"))
     assert order(krita) == "C Paper Flower B' Colour' Lines' Bee A"
+
+
+def called(*names):
+    """a drawing with these layers, from the bottom to the top"""
+    d = scene.Drawing(40, 30)
+    for name in names:
+        d.layer(name).rgba[5:9, 5:9] = 90
+    return Drawing(FakeKrita(d))
+
+
+def test_layers_with_the_same_name_get_numbers():
+    d = called("Paper", "Layer 1", "Layer 1", "Layer 1 #2", "Ink")
+    assert [x.label for x in d.layers] == ["Paper", "Layer 1 #3", "Layer 1 #1", "Layer 1 #2", "Ink"]
+    for x in d.layers:
+        assert d.named(x.label) == x
+    with pytest.raises(ValueError, match="'layer 1' can be 'Layer 1 #1' or 'Layer 1 #3'; say which"):
+        d.named("layer 1")
+    with pytest.raises(ValueError, match="no layer called 'Lines'; there are"):
+        d.named("Lines")
+
+
+def test_a_number_stays_while_the_drawing_changes():
+    d = called("Ink", "Layer", "Layer", "Layer")
+    top, middle, low = d.named("Layer #1"), d.named("Layer #2"), d.named("Layer #3")
+    d.set(top, name="Eyes")
+    d.move(low, "top", None)
+    assert d.named("eyes") == top and d.named("Layer #2") == middle and d.named("Layer #3") == low
+    new = d.add("Ink")
+    assert d.layer(new.id).label == "Ink #2"
+    assert d.named("Ink").id == "Ink", "the first one is still called what the model has read"
+    d.mark()
+    d.set(middle, name="Low")
+    d.back()
+    assert d.named("Layer #2") == middle
+    d.set(middle, name="Low")
+    d.restart()
+    assert d.named("Layer #1") == top and d.named("Layer #2") == middle and d.named("Ink").id == "Ink"
+
+
+@pytest.mark.parametrize("name", ["Sky", "sky", " Sky ", "'Sky'", '"sky"'])
+def test_nearly_the_right_name(name):
+    assert called("Paper", "Sky ", "Trees").named(name).name == "Sky "
+
+
+def test_the_exact_name_goes_first():
+    d = called("sky", "'Sky'", "Sky", "Sky ")
+    for x in d.layers:
+        assert x.label == x.name and d.named(x.name) == x

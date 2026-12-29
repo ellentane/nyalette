@@ -9,6 +9,7 @@ size. All pixels are 8 bit, red green blue alpha, not premultiplied. Layers come
 import itertools
 import math
 import os
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -154,6 +155,10 @@ class Rect(NamedTuple):
         return cls(int(xs[0]), int(ys[0]), int(xs[-1]) + 1, int(ys[-1]) + 1) if len(xs) else cls(0, 0, 0, 0)
 
 
+def tidy(name):
+    return name.strip(" '\"").lower()
+
+
 @dataclass(eq=False)
 class Layer:
     id: str
@@ -168,6 +173,7 @@ class Layer:
     plain: bool  # a paint layer whose pixels can be read and written
     fresh: bool  # this edit has added it
     clipped: bool = False  # it can only be seen on what lies below it in its group: Krita's Inherit Alpha
+    label: str = ""  # what the model calls it: its name, with a number if there are others of that name
 
     @classmethod
     def of(cls, row):
@@ -187,7 +193,9 @@ class Drawing:
         self.krita = krita
         self.seen = {}  # small versions: (id of a layer, or "" for the picture; "work" or "before")
         self.saved = None
+        self.labels = {}  # {id of a layer: (its name, its label)}
         self.refresh()
+        self.first = dict(self.labels)
 
     # ---- looking
     def refresh(self):
@@ -195,6 +203,21 @@ class Drawing:
         self.w, self.h, self.active = s["w"], s["h"], s["active"]
         self.k = max(1, math.ceil(max(self.w, self.h) / LONG))
         self.layers = [Layer.of(x) for x in s["layers"]]
+        self.label()
+
+    def label(self):
+        """No two layers have the same label, and it stays while the drawing changes, because the model has
+        planned all of its steps with what it has read at the start"""
+        self.labels = {x.id: v for x in self.layers if (v := self.labels.get(x.id)) and v[0] == x.name}
+        names, taken = Counter(x.name for x in self.layers), {label for _, label in self.labels.values()}
+        for x in reversed(self.layers):
+            if x.id not in self.labels:
+                label, n = x.name, 2 if x.name in taken else 1
+                while label in taken or names[label] > (label == x.name):  # another one is called that
+                    label, n = f"{x.name} #{n}", n + 1
+                self.labels[x.id] = x.name, label
+                taken.add(label)
+            x.label = self.labels[x.id][1]
 
     def before(self):
         """the layers as they were before this request"""
@@ -212,11 +235,25 @@ class Drawing:
     def layer(self, id):
         return next(x for x in self.layers if x.id == id)
 
+    def known(self, name):
+        """the layer that the model means, if there is one. What it has read goes first, and only then what is
+        nearly the same"""
+        for same in (
+            lambda x: x.label == name,
+            lambda x: tidy(x.label) == tidy(name),
+            lambda x: tidy(x.name) == tidy(name),
+        ):
+            found = [x for x in reversed(self.layers) if same(x)]
+            if len(found) > 1:
+                raise ValueError(f"{name!r} can be {' or '.join(repr(x.label) for x in found)}; say which")
+            if found:
+                return found[0]
+        return None
+
     def named(self, name):
-        found = [x for x in self.layers if x.name.lower() == name.lower()]
-        if not found:
-            raise ValueError(f"no layer called {name!r}; there are {[x.name for x in self.layers]}")
-        return found[-1]
+        if layer := self.known(name):
+            return layer
+        raise ValueError(f"no layer called {name!r}; there are {[x.label for x in self.layers]}")
 
     def group(self, layer):
         """the group or layer that this one is in, if any"""
@@ -291,7 +328,7 @@ class Drawing:
         all = self.with_all(layer)
         for x in all:
             if not x.plain and x.type != "KisGroupLayer":
-                raise ValueError(f"{x.name!r} is not a paint layer with 8-bit colours and can't be changed")
+                raise ValueError(f"{x.label!r} is not a paint layer with 8-bit colours and can't be changed")
         return [x for x in all if x.plain]
 
     def small(self, layer=None, of="work"):
@@ -409,17 +446,17 @@ class Drawing:
     # ---- a step that fails must leave nothing behind
     def mark(self):
         self.krita.do("mark")
-        self.saved = dict(self.seen)
+        self.saved = dict(self.seen), dict(self.labels)
 
     def back(self):
         self.krita.do("back")
-        self.seen, self.saved = self.saved, None
+        (self.seen, self.labels), self.saved = self.saved, None
         self.refresh()
 
     def restart(self):
         """takes back everything that was done in this request"""
         self.krita.do("restart")
-        self.seen, self.saved = {}, None
+        self.seen, self.labels, self.saved = {}, dict(self.first), None
         self.refresh()
 
     def edited(self):

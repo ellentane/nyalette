@@ -24,16 +24,16 @@ def outside(drawing, area):
     for x, parts in drawing.edited().items():
         rows = (row for part in parts for row in part.both(drawing.all).parts() if not row.empty)
         if any(differs(drawing, x, row, area, x.id not in before) for row in rows):
-            found.append(f"what is drawn on {x.name!r}")
+            found.append(f"what is drawn on {x.label!r}")
     both = [x for x in drawing.layers if x.id in before]
     for x in both:
         was = before[x.id]
         if x.opacity != was.opacity:
-            found.append(f"the opacity of {x.name!r}")
+            found.append(f"the opacity of {x.label!r}")
         if x.visible != was.visible:
-            found.append(f"whether {x.name!r} can be seen")
+            found.append(f"whether {x.label!r} can be seen")
         if x.blend != was.blend:
-            found.append(f"how {x.name!r} mixes with what is below")
+            found.append(f"how {x.label!r} mixes with what is below")
     still = {x.id for x in both}
     if [(x.id, x.depth) for x in both] != [(x.id, x.depth) for x in before.values() if x.id in still]:
         found.append("the order of the layers")

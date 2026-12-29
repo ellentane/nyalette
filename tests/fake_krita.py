@@ -22,9 +22,9 @@ class FakeKrita:
         self.start = self.before = drawing
         self.work = copy.deepcopy(drawing)
         for d in (self.start, self.work):
-            for x in d.layers:
-                x.id = x.name  # simple ids: the name that the layer had at first
-        self.active = active or drawing.layers[-1].name
+            for i, x in enumerate(d.layers):  # simple ids: the name that the layer had at first
+                x.id = x.name if all(y.name != x.name for y in d.layers[:i]) else f"{x.name} ({i})"
+        self.active = active or drawing.layers[-1].id
         self.temporary = tempfile.TemporaryDirectory(prefix="fake-krita-")
         self.folder = Path(self.temporary.name)
         self.asked, self.marked, self.files = Counter(), None, 0

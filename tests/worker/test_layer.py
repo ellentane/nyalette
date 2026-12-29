@@ -71,6 +71,24 @@ def test_another_place(eye, layer, put, want):
     assert untouched(krita)
 
 
+def test_one_of_several_with_the_same_name(eye):
+    d = scene.read(scene.make("flower"))
+    for x in d.layers[1:]:
+        x.name = "Layer"
+    krita, t = start(eye, d)
+    ids = [x.id for x in krita.start.layers]
+    t.run("layer", {"layer": "Layer #2", "rename": "Lines", "put": "above Layer #1"})
+    assert [x.id for x in krita.work.layers] == [ids[0], ids[1], ids[3], ids[2]]
+    assert order(krita) == "Paper Layer Layer Lines"
+    ink = {"brush": "ink", "size": 0.004, "colour": "#203040", "strokes": ["100,950,9 900,950,9"]}
+    for step in (("layer", {"layer": "Layer", "opacity": 0.5}), ("draw", {"layer": "layer", **ink})):
+        with pytest.raises(ValueError, match="can be 'Layer #1' or 'Layer #3'; say which"):
+            t.run(*step)
+    t.run("draw", {"layer": "Layer #3", **ink})
+    was = {x.id: x.rgba for x in krita.start.layers}
+    assert [x.id for x in krita.work.layers if (x.rgba != was[x.id]).any()] == [ids[1]]
+
+
 def test_unlocked_and_moved_in_one_step(eye):
     krita, t = start(eye, grouped())
     t.run("layer", {"layer": "Paper", "locked": False, "put": "top"})

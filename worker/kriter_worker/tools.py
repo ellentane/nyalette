@@ -582,22 +582,21 @@ class Tools:
 
     def free(self, layers):
         """a layer that you have locked stays as it is"""
-        if locked := dict.fromkeys(repr(self.d.lock(x).name) for x in layers if self.d.lock(x)):
+        if locked := dict.fromkeys(repr(self.d.lock(x).label) for x in layers if self.d.lock(x)):
             be = "is" if len(locked) == 1 else "are"
             raise ValueError(f"{' and '.join(locked)} {be} locked and can't be changed")
 
     def layer_for(self, name, under=None):
         """a layer to paint on: one that is there, or a new one on top or below another"""
-        there = [x for x in self.d.layers if x.name.lower() == name.lower()]
-        if not there:
+        layer = self.d.known(name)
+        if not layer:
             return self.d.add(name, *(("below", self.d.named(under)) if under else ()))
-        layer = there[-1]
         if layer.type == "KisGroupLayer":
-            raise ValueError(f"{layer.name!r} is a group; name a layer in it or a new one")
+            raise ValueError(f"{layer.label!r} is a group; name a layer in it or a new one")
         self.d.within(layer)
         self.free([layer])
         if not layer.visible:
-            raise ValueError(f"{layer.name!r} is hidden; show it first or name another layer")
+            raise ValueError(f"{layer.label!r} is hidden; show it first or name another layer")
         return layer
 
     def far(self, by):
@@ -616,12 +615,12 @@ class Tools:
         self.cut(found, gone=True)
         self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
         self.left = [name for name, was, there in self.taken if checks.still_there(was, self.rgb, there)]
-        said = f"removed {what} from {', '.join(x.name for x in found.masks)}"
+        said = f"removed {what} from {', '.join(x.label for x in found.masks)}"
         if mend:
             cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
             if any(cut.values()):  # or the line lies on a layer of its own, and is whole
                 layer = max(cut, key=cut.get)
-                said += f"; drew {self.draw_on(layer, mending=True, **mend)} strokes on {layer.name!r}"
+                said += f"; drew {self.draw_on(layer, mending=True, **mend)} strokes on {layer.label!r}"
         return said
 
     def mends(self, layer, where, rgb, reach):
@@ -652,7 +651,7 @@ class Tools:
                 placing = Placing(self.where(found, x), middle, to, self.room, **how)
                 there.append(self.lay_down(new, placing, self.seen_piece(found, x), self.d.look(x)[1]))
             self.still_seen(there)
-        return f"{len(places)} copies of {what} on layer {new.name!r}"
+        return f"{len(places)} copies of {what} on layer {new.label!r}"
 
     def seen_piece(self, found, layer):
         """what can be seen of the object on a layer: a function that gives the light of a part of it"""
@@ -805,7 +804,7 @@ class Tools:
                 done = True
         if not done:
             raise ValueError("this area does not reach what it should stay inside of")
-        return f"painted on {target.name!r}"
+        return f"painted on {target.label!r}"
 
     def draw(self, layer, **how):
         return f"drew {self.draw_on(self.layer_for(layer), **how)} strokes on {layer!r}"
@@ -830,7 +829,7 @@ class Tools:
         if inside or hole is not None:
             before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
         if inside and not any(old[..., 3].any() for _, old in before):
-            raise ValueError(f"there is nothing on {layer.name!r} to stay inside of; paint that first")
+            raise ValueError(f"there is nothing on {layer.label!r} to stay inside of; paint that first")
         self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
         for part, old in before:
             new = self.d.crop(layer, part)
@@ -875,7 +874,7 @@ class Tools:
     def speedpaint(self, picture, layer, alone, like_drawing=False, finish="detailed", under=None):
         if not picture.strip():
             raise ValueError("picture has to describe the painting")
-        if any(x.name.lower() == layer.lower() for x in self.d.layers):
+        if self.d.known(layer):
             raise ValueError(f"there is a layer {layer!r} already; a painting needs a new one of its own")
         target = self.layer_for(layer, under)
         there, tell, start = self.below(target), self.d.krita.tell, time.monotonic()
@@ -905,7 +904,7 @@ class Tools:
                     self.d.set(x, visible=False)
                 self.hid += [x.id for x in old]
             more = f" and hid {names}"
-        return f"painted {painter.strokes} strokes on {target.name!r}{more}"
+        return f"painted {painter.strokes} strokes on {target.label!r}{more}"
 
     def replaced(self, new):
         """a painting made after a drawing doesn't cover it to the pixel, and old lines may look out from
@@ -962,23 +961,23 @@ class Tools:
             self.d.set(x, **settings)
         if where:
             self.d.move(x, where, of)
-        return f"changed {x.name!r}"
+        return f"changed {x.label!r}"
 
     def place(self, layer, put):
         """top, bottom, above NAME or below NAME"""
-        where, _, name = put.strip().partition(" ")
-        where, name = where.lower(), name.strip(" '\"")
+        where, _, name = put.lstrip().partition(" ")
+        where = where.lower()
         if layer.type.endswith("Mask"):
-            raise ValueError(f"{layer.name!r} is a mask and stays with its layer")
-        if where in ("top", "bottom") and not name:
+            raise ValueError(f"{layer.label!r} is a mask and stays with its layer")
+        if where in ("top", "bottom") and not name.strip():
             return where, None
-        if where not in ("above", "below") or not name:
+        if where not in ("above", "below") or not name.strip():
             raise ValueError(f"put has to be top, bottom, above NAME or below NAME, not {put!r:.60}")
         of = self.d.named(name)
         if of.type.endswith("Mask"):
-            raise ValueError(f"{of.name!r} is a mask; name a layer or a group")
+            raise ValueError(f"{of.label!r} is a mask; name a layer or a group")
         if of == layer:
-            raise ValueError(f"{layer.name!r} can't be put above or below itself")
+            raise ValueError(f"{layer.label!r} can't be put above or below itself")
         if of in self.d.with_all(layer):
-            raise ValueError(f"{layer.name!r} can't be put into itself")
+            raise ValueError(f"{layer.label!r} can't be put into itself")
         return where, of
