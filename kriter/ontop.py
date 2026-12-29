@@ -14,8 +14,7 @@ from PyQt6 import sip
 from PyQt6.QtCore import QUuid
 from PyQt6.QtGui import QImage
 
-from .copies import GONE, PATIENCE, RESIZED, Changed
-from .flow import Until
+from .copies import RESIZED, Changed, hidden, locked
 from .host import NUMBERS, Host, Refused
 from .request import KEPT, NOTHING, PLAIN, TAKEN, Request
 
@@ -23,10 +22,9 @@ ROWS = 256  # so many are read in one go, so that Krita never stands still for l
 KRITAS_OWN = "decorations-wrapper-layer", "referenceimageslayer"  # name or type of what is no layer of yours
 
 
-def at_rest(doc, what):
-    """calls what() at a moment in which nothing changes the drawing"""
-    if not (yield Until(doc.tryBarrierLock, PATIENCE)):
-        raise Changed(GONE)
+def at_rest(doc, what, busy=None):
+    """calls what() at a moment in which nothing changes the drawing. busy: see locked()"""
+    yield from locked(doc.tryBarrierLock, lambda: doc.width() > 0, busy)
     try:
         return what()
     finally:
@@ -159,7 +157,7 @@ class OnTop(Request):
 
     def _copy(self, change):
         self.size = self._size()
-        self.copies = Still((yield from at_rest(self.doc, self.doc.clone)))
+        self.copies = Still((yield from at_rest(self.doc, lambda: hidden(self.doc), self._busy)))
 
     def _size(self):
         d = self.doc
@@ -179,7 +177,7 @@ class OnTop(Request):
         self.changed.emit()
 
     def _keep(self):
-        yield from at_rest(self.doc, lambda: None)  # not in the middle of a stroke
+        yield from at_rest(self.doc, lambda: None, self._busy)  # not in the middle of a stroke
         if self._size() != self.size:
             raise Changed(RESIZED)
         new, root, active = self.host.new, self.doc.rootNode(), self.doc.activeNode()

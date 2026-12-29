@@ -44,6 +44,7 @@ MEANWHILE = {  # what you did while Kriter was working, and what became of its p
     "yours": "What you have changed about {names} stays.",
 }
 UNDECIDED = "not decided yet"
+OPEN = "Waiting until you have finished what is open, like a move or a filter"
 
 
 def arrived(report):
@@ -226,6 +227,15 @@ class Request(QObject):
         if self.helper.on:
             self.helper.call("kr_settle", self.doc, 1)
 
+    def _busy(self):
+        """nothing can be copied, because you have something open in your drawing"""
+        if self.state != "showing" and self.turn.steps[-1].text != OPEN:
+            self.turn.steps.append(Step(OPEN))
+            self.changed.emit()
+
+    def _goes_on(self):
+        self.turn.steps = [s for s in self.turn.steps if s.text != OPEN]
+
     def _problem(self):
         if self.private:
             return PRIVATE
@@ -249,11 +259,12 @@ class Request(QObject):
             shown = yield from self.copies.show()
             yield from self.copies.go_on(shown)
         else:
-            self.copies = yield from Copies.make(self.helper, self.doc)
+            self.copies = yield from Copies.make(self.helper, self.doc, self._busy)
         self.safety.begin(self.copies.start)
 
     def _ask(self, words, change, **more):
         yield from self._copy(change)
+        self._goes_on()
         before = [{"you": t.you, "kriter": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
         self.end = None
         self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:], **more)
@@ -291,6 +302,7 @@ class Request(QObject):
         """over the canvas until you have decided, always on top of the drawing as it is at the moment"""
         while True:
             shown = yield from self.copies.show()
+            self._goes_on()
             meanwhile = list(self._meanwhile(shown.report))
             if not arrived(shown.report):
                 self._tidy(shown)

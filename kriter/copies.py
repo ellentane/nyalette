@@ -11,8 +11,8 @@ import ctypes
 
 from .flow import Flow, Until, otherwise
 
-PATIENCE = 60  # seconds without a single moment in which nobody paints
-GONE = "The drawing is busy or was closed."
+PATIENCE = 60  # seconds for what Krita still has to do in a hidden copy
+GONE = "The drawing was closed."
 RESIZED = "The size or the colours of the drawing changed, or it was closed."
 
 
@@ -20,10 +20,20 @@ class Changed(Exception):
     """You have changed the drawing in a way that an edit no longer fits."""
 
 
-def at_rest(helper, doc, what):
-    """calls what() at a moment in which nothing changes the drawing"""
-    if not (yield Until(lambda: helper.call("kr_lock", doc), PATIENCE)):
-        raise Changed(GONE)
+def locked(lock, there, busy=None):
+    """waits for a moment in which nothing changes the drawing. That can take as long as somebody leaves
+    a move or a filter open. busy() is called every second until then"""
+    while not (yield Until(lock, 1)):
+        if not there():
+            raise Changed(GONE)
+        if busy:
+            busy()
+
+
+def at_rest(helper, doc, what, busy=None):
+    """calls what() at such a moment"""
+    helper.call("kr_settle", doc, 0)
+    yield from locked(lambda: helper.call("kr_lock", doc), lambda: helper.call("kr_idle", doc) != -1, busy)
     try:
         return what()
     finally:
@@ -39,9 +49,9 @@ def hidden(doc):
     return copy
 
 
-def copy(helper, doc, count):
+def copy(helper, doc, count, busy=None):
     """copies of the drawing as it is now, all of the same moment"""
-    return (yield from at_rest(helper, doc, lambda: [hidden(doc) for _ in range(count)]))
+    return (yield from at_rest(helper, doc, lambda: [hidden(doc) for _ in range(count)], busy))
 
 
 def idle(helper, doc):
@@ -84,9 +94,10 @@ class Shown:
 
 
 class Copies:
-    def __init__(self, helper, doc, start, work, active=""):
-        """active: the id of the layer that you were on"""
+    def __init__(self, helper, doc, start, work, active="", busy=None):
+        """active: the id of the layer that you were on. busy: see locked()"""
         self.helper, self.doc, self.start, self.work, self.active = helper, doc, start, work, active
+        self.busy = busy
         self.marked = None  # before the step that is being done
         self.safe = None  # before the change that is being worked on
 
@@ -96,11 +107,10 @@ class Copies:
         return self.safe or self.start
 
     @classmethod
-    def make(cls, helper, doc):
-        helper.call("kr_settle", doc, 0)
-        start, work = yield from copy(helper, doc, 2)
+    def make(cls, helper, doc, busy=None):
+        start, work = yield from copy(helper, doc, 2, busy)
         helper.call("kr_watch", doc)
-        return cls(helper, doc, start, work, active_layer(helper, doc))
+        return cls(helper, doc, start, work, active_layer(helper, doc), busy)
 
     def go_on(self, shown):
         """a change starts from what you see, with everything that you have drawn in the meantime"""
@@ -144,25 +154,27 @@ class Copies:
 
     def show(self):
         """the edit on top of the drawing as it is at this moment, also if you have gone on drawing"""
-        self._check()
+
+        def take():
+            self._check()
+            return self.helper.call("kr_watch", self.doc), hidden(self.doc), hidden(self.doc)
+
         yield idle(self.helper, self.work)
-        updates, now, after = yield from at_rest(
-            self.helper,
-            self.doc,
-            lambda: (self.helper.call("kr_watch", self.doc), hidden(self.doc), hidden(self.doc)),
-        )
+        updates, now, after = yield from at_rest(self.helper, self.doc, take, self.busy)
         with otherwise(lambda: self._drop(now, after)):
-            report = yield from self._carry(after)
+            report = yield from self._end(self._start(after))
             yield idle(self.helper, after)
         return Shown(self.helper, now, after, report, updates)
 
     def keep(self, name):
         """the edit arrives in your drawing as one undo step"""
-        self.helper.call("kr_settle", self.doc, 0)
+
+        def begin():
+            self._check()
+            return self._start(self.doc, name, active_layer(self.helper, self.doc))
+
         yield idle(self.helper, self.work)
-        yield idle(self.helper, self.doc)
-        self._check()
-        return (yield from self._carry(self.doc, name, active_layer(self.helper, self.doc)))
+        return (yield from self._end((yield from at_rest(self.helper, self.doc, begin, self.busy))))
 
     def close(self):
         return close(self.helper, *filter(None, (self.start, self.work, self.marked, self.safe)))
@@ -171,8 +183,11 @@ class Copies:
         if not self.helper.call("kr_fits", self.doc, self.start):
             raise Changed(RESIZED)
 
-    def _carry(self, target, name="", active=""):
-        job = self.helper.start("kr_keep", target, self.start, self.work, name, active)
+    def _start(self, target, name="", active=""):
+        """carries the edit over"""
+        return self.helper.start("kr_keep", target, self.start, self.work, name, active)
+
+    def _end(self, job):
         if not (yield job):
-            raise Changed("The drawing was closed.")
+            raise Changed(GONE)
         return job.report()

@@ -62,8 +62,10 @@ class Person(Case):
     def request(self):
         return self.panel.request
 
-    def ready(self):
-        """remembers how everything is before"""
+    def ready(self, on=None):
+        """remembers how everything is before. on: the layer you are on"""
+        if on:
+            self.doc.setActiveNode(self.layer(on))
         yield self.idle()
         yield 250
         self.before, self.was, self.top = state(self.doc), look(), top_step(self.helper, self.doc)

@@ -10,6 +10,7 @@ import time
 import numpy as np
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
 from cases import case, run_cases, seen
 from inside import (
@@ -374,10 +375,7 @@ def a_frame_you_are_drawing(t):
 @case
 def something_you_have_open(t):
     """Krita applies a transformation before it saves or copies a drawing"""
-    yield from t.ready()
-    t.doc.setActiveNode(t.layer("Bee"))
-    yield 100
-    t.before = state(t.doc)
+    yield from t.ready("Bee")
     app.action("KisToolTransform").trigger()
     yield 500
     yield from t.pen([(1170, 300), (1150, 330), (1070, 400)], idle=False)
@@ -392,6 +390,51 @@ def something_you_have_open(t):
     app.action("KritaShape/KisToolBrush").trigger()
     yield 200
     t.same(t.before, state(t.doc), "after two undos")
+
+
+@case
+def a_move_is_still_open(t):
+    """nothing can be copied until it is finished. An edit that is ready must not be lost over that"""
+    yield from t.ready("Colour")
+    t.type("copy the bee")
+    yield until(lambda: t.request.copies)
+    app.action("KritaTransform/KisToolMove").trigger()
+    yield 100
+    yield from t.pen([(300, 700), (310, 705), (340, 720)], idle=False)
+    yield until(lambda: f". {r.OPEN}" in t.reads(), 15)
+    t.check(t.reads()[-2:] == [f". {r.OPEN}", "I copied the bee."], f"{t.reads()}")
+    yield 1500
+    t.check(t.request.state == "working", f"it is {t.request.state} before the move is finished")
+    QTest.keyClick(canvas(), Qt.Key.Key_Return)
+    yield from t.becomes("showing", 5)
+    t.check(not [x for x in t.reads() if r.OPEN in x], f"{t.reads()}")
+    yield from t.pen([(300, 700), (310, 705), (340, 720)], idle=False)  # the same while you look at it
+    yield 2500
+    t.check(t.request.state == "showing", f"it is {t.request.state}")
+    t.check(not [x for x in t.reads() if r.OPEN in x], f"{t.reads()}")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield from t.undo(3)
+    app.action("KritaShape/KisToolBrush").trigger()
+    yield 200
+    t.same(t.before, state(t.doc), "after three undos")
+
+
+@case
+def a_filter_is_still_open(t):
+    yield from t.ready("Colour")
+    app.action("krita_filter_blur").trigger()
+    yield 500
+    t.type("copy the bee")
+    yield until(lambda: t.reads()[-1] == f". {r.OPEN}", 15)
+    t.check(t.reads()[1:] == [". Looking at the drawing", f". {r.OPEN}"], f"{t.reads()}")
+    [window] = [w for w in QApplication.topLevelWidgets() if w.isVisible() and w.inherits("KisDlgFilter")]
+    window.reject()
+    yield from t.becomes("showing", 10)
+    t.check(t.reads()[1:3] == ["+ Looking at the drawing", "+ Thinking"], f"{t.reads()}")
+    t.click(t.panel.discard)
+    yield from t.becomes("idle")
+    t.same(t.before, state(t.doc), "after discarding")
 
 
 @case
