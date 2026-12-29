@@ -107,8 +107,8 @@ def test_one_layer_after_the_other(eye):
     t.run("remove", {"what": "the paint", "box": FLOWER, "layer": "Colour"})
     assert t.left == ["paint"]
     t.cut_lines = lambda *_: 1  # as if a line of something else ended there
-    with pytest.raises(ValueError, match="at least 2 points"):
-        t.run("remove", {"what": "x", "box": FLOWER, "layer": "Lines", "mend": {**INK, "strokes": ["1,1,1"]}})
+    with pytest.raises(ValueError, match="there are no strokes"):
+        t.run("remove", {"what": "x", "box": FLOWER, "layer": "Lines", "mend": {**INK, "strokes": []}})
     assert t.left == ["paint"], "a step that failed has changed what is known"
     t.run("remove", {"what": "the lines", "box": FLOWER, "layer": "Lines"})
     assert t.left == []

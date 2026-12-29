@@ -134,9 +134,18 @@ def test_after_a_removal_only_the_hole_is_painted(eye):
     t.run("remove", {"what": "bee", "box": THERE})
     before = krita.work["Painting"].rgba.copy()
     hole = t.holes[t.d.named("Painting")]
-    paint(t, "Painting", [[0, 0], [1, 0], [1, 1], [0, 1]])
+    colour = "#{:02x}{:02x}{:02x}".format(*before[650, 780, :3])
+    paint(t, "Painting", [[0.42, 0.52], [0.56, 0.52], [0.56, 0.57], [0.42, 0.57]], colour, 0.9)
     changed = (krita.work["Painting"].rgba != before).any(-1)
     assert changed.any() and not (changed & ~hole).any()
+
+
+def test_a_new_thing_where_something_was(eye):
+    """nothing of it is cut off"""
+    krita, t = start(eye, scene.read(scene.make("meadow")))
+    t.run("remove", {"what": "bee", "box": THERE})
+    paint(t, "Painting", [[0.4, 0.4], [0.6, 0.4], [0.6, 0.6], [0.4, 0.6]], "#c02020")
+    assert (krita.work["Painting"].rgba[480:720, 640:960] == (0xC0, 0x20, 0x20, 255)).all()
 
 
 def test_large_areas_need_little_memory(eye):

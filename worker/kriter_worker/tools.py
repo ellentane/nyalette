@@ -548,8 +548,19 @@ class Tools:
             cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
             if any(cut.values()):  # or the line lies on a layer of its own, and is whole
                 layer = max(cut, key=cut.get)
-                said += f"; drew {self.draw_on(layer, **mend)} strokes on {layer.name!r}"
+                said += f"; drew {self.draw_on(layer, mending=True, **mend)} strokes on {layer.name!r}"
         return said
+
+    def mends(self, layer, where, rgb, reach):
+        """Is a mark meant to mend what a removal has left on this layer? Then it goes on with something that
+        ends at the hole, so that beyond the hole it lies on the same colour. where: the mark, as a mask of
+        the smaller version. rgb: its colour. reach: how far beside the old line it may run"""
+        beyond = where & ~self.holes[layer]
+        if beyond.sum() <= 0.1 * where.sum():
+            return True
+        now = self.d.small(layer)
+        same = (now[..., 3] > 60) & (np.abs(now[..., :3] - rgb).max(-1) < 60)
+        return find.wider(same, reach)[beyond].mean() > 0.5
 
     def cut_lines(self, found, layer):
         """how many pixels of other lines end at what was taken away from this layer"""
@@ -669,12 +680,15 @@ class Tools:
         area = filled(points - [rect.x0, rect.y0], -(-rect.w // step), -(-rect.h // step), step)
         area = ndi.gaussian_filter(area, blur / step) if blur else area
         target = self.layer_for(layer, under)
+        mends = target in self.holes and self.mends(
+            target, filled(points / self.d.k, *self.d.shape[::-1]) > 0.5, rgb, 3
+        )
         done = False
         for part in rect.parts():
             here = stretch(area, step, part.moved(-rect.x0, -rect.y0)) * opacity
             if inside is not None:
                 here *= self.smooth(inside, part)
-            if target in self.holes:
+            if mends:
                 here *= self.d.enlarge(self.holes[target], part)
             here[here < 0.004] = 0
             if here.any():
@@ -687,14 +701,23 @@ class Tools:
     def draw(self, layer, **how):
         return f"drew {self.draw_on(self.layer_for(layer), **how)} strokes on {layer!r}"
 
-    def draw_on(self, layer, brush, size, colour, strokes, opacity=1, follow=False, inside=False):
-        """returns how many strokes it were. Where something was taken away, only the hole is painted.
+    def draw_on(
+        self, layer, brush, size, colour, strokes, opacity=1, follow=False, inside=False, mending=False
+    ):
+        """returns how many strokes it were. Those that mend what a removal has left reach only the hole.
         inside: only what is painted already"""
         between(size, 0, 0.2, "size")
         between(opacity, 0.004, 1, "opacity")
-        red, green, blue = colour_of(colour).astype(int)
-        lines, size, hole = self.lines(strokes, follow), max(1, size * self.d.w), self.holes.get(layer)
-        before = []
+        rgb = colour_of(colour)
+        red, green, blue = rgb.astype(int)
+        lines, size, before = self.lines(strokes, follow), max(1, size * self.d.w), []
+        if layer in self.holes and not mending:
+            along, (h, w) = np.zeros(self.d.shape, bool), self.d.shape
+            x, y = np.floor(np.vstack(lines)[:, :2] / self.d.k).astype(int).T
+            seen = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+            along[y[seen], x[seen]] = True
+            mending = self.mends(layer, along, rgb, max(3, round(size / self.d.k)))
+        hole = self.holes[layer] if mending else None
         if inside or hole is not None:
             before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
         if inside and not any(old[..., 3].any() for _, old in before):
@@ -714,9 +737,11 @@ class Tools:
 
     def lines(self, texts, follow):
         """what the model has written as smooth lines in full size"""
-        lines = [x for x in (pen.read(text, self.d.w, self.d.h) for text in texts) if len(x) > 1]
+        lines = [pen.read(text, self.d.w, self.d.h) for text in texts]
         if not lines:
-            raise ValueError("a stroke needs at least 2 points")
+            raise ValueError("there are no strokes")
+        dot = np.array([[0, 0, 0], [1, 0, 0]])  # one pixel long
+        lines = [x if len(x) > 1 else x + dot for x in lines]
         k = self.d.k
         lines = [pen.smooth(x, pen.STEP * k) for x in lines]
         if follow:

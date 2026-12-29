@@ -51,8 +51,7 @@ def test_on_a_layer_that_is_there(eye):
         ({"layer": "Paper"}, "'Paper' is locked"),
         ({"size": 5}, "size has to be from 0 to 0.2"),
         ({"brush": "crayon"}, "brush has to be one of"),
-        ({"strokes": ["500,500,5"]}, "at least 2 points"),
-        ({"strokes": []}, "at least 2 points"),
+        ({"strokes": []}, "there are no strokes"),
         ({"strokes": ["here and there"]}, "every point is x,y,p"),
         ({"colour": "blue"}, "colour has to be like"),
     ],
@@ -114,11 +113,41 @@ def test_mending_a_line(eye):
 
 
 def test_a_later_step_stays_in_the_hole_as_well(eye):
+    """if it goes on with a line that ends there"""
+    krita, t = start(eye, interrupted()[0])
+    t.run("remove", {"what": "the ball", "box": [0.395, 0.445, 0.605, 0.72]})
+    before, hole = krita.work["Lines"].rgba.copy(), t.holes[t.d.named("Lines")]
+    line = {**LINE, "strokes": ["340,668,9 500,673,9 660,676,9"], "colour": "#222028"}
+    t.run("draw", {"layer": "Lines", **line})
+    changed = (krita.work["Lines"].rgba != before).any(-1)
+    assert changed[hole].any() and not changed[~hole].any()
+
+
+@pytest.mark.parametrize("tool", ["remove", "move"])
+@pytest.mark.parametrize("place", ["instead", "elsewhere"])
+def test_something_new_where_something_was(eye, tool, place):
+    """it isn't a repair, and none of it may be missing"""
     krita, t = start(eye)
-    t.run("remove", {"what": "the bee", "box": BEE})
-    t.run("draw", {"layer": "Bee", **LINE, "strokes": ["600,250,8 900,250,8"]})
-    hole = t.holes[t.d.named("Bee")]
-    assert krita.work["Bee"].rgba[hole].any() and not krita.work["Bee"].rgba[~hole].any()
+    t.run(tool, {"what": "the bee", "box": BEE, **({"by": [0.05, 0.4]} if tool == "move" else {})})
+    ring = scene.ring(737, 275, 60, 90) if place == "instead" else scene.ring(300, 800, 60, 90)
+    ring = np.vstack([ring, ring[:1]])
+    line = " ".join(f"{x:.0f},{y:.0f},6" for x, y in ring)
+    before = krita.work["Bee"].rgba.copy()
+    t.run("draw", {"layer": "Bee", **LINE, "strokes": [line]})
+    new = (krita.work["Bee"].rgba != before).any(-1)
+    x, y = (scene.curve(ring) * [1.6, 1.2]).round().astype(int).T
+    assert new[y, x].mean() > 0.99
+
+
+def test_a_stroke_of_one_point_is_a_dot(eye):
+    """an eye, a freckle, a star"""
+    krita, t = start(eye)
+    said = t.run(
+        "draw", {"layer": "Dots", **LINE, "size": 0.01, "strokes": ["200,500,9", "400,500,9 420,500,9"]}
+    )
+    assert said == "drew 2 strokes on 'Dots'"
+    new = krita.work["Dots"].rgba[..., 3]
+    assert new[600, 320] == 255 and 60 < (new[560:640, 280:360] > 127).sum() < 400
 
 
 def test_only_inside_of_what_is_painted(eye):
