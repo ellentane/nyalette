@@ -7,6 +7,7 @@ import numpy as np
 
 from cases import Case, case, run_cases, seen
 from inside import app, box, close, differences, look, paint, save, state, tabs, until
+from krita import Document
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
 
@@ -48,9 +49,10 @@ class Over(Case):
         yield from self.settle()
 
     def end(self):
-        yield from self.shown.close()
-        yield from self.copies.close()
-        yield from close(self.doc)
+        if self.doc:
+            yield from self.shown.close()
+            yield from self.copies.close()
+            yield from close(self.doc)
 
 
 def an_edit(doc):
@@ -148,6 +150,19 @@ def you_paint_while_it_grows(t):
         abs(now / yours - 1) < 0.05, f"in the end the edit covers what you have painted: {now} of {yours}"
     )
     t.check(whole > edit + 3000, f"the edit isn't around it in the end: {whole}, before that {edit}")
+
+
+@case
+def closed_while_it_is_read(t):
+    """Krita takes a drawing apart when it is closed, and a job in the background would read what is gone"""
+    yield from t.begin(lambda doc: box(doc.nodeByName("Lines"), "#3060c0", 0, 0, 1600, 1200))
+    for _ in range(20):  # they wait for each other, so the last one takes a while
+        job = t.helper.start("kr_compare", t.doc, t.copies.start, t.copies.work, 0)
+    running = []
+    for d in (t.copies.start, t.copies.work):
+        d.close = lambda d=d: (running.append(t.helper.library.kr_job(job.number) == 0), Document.close(d))
+    yield from t.copies.close()
+    t.check(running == [False, False], f"closed while a job was reading it: {running}")
 
 
 @case

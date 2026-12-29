@@ -76,6 +76,9 @@ def active_layer(helper, doc):
 
 def close(helper, *docs):
     for d in docs:
+        yield Until(
+            lambda d=d: not helper.reads(d), PATIENCE
+        )  # Krita takes it apart at once, and would crash
         yield idle(helper, d)  # closing a drawing that is still being worked on would make Krita wait
         if helper.call("kr_idle", d) != -1:  # closing one a second time would crash it
             d.close()

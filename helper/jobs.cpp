@@ -93,8 +93,9 @@ int watch(JobSP job)
 int background(std::function<bool(QJsonObject &)> work)
 {
     JobSP job = std::make_shared<Job>();
-    pool()->start([job, work] {
+    pool()->start([job, work]() mutable {
         const bool ok = work(job->report);
+        work = nullptr; // lets go of the drawings, so that this thread never is the last one to have them
         job->state = ok ? 1 : -1;
     });
     return watch(job);

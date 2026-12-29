@@ -100,8 +100,8 @@ class Job:
     every = 3
     job = True  # it has to be waited for, because only then its name comes off the disk
 
-    def __init__(self, helper, name, number):
-        self.helper, self.name, self.number, self.result = helper, name, number, None
+    def __init__(self, helper, name, number, docs):
+        self.helper, self.name, self.number, self.docs, self.result = helper, name, number, docs, None
 
     def done(self):
         if self.result is None:
@@ -169,9 +169,13 @@ class Helper:
                 self._forget(name)
         if number <= 0:
             raise RuntimeError(f"{name} did not start ({number})")
-        job = Job(self, name, number)
+        job = Job(self, name, number, [a for a in args if isinstance(a, Document)])
         self.jobs.add(job)
         return job
+
+    def reads(self, doc):
+        """is something in the background still at work on this drawing?"""
+        return any(j.done() is None for j in list(self.jobs) if any(d is doc for d in j.docs))
 
     def finish(self, seconds=5):
         """Krita is about to end. Waits for what still runs, or the next start would take it for a crash"""

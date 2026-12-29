@@ -23,6 +23,7 @@
 #include <canvas/kis_coordinates_converter.h>
 #include <canvas/kis_display_color_converter.h>
 #include <kis_config.h>
+#include <kis_default_bounds.h>
 
 namespace kriter
 {
@@ -239,6 +240,7 @@ int kr_compare(void *document, void *now, void *after, int growing)
     picture->pattern = QBrush(KisCanvasWidgetBase::createCheckersImage());
     picture->scrolls = settings.scrollCheckers();
     picture->of = new KisPaintDevice(*b->projection()); // shares its pixels; painting can go on meanwhile
+    picture->of->setDefaultBounds(new KisDefaultBounds()); // and it outlives the hidden copy
     w->next = picture;
     const PictureSP last = growing && w->shown ? w->shown : std::make_shared<Picture>();
     const QSet<QPoint> yours = growing ? w->yours : QSet<QPoint>();
