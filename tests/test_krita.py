@@ -19,6 +19,7 @@ from PIL import Image
 
 import build
 import endurance
+import install
 import sandbox
 import scene
 from desktop import Desktop, missing
@@ -301,7 +302,8 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.syspath_prepend(sandbox.REPO)
     trial = importlib.import_module("try")
-    monkeypatch.setattr(trial, "YOURS", tmp_path / "somebody without a krita")
+    for module, name in ((trial, "YOURS"), (install, "SHARE"), (install, "KRITARC")):
+        monkeypatch.setattr(module, name, tmp_path / "of somebody without a krita")
     job = {"KRITER_JOB": JOBS / "job_try.py", "KRITER_TESTS": JOBS.parent, "KRITER_OUT": "/home/out"}
     others = set(sandbox.CACHE.glob("try-*"))  # somebody may be trying it for real at this moment
     with Desktop() as desktop, desktop.serving(out):

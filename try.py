@@ -34,6 +34,7 @@ if Path(sys.prefix) != HERE / ".venv":
 sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker"), str(HERE / "helper")]
 
 import build  # noqa: E402
+import install  # noqa: E402
 import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
@@ -48,25 +49,26 @@ LOOKS = ".config/kdeglobals", ".config/fontconfig", ".local/share/fonts", ".loca
 
 def settings():
     """your kritarc, but with Kriter as the only plugin, and without opening what you had open"""
-    file, rows, section = YOURS / ".config/kritarc", [], ""
-    for line in file.read_text().splitlines() if file.exists() else []:
+    rows, section = [], ""
+    for line in install.rows(install.KRITARC):
         section = line if line.startswith("[") else section
-        if section not in ("[python]", "[RecentFiles]") and not line.startswith("sessionOnStartup="):
+        elsewhere = line.startswith(("sessionOnStartup=", "ResourceDirectory="))
+        if section not in ("[python]", "[RecentFiles]") and not elsewhere:
             rows.append(line)
     return "\n".join([*rows, "[python]", "enable_kriter=true", ""])
 
 
 def furnish(home, driver):
     """a home folder in which Kriter is installed"""
-    yours, share = YOURS / ".local/share/krita", home / ".local/share/krita"
-    share.parent.mkdir(parents=True)
-    base = yours if yours.exists() else sandbox.template()
-    subprocess.run(["cp", "-r", "--reflink=auto", str(base), str(share)], check=True)
-    for private in ("pykrita", "sessions"):
-        shutil.rmtree(share / private, ignore_errors=True)
+    yours, share = install.plugins().parent, home / ".local/share/krita"
+    share.mkdir(parents=True)
+    all_of_it = (yours if yours.exists() else sandbox.template()).iterdir()
+    needed = [x for x in all_of_it if x.name not in ("pykrita", "sessions") and x.exists()]
+    # -H: some of it may be links, and then this has to be a copy of what is behind them
+    subprocess.run(["cp", "-rH", "--reflink=auto", *needed, share], check=True)
     (home / ".config").mkdir()
     more = "enable_kriter_test=true\n" if driver else ""
-    (home / ".config/kritarc").write_text(settings() + more)
+    (home / ".config/kritarc").write_bytes((settings() + more).encode(errors="surrogateescape"))
     sandbox.install(home, driver)
     data = home / ".local/share/kriter"
     (data / "env").symlink_to(HERE / ".venv")
