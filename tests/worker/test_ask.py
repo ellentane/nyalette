@@ -11,7 +11,7 @@ from start import start
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker.ask import Partner, about, message_so_far, question
+from kriter_worker.ask import LEFT_OUT, Partner, about, message_so_far, question
 from kriter_worker.drawing import Drawing
 from kriter_worker.pictures import Pictures
 from kriter_worker.talk import Sorry
@@ -164,7 +164,33 @@ def test_what_is_left_is_told(eye):
     d["Lines"].type = "KisShapeLayer"
     remove = "remove", {"what": "the pink flower", "box": [0.21, 0.11, 0.565, 0.905]}
     krita = ask(eye, plan("The flower is gone.", remove), krita=FakeKrita(d))
-    assert krita.said[-1]["notes"] == ["Some of the pink flower may still be there."]
+    assert krita.said[-1]["notes"] == [f"Some of the pink flower may be on your layer Lines. {LEFT_OUT[0]}"]
+
+
+@pytest.mark.parametrize("tool", ["move", "copy", "recolour"])
+def test_layers_that_cannot_be_changed_are_named(eye, tool):
+    """vectors, for example. One that lies somewhere else is no part of it"""
+    d = scene.read(scene.make("flower"))
+    for name, x, y in (("Eyes", 1150, 280), ("Text", 1185, 290), ("Far", 300, 1000)):
+        new = d.layer(name)
+        new.type = "KisShapeLayer"
+        scene.fill(new, scene.ring(x, y, 12, 12), (10, 10, 10))
+    how = {
+        "move": {"by": [0, 0.4]},
+        "copy": {"places": [{"by": [0, 0.4]}]},
+        "recolour": {"colour": "#4060ff"},
+    }
+    krita = ask(eye, plan("Done.", (tool, {"what": "the bee", "box": BEE, **how[tool]})), krita=FakeKrita(d))
+    assert krita.said[-1]["notes"] == [f"Some of the bee may be on your layers Eyes and Text. {LEFT_OUT[1]}"]
+
+
+def test_everything_is_on_such_a_layer(eye):
+    d = scene.read(scene.make("flower"))
+    d["Bee"].type = "KisShapeLayer"
+    bee = plan("Done.", ("move", {"what": "the bee", "box": BEE, "by": [0, 0.4]}))
+    why = "'Bee' is not a paint layer with 8-bit colours and can't be changed"
+    with pytest.raises(Sorry, match=why):
+        ask(eye, bee, bee, krita=FakeKrita(d))
 
 
 def test_a_change_that_nobody_sees(eye):

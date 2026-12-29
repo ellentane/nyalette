@@ -334,6 +334,7 @@ class Tools:
         self.holes = {}  # {layer: where something was taken away}, for repairs
         self.taken = []  # what was removed: (its name, the picture before, where it was)
         self.left = []  # the names of those that can still be seen
+        self.apart = {}  # {name of an object: the names of layers that may hold a part and can't be changed}
         self.hid = []  # the ids of their layers that a painting has replaced
         side = max(drawing.w, drawing.h) // 2
         self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
@@ -344,13 +345,14 @@ class Tools:
         if name not in self.spec:
             raise ValueError(f"there is no tool {name!r}, only {list(self.spec)}")
         check(args, self.spec[name][1])
-        area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left, list(self.hid)
+        area, *before = self.area.copy(), dict(self.holes), list(self.taken), self.left, dict(self.apart)
+        hid = list(self.hid)
         self.d.mark()
         try:
             said = getattr(self, name)(**args)
         except Exception:
             self.d.back()
-            self.area, (self.holes, self.taken, self.left, self.hid) = area, before
+            self.area, (self.holes, self.taken, self.left, self.apart), self.hid = area, before, hid
             raise
         if name not in NAMING and "only_on" not in args:
             self.area = area  # drawing somewhere doesn't make it a part of the object
@@ -378,8 +380,9 @@ class Tools:
         rgb = on_white(self.d.shown(layer)) if layer else self.rgb
         return self.eye.outline(rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
 
-    def find(self, box, layer=None) -> Found:
-        """what belongs to the object in the box, on every visible layer or on one"""
+    def find(self, box, layer=None, what="") -> Found:
+        """what belongs to the object in the box, on every visible layer or on one. what: its name, if the
+        person has to know about parts that can't be changed"""
         layers = self.d.within(self.d.named(layer)) if layer else [x for x in self.d.layers if x.plain]
         visible = [x for x in layers if x.visible]
         if layer and not visible:
@@ -398,14 +401,26 @@ class Tools:
         if len(found.masks) > 1:
             self.leave_the_rest(found, entire, box)
         if not found.masks:
+            if others := self.others(found):
+                be = "is not a paint layer" if len(others) == 1 else "are not paint layers"
+                names = " and ".join(map(repr, others))
+                raise ValueError(f"{names} {be} with 8-bit colours and can't be changed")
             raise ValueError("nothing drawn was found in that box")
         for x in found.masks:
             if x not in found.painted and self.d.clip(x) is not None:
                 alphas = self.d.small(x)[..., 3], self.d.shown(x)[..., 3]
                 found.masks[x] = find.with_hidden(found.masks[x], *alphas)
         self.go_beyond(found)
+        if what and not layer and (others := self.others(found)):
+            self.apart[short(what)] = others
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
+
+    def others(self, found):
+        """the names of layers that lie where the object is, and can't be changed: vectors, for example"""
+        there, kinds = self.d.full(Rect.of(found.outline)), ("KisShapeLayer", "KisFileLayer", "KisPaintLayer")
+        fixed = [x for x in self.d.layers if x.visible and not x.plain and x.type in kinds]
+        return [x.name for x in fixed if x.bounds.both(there).area > min(x.bounds.area, there.area) / 2]
 
     def leave_the_rest(self, found, entire, box):
         """Leaves out what belongs to other things, behind the object or in front of it. Paint without holes,
@@ -578,7 +593,7 @@ class Tools:
 
     # ---- the tools
     def remove(self, what, box, layer=None, mend=None):
-        before, found = self.rgb, self.find(box, layer)
+        before, found = self.rgb, self.find(box, layer, what)
         self.free(found.masks)
         self.cut(found, gone=True)
         self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
@@ -610,7 +625,7 @@ class Tools:
         return (find.wider(hole, 1) & ~hole & (self.d.small(layer)[..., 3] > 0)).sum()
 
     def copy(self, what, box, places):
-        found = self.find(box)
+        found = self.find(box, what=what)
         pieces, middle = self.pieces(found)
         for x, (rect, piece) in pieces.items():
             clip = self.d.clip(x)
@@ -634,7 +649,7 @@ class Tools:
             raise ValueError("say how it should change: by, scale, rotate or mirror")
         by, there = self.far(by or [0, 0]), []
         if box:
-            found = self.find(box, layer)
+            found = self.find(box, layer, what)
             self.free(found.masks)
             pieces, middle = self.pieces(found)
             clips = {x: self.d.clip(x) for x in self.d.layers if x.plain and x.visible}
@@ -694,7 +709,7 @@ class Tools:
 
     def recolour(self, what, box, colour, layer=None):
         rgb = colour_of(colour)
-        found = self.find(box, layer)
+        found = self.find(box, layer, what)
         parts = {}
         for x in found.masks:
             if not self.only_shades(found, x):

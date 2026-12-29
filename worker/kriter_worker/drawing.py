@@ -85,6 +85,10 @@ class Rect(NamedTuple):
         return self.w == 0 or self.h == 0
 
     @property
+    def area(self):
+        return self.w * self.h
+
+    @property
     def middle(self):
         return np.array([(self.x0 + self.x1) / 2, (self.y0 + self.y1) / 2])
 

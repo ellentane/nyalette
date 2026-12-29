@@ -78,6 +78,17 @@ def answer(spec):
     return exactly(fields)
 
 
+# one layer or several
+LEFT_OUT = (
+    "It isn't a paint layer with 8-bit colours, so I left it out.",
+    "They aren't paint layers with 8-bit colours, so I left them out.",
+)
+
+
+def yours(names):
+    return f"your layer{'s' * (len(names) > 1)} {' and '.join(names)}"
+
+
 def exactly(fields):
     return {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
 
@@ -94,6 +105,7 @@ def about(drawing):
         row += f" opacity {round(x.opacity / 255 * 100)}%" if x.opacity != 255 else ""
         row += "" if x.type == "KisPaintLayer" else f" {KINDS.get(x.type, x.type)}"
         row += "" if x.blend == "normal" else f" blend mode {x.blend}"
+        row += " clipped to what is below it" if x.clipped else ""
         inside = drawing.group(x)
         row += f" in {inside.name!r}" if inside else ""
         area = [round(v, 3) for v in (b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h)]
@@ -243,9 +255,13 @@ class Partner:
             return []
         if not checks.visible(before, tools.rgb):
             return ["The picture looks the same as before."]
-        said = [f"Some of the {what} may still be there." for what in tools.left]
+        said = []
+        for what in dict.fromkeys([*tools.apart, *tools.left]):
+            if names := tools.apart.get(what):
+                said.append(f"Some of the {what} may be on {yours(names)}. {LEFT_OUT[len(names) > 1]}")
+            else:
+                said.append(f"Some of the {what} may still be there.")
         if hid := [x.name for x in tools.d.layers if x.id in tools.hid and not x.visible]:
             them, are = ("it", "It is") if len(hid) == 1 else ("them", "They are")
-            layers = f"your layer{'s' * (len(hid) > 1)} {' and '.join(hid)}"
-            said.append(f"I hid {layers}, because the painting replaces {them}. {are} still there.")
+            said.append(f"I hid {yours(hid)}, because the painting replaces {them}. {are} still there.")
         return said
