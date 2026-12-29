@@ -68,12 +68,12 @@ class Pictures:
 
     def __init__(self):
         self.url = self.key = ""
-        self.line, self.used = None, {}
+        self.socket, self.used = None, {}
         self.made = {}  # for the same request, in case a later step fails and all are taken back
         self.stopped = threading.Event()
 
     def begin(self, url, key=""):
-        self.stopped.clear()
+        self.stopped = threading.Event()  # an old request that still has to notice Stop keeps its own
         self.url, self.key, self.used, self.made = url.rstrip("/"), key, {}, {}
 
     def make(self, words, w, h, like=None, paper=(255, 255, 255)):
@@ -88,41 +88,44 @@ class Pictures:
     def _make(self, words, w, h, like, paper):
         if not self.url:
             raise Sorry(NOWHERE)
+        url, key, stopped = self.url, self.key, self.stopped
         size, file = fitting(w, h), io.BytesIO()
         canvas = Image.new("RGB", size, paper) if like is None else Image.fromarray(like).resize(size)
         canvas.save(file, "PNG")
         want = {"model": MODEL, "quality": QUALITY, "size": f"{size[0]}x{size[1]}"}
         want["prompt"] = f"{words}\n\n{EMPTY if like is None else LIKE}"
         try:
-            status, said = self._ask("/images/edits", *form(want, file.getvalue()))
+            status, said = self._ask(url + "/images/edits", key, *form(want, file.getvalue()), stopped)
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
-            if self.stopped.is_set():
+            if stopped.is_set():
                 raise Stopped from None
-            raise Sorry(OFFLINE.format(url=self.url)) from None
-        finally:
-            self.close()
-        if self.stopped.is_set():
+            raise Sorry(OFFLINE.format(url=url)) from None
+        if stopped.is_set():
             raise Stopped
         self.used = said.get("usage") or {}
         text = ((said.get("data") or [{}])[0] or {}).get("b64_json")
         if not text:
             error = said.get("error") or {}
             text = error.get("message", "") if isinstance(error, dict) else str(error)
-            raise Sorry(PROBLEMS.get(status, NO_PICTURE).format(url=self.url, text=text[:300] or status))
+            raise Sorry(PROBLEMS.get(status, NO_PICTURE).format(url=url, text=text[:300] or status))
         made = cut(Image.open(io.BytesIO(base64.b64decode(text))).convert("RGBA"), w, h)
         picture = on_white(made, paper)
         holes = (made[..., 3] < 128).mean() > HOLES
         return np.dstack([picture, made[..., 3]]) if holes else picture
 
-    def _ask(self, path, body, kind):
-        there = urllib.parse.urlsplit(self.url)
+    def _ask(self, url, key, body, kind, stopped):
+        there = urllib.parse.urlsplit(url)
         make = http.client.HTTPSConnection if there.scheme == "https" else http.client.HTTPConnection
-        line = self.line = make(there.netloc, timeout=LIMIT)
         headers = {"Content-Type": kind, "User-Agent": "kriter"}
-        headers |= {"Authorization": f"Bearer {self.key}"} if self.key else {}
-        line.request("POST", there.path + path, body, headers)
-        answer = line.getresponse()
-        said = answer.read()
+        headers |= {"Authorization": f"Bearer {key}"} if key else {}
+        with contextlib.closing(make(there.netloc, timeout=LIMIT)) as line:
+            line.connect()
+            self.socket = line.sock
+            if stopped.is_set():  # and if somebody presses it from here on, the line is cut
+                raise Stopped
+            line.request("POST", there.path, body, headers)
+            answer = line.getresponse()
+            said = answer.read()
         try:
             said = json.loads(said)
         except ValueError:
@@ -131,15 +134,9 @@ class Pictures:
 
     def stop(self):
         self.stopped.set()
-        self.close()
-
-    def close(self):
-        line, self.line = self.line, None
-        if line:
-            if line.sock:
-                with contextlib.suppress(OSError):
-                    line.sock.shutdown(socket.SHUT_RDWR)  # wakes up whoever is waiting for an answer
-            line.close()
+        if self.socket:
+            with contextlib.suppress(OSError):  # it is closed already
+                self.socket.shutdown(socket.SHUT_RDWR)  # wakes up whoever is waiting for an answer
 
 
 def cut(picture, w, h):

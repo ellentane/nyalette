@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Where a painting gets its guide from, with a server on this computer instead of an image model."""
 
+import http.client
 import threading
 import time
 
 import numpy as np
 import pytest
 
+import kriter_worker.pictures as module
 from fake_model import FakeModel
 from kriter_worker.pictures import Pictures, fitting, source
 from kriter_worker.talk import Sorry, Stopped
@@ -163,3 +165,58 @@ def test_stop_while_it_is_being_made(start):
     pictures.begin(model.url)
     model.pause = 0
     assert pictures.make("a red boat", W, H).shape[2] == 3, "the next one works again"
+
+
+@pytest.mark.parametrize("moment", ["nothing is sent yet", "it is connected"])
+def test_stop_just_before_it_is_asked_for(start, monkeypatch, moment):
+    """a picture costs money, and nobody would see this one"""
+    pictures, model = start()
+    where, name = (
+        (module, "form") if moment == "nothing is sent yet" else (http.client.HTTPConnection, "connect")
+    )
+    real = getattr(where, name)
+
+    def pressed(*args):
+        result = real(*args)
+        pictures.stop()
+        return result
+
+    with monkeypatch.context() as m:
+        m.setattr(where, name, pressed)
+        with pytest.raises(Stopped):
+            pictures.make("a red boat", W, H)
+    time.sleep(0.2)
+    assert not model.wanted
+    pictures.begin(model.url)
+    assert pictures.make("a red boat", W, H).shape[2] == 3, "the next one works again"
+
+
+def test_an_old_one_that_takes_long_to_stop(start, monkeypatch):
+    """the next request has begun meanwhile"""
+    pictures, model = start(pause=0.6)
+    waits, goes_on, said = threading.Event(), threading.Event(), []
+    real = http.client.HTTPConnection.connect
+
+    def slow(line):
+        if threading.current_thread() is old:
+            waits.set()
+            goes_on.wait(5)
+        real(line)
+
+    def ask():
+        try:
+            pictures.make("an old boat", W, H)
+        except Stopped:
+            said.append("stopped")
+
+    monkeypatch.setattr(http.client.HTTPConnection, "connect", slow)
+    old = threading.Thread(target=ask)
+    old.start()
+    assert waits.wait(5)
+    pictures.stop()
+    pictures.begin(model.url)
+    threading.Timer(0.2, goes_on.set).start()
+    assert pictures.make("a new boat", W, H).shape[2] == 3
+    old.join(5)
+    assert said == ["stopped"]
+    assert [fields["prompt"][:10] for _, _, fields, _ in model.wanted] == ["a new boat"]
