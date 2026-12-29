@@ -377,10 +377,14 @@ class Tools:
         return np.sort(corners, 0).reshape(4)
 
     def outline(self, box, layer=None):
-        """the thing in the box, in the finished picture or on a layer alone"""
+        """The shape of the thing in the box, in the finished picture or on a layer alone. If it isn't
+        coloured, the model often outlines nothing but its lines, or leaves out those inside of it"""
         h, w = self.d.shape
         rgb = on_white(self.d.shown(layer)) if layer else self.rgb
-        return self.eye.outline(rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
+        box = np.clip(self.box(box), 0, [w - 1, h - 1] * 2)
+        outlines = self.eye.outlines(rgb, box)
+        shape = find.whole(outlines, box)
+        return shape if find.uncoloured(rgb, shape) else outlines[0]
 
     def find(self, box, layer=None, what="") -> Found:
         """what belongs to the object in the box, on every visible layer or on one. what: its name, if the
@@ -431,8 +435,9 @@ class Tools:
         outline = find.filled_in(found.outline)
         sure, shadows = set(), set()
         for x in found.masks:
-            goes_on = x in found.painted or find.goes_on(self.d.shown(x)[..., 3], outline)
-            joined = x in found.painted or (found.masks[x] & ~entire[x]).any()
+            painted = x in found.painted
+            goes_on = painted or find.goes_on(self.d.shown(x)[..., 3], outline, entire[x])
+            joined = painted or (found.masks[x] & ~entire[x]).any()
             if not goes_on and not joined and find.along(outline, found.masks[x]) > 0.5:
                 sure.add(x)
             elif x not in found.painted and self.see_through(x, outline):

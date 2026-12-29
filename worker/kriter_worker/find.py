@@ -60,8 +60,9 @@ class Eye:
         self.seen = [*self.seen[-2:], (rgb, inside)]
         return inside
 
-    def outline(self, rgb, box):
-        """the thing in the box, as a mask. box: left, top, right, bottom in pixels"""
+    def outlines(self, rgb, box):
+        """three suggestions for the thing in the box, as masks, the best one first. box: left, top, right,
+        bottom in pixels"""
         inside = self.look(rgb)
         h, w = rgb.shape[:2]
         corners = np.asarray(box, np.float32).reshape(2, 2) * np.array([SIDE / w, SIDE / h])
@@ -74,8 +75,8 @@ class Eye:
                 **{f"image_embeddings.{i}": e for i, e in enumerate(inside)},
             },
         )
-        best = masks[0, 0, int(good[0, 0].argmax())]
-        return np.asarray(Image.fromarray(best).resize((w, h), Image.Resampling.BILINEAR)) > 0
+        masks = masks[0, 0][np.argsort(-good[0, 0], kind="stable")]
+        return np.stack([Image.fromarray(m).resize((w, h), Image.Resampling.BILINEAR) for m in masks]) > 0
 
 
 def part_of(mask, more=0):
@@ -177,11 +178,12 @@ def alike(a, b):
     return 2 * there * back / max(there + back, 1e-6)
 
 
-def goes_on(alpha, outline):
-    """is what is drawn inside an outline just as common right outside of it, like grass or rain?"""
+def goes_on(alpha, outline, its):
+    """is what is drawn inside an outline just as common right outside of it, like grass or rain? its: strokes
+    that don't count there, because they belong to the object"""
     dot = max(2, round(max(outline.shape) / DOTS))
     beside = wider(outline, 3 * dot) & ~wider(outline, dot)
-    return (alpha[beside] > 0).mean() > 0.3 * (alpha[outline] > 0).mean()
+    return ((alpha > 0) & ~its)[beside].mean() > 0.3 * (alpha[outline] > 0).mean()
 
 
 def with_hidden(mask, alpha, shown):
@@ -192,6 +194,79 @@ def with_hidden(mask, alpha, shown):
     whole = its > 0.75 * seen
     whole[0] = False
     return mask | whole[number]
+
+
+def whole(outlines, box):
+    """The shape of a thing that isn't coloured, with everything inside of it: what the suggestions that fill
+    the box about equally well hold together. One alone often shows nothing but lines, and some of them are
+    open. It is needed only roughly, so it is a bit blocky"""
+    step = coarse(outlines[0])
+    few, fits = usable(outlines[:, ::step, ::step], np.asarray(box) / step)
+    shape = np.any([m for m, f in zip(few, fits, strict=True) if f > fits[0] - 0.1], 0)
+    return outlines[0] | finer(filled_in(without_gaps(shape)), step, outlines[0].shape)
+
+
+def usable(outlines, box):
+    """Those suggestions that show the thing in the box and not something larger, without what lies beyond the
+    box, and how well each fills it. The best one stays as it is and comes first"""
+    place = near(box, outlines[0].shape)
+    few = [outlines[0], *(m & place for m in outlines[1:] if (m & place).sum() > 0.8 * m.sum())]
+    return few, [fit(m, box) for m in few]
+
+
+def without_gaps(mask):
+    """closes gaps of up to three dots"""
+    by = max(1, round(1.5 * max(mask.shape) / DOTS))
+    return mask | ~wider(~wider(np.pad(mask, by), by), by)[by:-by, by:-by]
+
+
+def near(box, shape):
+    """the place inside of a box, and a little more, because the language model doesn't measure exactly"""
+    left, top, right, bottom = box
+    more = 0.01 * max(shape) + 0.02 * max(right - left, bottom - top)
+    ys, xs = (slice(max(int(a - more), 0), int(b + more) + 1) for a, b in ((top, bottom), (left, right)))
+    out = np.zeros(shape, bool)
+    out[ys, xs] = True
+    return out
+
+
+def finer(mask, step, shape):
+    """from every step-th pixel back to all of them"""
+    return mask.repeat(step, 0).repeat(step, 1)[: shape[0], : shape[1]]
+
+
+def coarse(picture):
+    """how many pixels can be left out where only the shape matters: half a dot of the model"""
+    return max(1, max(picture.shape[:2]) // (2 * DOTS))
+
+
+def fit(mask, box):
+    """how well a mask fills a box: 1 if it reaches exactly from edge to edge"""
+    if (at := part_of(mask)) is None:
+        return 0.0
+    (top, bottom), (left, right) = ((x.start, x.stop) for x in at)
+    x0, y0, x1, y1 = box
+    both = max(min(right, x1) - max(left, x0), 0) * max(min(bottom, y1) - max(top, y0), 0)
+    return both / ((right - left) * (bottom - top) + (x1 - x0) * (y1 - y0) - both)
+
+
+def uncoloured(rgb, shape):
+    """Does the picture look the same inside of a thing as around it? Then it is drawn with nothing but lines,
+    or it is white on white. Of 190 drawings with lines only, at least 54% inside was like around them, and of
+    40 coloured ones at most 13%"""
+    step = coarse(shape)
+    rgb, shape = rgb[::step, ::step].astype(np.int16), shape[::step, ::step]
+    dot = max(1, round(max(shape.shape) / DOTS))
+    if (at := part_of(shape, 6 * dot)) is None:
+        return False
+    rgb, shape = rgb[at], shape[at]
+    inside = shape & wider(~shape, 10 * dot) & ~wider(~shape, 2 * dot)
+    around = wider(shape, 4 * dot) & ~wider(shape, dot)
+    if not inside.any() or not around.any():
+        return False
+    nearest = ndi.distance_transform_edt(~around, return_distances=False, return_indices=True)
+    across = rgb[tuple(nearest)][inside]
+    return bool((np.abs(rgb[inside] - across).max(-1) < 16).mean() > 0.4)
 
 
 def filled_in(outline):
@@ -291,7 +366,7 @@ def painted_into(layer, mask):
     """is the object part of a painted surface, with paint all around it? None if it isn't on this layer"""
     alpha, colour = layer[..., 3], layer[..., :3].astype(np.float32)
     ring = wider(mask, 16) & ~wider(mask, 5)
-    if (alpha[mask] > 0).mean() < 0.002:
+    if not alpha[mask].any():
         return None
     if (alpha[ring] > 245).mean() <= 0.97:
         return False

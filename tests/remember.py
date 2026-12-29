@@ -3,6 +3,7 @@
 picture, question, program and model always give the same answer. KRITER_TEST_FRESH=1 asks them anyway."""
 
 import hashlib
+import inspect
 import os
 from pathlib import Path
 
@@ -18,19 +19,20 @@ from kriter_worker import models as list_of_models
 FOLDER = scene.CACHE.parent / "answers"
 
 
-def version(module):
-    """changes with everything that could change an answer"""
-    files = [module.__file__, list_of_models.__file__, list_of_models.LIST]
-    known = f"{onnxruntime.__version__} {PIL.__version__} {np.__version__}".encode()
-    return hashlib.sha1(b"".join(Path(f).read_bytes() for f in files) + known).hexdigest()[:10]
+def version(source):
+    """changes with everything that could change an answer. source: the module or class that asks the model"""
+    files = [Path(f).read_text() for f in (list_of_models.__file__, list_of_models.LIST)]
+    known = onnxruntime.__version__, PIL.__version__, np.__version__, find.SIDE, find.MEAN, find.SPREAD
+    text = "".join(map(str, [inspect.getsource(source), *files, *known]))
+    return hashlib.sha1(text.encode()).hexdigest()[:10]
 
 
-def remembered(module, ask, *question):
+def remembered(source, ask, *question):
     sha = hashlib.sha1()
     for x in question:
         x = np.ascontiguousarray(x)
         sha.update(f"{x.shape} {x.dtype} ".encode() + x.tobytes())
-    file = FOLDER / f"{module.__name__}-{version(module)}" / f"{sha.hexdigest()}.npz"
+    file = FOLDER / f"{source.__name__}-{version(source)}" / f"{sha.hexdigest()}.npz"
     if file.exists() and not os.environ.get("KRITER_TEST_FRESH"):
         with np.load(file) as f:
             return f["answer"]
@@ -49,8 +51,8 @@ class Eye:
     def look(self, rgb):
         """looking in advance saves time only with the real one"""
 
-    def outline(self, rgb, box):
-        return remembered(find, self.real.outline, rgb, np.asarray(box, float))
+    def outlines(self, rgb, box):
+        return remembered(find.Eye, self.real.outlines, rgb, np.asarray(box, float))
 
 
 def fill(rgb, hole):

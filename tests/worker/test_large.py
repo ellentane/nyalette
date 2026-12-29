@@ -58,8 +58,8 @@ def test_a_large_object_on_many_layers(tool, how, monkeypatch):
         d.layer(f"Layer {i}").rgba[ball] = (200 - 30 * i, 90 + 20 * i, 60, 255)
 
     class Eye:
-        def outline(self, rgb, box):
-            return ball[::4, ::4]
+        def outlines(self, rgb, box):
+            return ball[None, ::4, ::4]
 
     t = Tools(Drawing(Large(d)), Eye())
     tracemalloc.start()

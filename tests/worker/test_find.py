@@ -199,7 +199,7 @@ def test_the_model_sees_a_bee(real_eye):
     rgb = scene.flat(d)[..., :3]
     bee = d["Bee"].rgba[..., 3] > 0
     ys, xs = np.nonzero(bee)
-    outline = real_eye.outline(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
+    outline, *_ = real_eye.outlines(rgb, (xs.min() - 4, ys.min() - 4, xs.max() + 4, ys.max() + 4))
     assert (outline & bee).sum() / (outline | bee).sum() > 0.85
 
 
@@ -210,7 +210,7 @@ def used():
     lines = open("/proc/self/status").read().splitlines()
     return int(next(x for x in lines if x.startswith("VmRSS")).split()[1]) // 1024
 before, eye = used(), Eye()
-eye.outline(np.zeros((600, 800, 3), np.uint8), [100, 100, 300, 300])
+eye.outlines(np.zeros((600, 800, 3), np.uint8), [100, 100, 300, 300])
 print(used() - before)
 """
 
