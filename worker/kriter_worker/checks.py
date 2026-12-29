@@ -4,7 +4,7 @@
 import numpy as np
 
 from .find import part_of, wider
-from .pixels import CLEAR, edges
+from .pixels import CLEAR, edges, on_white
 
 FAINT = 3  # of 255: a smaller difference is invisible
 ALIKE, STILL = 12, 0.4
@@ -46,8 +46,14 @@ def differs(drawing, layer, rect, area, new):
 
 
 def visible(was, now):
-    """can a person see any difference between two pictures?"""
-    return bool((apart(was, now) > FAINT).any())
+    """can a person see any difference between two pictures? White on nothing is one: where a canvas is empty,
+    Krita shows grey squares"""
+    seen = zip(looks(was), looks(now), strict=True)
+    return any(bool((apart(a, b) > FAINT).any()) for a, b in seen)
+
+
+def looks(rgba):
+    return on_white(rgba), rgba[..., 3:]
 
 
 def still_there(was, now, outline):

@@ -206,9 +206,18 @@ def test_a_change_that_nobody_sees(eye):
     assert krita.said[-1]["notes"] == [] and krita.said[-1]["edit"]
 
 
+def test_white_on_nothing_can_be_seen(eye):
+    """in krita, an empty canvas has grey squares"""
+    d = scene.Drawing(400, 300)
+    d.layer("Ink")
+    white = "draw", {"layer": "Ink", **INK, "colour": "#ffffff"}
+    krita = ask(eye, plan("Done.", white, scope="anywhere"), krita=FakeKrita(d))
+    assert krita.work["Ink"].rgba.any() and krita.said[-1]["notes"] == []
+
+
 def test_what_a_painting_replaces_is_told(eye):
     _, t = start(eye)
-    before, d, notes = t.rgb, t.d, lambda: Partner.notes(None, t, [("speedpaint", {})], before)
+    before, d, notes = t.d.small(), t.d, lambda: Partner.notes(None, t, [("speedpaint", {})], before)
     for name in ("Colour", "Lines"):
         t.hid.append(d.named(name).id)
         d.set(d.named(name), visible=False)

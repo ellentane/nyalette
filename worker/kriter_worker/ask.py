@@ -177,7 +177,7 @@ class Partner:
         with steps.on("Looking at the drawing") as line:
             drawing = Drawing(ontop.Sheet(krita) if why else krita)
             tools = kind(drawing, self.eye, self.pictures, steps)
-            picture = tools.rgb
+            picture, before = tools.rgb, drawing.small()
             n = len(drawing.layers)
             line["more"] = "1 layer" if n == 1 else f"{n} layers"
         # the model needs some seconds, enough for the eye to have a look as well
@@ -208,7 +208,7 @@ class Partner:
             sent = None  # it has seen the picture
         if why and plan:
             tools.hand_over(png(tools.rgb))
-        krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, picture))
+        krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, before))
 
     def think(self, krita, steps, said, picture, shape):
         start = time.monotonic()
@@ -253,7 +253,7 @@ class Partner:
         names = all(name == "layer" and not {"opacity", "visible", "put"} & set(args) for name, args in plan)
         if names:  # nobody expects to see any of this in the picture
             return []
-        if not checks.visible(before, tools.rgb):
+        if not checks.visible(before, tools.d.small()):
             return ["The picture looks the same as before."]
         said = []
         for what in dict.fromkeys([*tools.apart, *tools.left]):
