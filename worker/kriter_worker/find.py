@@ -13,6 +13,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 from . import models
+from .pixels import CLEAR, edges, on_white
 
 EIGHT = np.ones((3, 3), bool)  # a pixel has eight neighbours
 SIDE = 1024  # the size in which SAM looks at a picture
@@ -48,8 +49,9 @@ class Eye:
             return self._look(rgb)
 
     def _look(self, rgb):
-        for picture, inside in self.seen:
+        for i, (picture, inside) in enumerate(self.seen):
             if picture is rgb or np.array_equal(picture, rgb):
+                self.seen.append(self.seen.pop(i))  # the one that nobody has asked for is forgotten first
                 return inside
         small = Image.fromarray(rgb).resize((SIDE, SIDE), Image.Resampling.BILINEAR)
         x = ((np.asarray(small, np.float32) / 255 - MEAN) / SPREAD).transpose(2, 0, 1)[None]
@@ -126,26 +128,73 @@ def strokes(alpha, solid=0.25):
     return out, count
 
 
+def rim(mask):
+    """the pixels at the edge of a mask"""
+    return mask & ~ndi.binary_erosion(mask, EIGHT)
+
+
 def along(mask, line, reach=4):
     """the share of a mask's edge that has a line beside it"""
     at = part_of(mask, reach + 1)
-    mask = mask[at]
-    edge = mask & ~ndi.binary_erosion(mask, EIGHT)
-    return wider(line[at], reach)[edge].mean()
+    return wider(line[at], reach)[rim(mask[at])].mean()
+
+
+def has_edge(pixels, outline):
+    """Is there an edge along an outline on this layer alone? True or False if that is certain. None if it has
+    edges beside the outline too, like a painting full of detail, or if there is no room beside it"""
+    reach = max(2, round(max(outline.shape) / DOTS / 2))
+    ys, xs = np.nonzero(rim(outline))
+    h, w = np.ptp(ys) + 1, np.ptp(xs) + 1
+    top, left = max(ys.min() - 2 * h, 0), max(xs.min() - 2 * w, 0)
+    p = pixels[top : ys.max() + 2 * h, left : xs.max() + 2 * w]
+    there = wider(edges(np.dstack([on_white(p), p[..., 3]])) > CLEAR, reach)
+
+    def share(right, down):
+        y, x = ys - top + down, xs - left + right
+        inside = (y >= 0) & (y < p.shape[0]) & (x >= 0) & (x < p.shape[1])
+        return there[y[inside], x[inside]].mean() if inside.mean() > 0.7 else None
+
+    here = share(0, 0)
+    if here < 0.3:
+        return False
+    steps = [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
+    beside = [share(int(1.1 * x * w), int(1.1 * y * h)) for x, y in steps]
+    beside = [x for x in beside if x is not None]
+    return True if len(beside) > 2 and here > max(0.5, max(beside) + 0.3) else None
+
+
+def alike(a, b):
+    """how much two outlines run along the same way, 0 to 1. For 144 objects over photos, textures and lines
+    it was above 0.7 if both showed the same thing, but for 3 of them, and else below, but for 3 tiny ones"""
+    a, b = ndi.binary_fill_holes(a), ndi.binary_fill_holes(b)
+    if not a.any() or not b.any():
+        return 0.0
+    size = min(x.stop - x.start for x in part_of(a))
+    reach = int(np.clip(0.1 * size, 2, max(2, 1.5 * max(a.shape) / DOTS)))
+    a, b = rim(a), rim(b)
+    there, back = wider(b, reach)[a].mean(), wider(a, reach)[b].mean()
+    return 2 * there * back / max(there + back, 1e-6)
+
+
+def goes_on(alpha, outline):
+    """is what is drawn inside an outline just as common right outside of it, like grass or rain?"""
+    dot = max(2, round(max(outline.shape) / DOTS))
+    beside = wider(outline, 3 * dot) & ~wider(outline, dot)
+    return (alpha[beside] > 0).mean() > 0.3 * (alpha[outline] > 0).mean()
 
 
 def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5):
-    """the object's ink on one layer, as a mask.
+    """the object's ink on one layer, as a mask, and which of it are whole strokes.
 
     A stroke that is at least `whole` inside the outline is taken whole, and so is a separate piece that lies
     in the box and at least `share` under the outline, like a leaf that was outlined badly. A stroke that only
     grazes the object is left whole. Ink that is joined to other things is cut along the outline, and the
     soft edge that the cut leaves behind is taken too.
     """
-    out = np.zeros(alpha.shape, bool)
+    out, entire = np.zeros((2, *alpha.shape), bool)
     ink = np.flatnonzero(alpha)  # most of a layer is empty, so everything here goes over the ink only
     if not len(ink) or not mask.any():
-        return out
+        return out, entire
     number, count = strokes(alpha)
     weight = alpha.ravel()[ink].astype(float)
     stroke = number.ravel()[ink]
@@ -179,6 +228,7 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
     here = amount(near) / np.maximum(amount(around), 1e-6)
     leave = (inside < whole) & ~take & (reach < graze * size) & (here < local)
     take[0] = leave[0] = False
+    entire.ravel()[ink[take[stroke]]] = True
     for i in np.nonzero(leave)[0]:
         # a line that runs along at least `own` of the edge is the object's own, whatever it is joined to
         leave[i] = along(mask, number == i) < own
@@ -193,7 +243,7 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
     beside[0] = False
     out[:] = False
     out.ravel()[ink[chosen | beside[crumb]]] = True
-    return out
+    return out, entire
 
 
 def painted_into(layer, mask):

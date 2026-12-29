@@ -14,6 +14,7 @@ from scipy import ndimage as ndi
 
 from .drawing import Rect
 
+CLEAR = 25
 SMALL, CORNER = 50, 80  # degrees. An outline that turns by more at a point always has a corner there
 
 
@@ -28,6 +29,12 @@ def on_white(rgba, paper=255):
     """what is seen of it on white paper, or on paper of another colour"""
     alpha = rgba[..., 3:].astype(np.float32) / 255
     return (rgba[..., :3] * alpha + np.float32(paper) * (1 - alpha)).round().astype(np.uint8)
+
+
+def edges(pixels):
+    """how much the colour changes at every pixel, 0 to 255. It is CLEAR where a person sees an edge"""
+    p = pixels.astype(np.float32)
+    return np.maximum(*(np.abs(ndi.sobel(p, axis)).max(-1) / 4 for axis in (0, 1)))
 
 
 def filled(points, w, h, step=1):

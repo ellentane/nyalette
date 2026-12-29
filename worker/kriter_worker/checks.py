@@ -2,12 +2,12 @@
 """What can be found out about an edit by looking at pixels. None of it asks the model, or believes it."""
 
 import numpy as np
-from scipy import ndimage as ndi
 
 from .find import part_of, wider
+from .pixels import CLEAR, edges
 
 FAINT = 3  # of 255: a smaller difference is invisible
-ALIKE, CLEAR, STILL = 12, 25, 0.4
+ALIKE, STILL = 12, 0.4
 
 
 def apart(a, b):
@@ -67,11 +67,6 @@ def still_there(was, now, outline):
         own = outline & (apart(was, np.median(was[around], 0)) > CLEAR)
     edge = wider(outline, 2) & (edges(was) > CLEAR)
     return share(own, apart(was, now) <= ALIKE) > STILL or share(edge, edges(now) > CLEAR) > STILL
-
-
-def edges(rgb):
-    p = rgb.astype(np.float32)
-    return np.maximum(*(np.abs(ndi.sobel(p, axis)).max(-1) / 4 for axis in (0, 1)))
 
 
 def share(of, what):

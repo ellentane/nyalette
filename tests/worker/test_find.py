@@ -27,7 +27,7 @@ def inside(x, y, rx, ry, w=400, h=300):
 def test_a_stroke_mostly_inside_is_taken_whole():
     ink = paper()
     scene.stroke(ink, [(120, 150), (280, 150)], 6)  # sticks out by 20 on both sides
-    found = find.strokes_of(alpha(ink), inside(200, 150, 65, 40), (110, 100, 290, 200))
+    found, _ = find.strokes_of(alpha(ink), inside(200, 150, 65, 40), (110, 100, 290, 200))
     assert (found == (alpha(ink) > 0)).all()
 
 
@@ -40,10 +40,11 @@ def test_a_stroke_that_grazes_is_left():
     assert find.strokes(both)[1] == 1, "they have to touch, or this proves nothing"
     # drawn on two layers: the circle is taken, and nothing of the line beside it
     outline = inside(200, 150, 62, 62)
-    assert (find.strokes_of(alpha(circle), outline, (137, 87, 263, 213)) == (alpha(circle) > 0)).all()
-    assert not find.strokes_of(alpha(near), outline, (137, 87, 263, 213)).any()
+    found, whole = find.strokes_of(alpha(circle), outline, (137, 87, 263, 213))
+    assert (found == (alpha(circle) > 0)).all() and (whole == found).all()
+    assert not find.strokes_of(alpha(near), outline, (137, 87, 263, 213))[0].any()
     # joined on one layer: all of the circle, and of the line only what lies right at the circle
-    found = find.strokes_of(both, outline, (137, 87, 263, 213))
+    found, _ = find.strokes_of(both, outline, (137, 87, 263, 213))
     assert found[apart > 0].mean() > 0.99
     ys, _ = np.nonzero(found & (apart == 0) & (alpha(near) > 0))
     assert not len(ys) or (ys.min() > 100 and ys.max() < 200)
@@ -55,7 +56,7 @@ def test_an_outline_that_stands_on_a_long_line(length):
     scene.stroke(ink, scene.ring(200, 150, 60, 60), 6, closed=True)
     circle = alpha(ink) > 0
     scene.stroke(ink, [(200 - length, 212), (200 + length, 212)], 6)
-    found = find.strokes_of(alpha(ink), inside(200, 150, 62, 62), (137, 87, 263, 215))
+    found, _ = find.strokes_of(alpha(ink), inside(200, 150, 62, 62), (137, 87, 263, 215))
     assert found[circle].mean() > 0.98
     assert not found[:, :150][212:].any() and not found[:, 250:][212:].any()
 
@@ -67,7 +68,7 @@ def test_a_separate_piece_in_the_box_belongs_to_it():
     scene.stroke(ink, [(330, 60), (380, 240)], 6)
     part_of_the_leaf = inside(270, 110, 14, 9) & inside(255, 110, 11, 30)  # about a third
     outline = inside(200, 150, 53, 53) | part_of_the_leaf
-    found = find.strokes_of(alpha(ink), outline, (146, 95, 286, 206))
+    found, _ = find.strokes_of(alpha(ink), outline, (146, 95, 286, 206))
     left = alpha(ink)[:, :300] > 0
     assert (found[:, :300] == left).all()
     assert not found[:, 300:].any()
@@ -93,8 +94,8 @@ def test_faint_ink_goes_with_the_nearest_stroke(seed):
 
 def test_nothing_drawn():
     empty = np.zeros((300, 400), np.uint8)
-    assert not find.strokes_of(empty, inside(200, 150, 50, 50), (150, 100, 250, 200)).any()
-    assert not find.strokes_of(empty + 9, np.zeros((300, 400), bool), (150, 100, 250, 200)).any()
+    for ink, outline in ((empty, inside(200, 150, 50, 50)), (empty + 9, np.zeros((300, 400), bool))):
+        assert not np.any(find.strokes_of(ink, outline, (150, 100, 250, 200)))
 
 
 def test_where_the_object_is_painted():
@@ -107,6 +108,32 @@ def test_where_the_object_is_painted():
     ball[~find.wider(outline, 2)] = 0
     assert find.painted_into(ball, outline) is False
     assert find.painted_into(np.zeros_like(paper), outline) is None
+
+
+def test_an_edge_along_the_outline():
+    d = scene.Drawing(800, 600)
+    ball, ground, noise = d.layer("Ball"), d.layer("Ground"), d.layer("Noise")
+    scene.fill(ball, scene.ring(400, 300, 60, 60), (200, 40, 30))
+    scene.stroke(ground, [(0, 310), (800, 290)], 5)
+    noise.rgba[:] = 255
+    noise.rgba[..., :3] = np.random.default_rng(1).integers(0, 255, (60, 80, 3)).repeat(10, 0).repeat(10, 1)
+    outline = inside(400, 300, 60, 60, 800, 600)
+    assert find.has_edge(ball.rgba, outline) is True
+    assert find.has_edge(ground.rgba, outline) is False
+    assert find.has_edge(noise.rgba, outline) is None, "the edges are everywhere"
+    noise.rgba[outline] = ball.rgba[outline]
+    assert find.has_edge(noise.rgba, outline) is None
+
+
+def test_the_same_outline():
+    ball = inside(200, 150, 60, 60)
+    assert find.alike(ball, ball) == 1
+    assert find.alike(ball, inside(201, 149, 61, 60)) > 0.9
+    assert find.alike(ball, ball & ~inside(200, 150, 50, 50)) > 0.9, "only its line"
+    box = np.zeros((300, 400), bool)
+    box[90:210, 140:260] = True
+    assert find.alike(ball, box) < 0.6
+    assert find.alike(ball, np.zeros((300, 400), bool)) == 0
 
 
 def test_the_model_sees_a_bee(real_eye):

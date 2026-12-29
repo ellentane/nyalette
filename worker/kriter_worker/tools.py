@@ -362,9 +362,11 @@ class Tools:
         corners = np.clip(np.reshape(box, (2, 2)).astype(float), -0.5, 1.5) * [w, h]
         return np.sort(corners, 0).reshape(4)
 
-    def outline(self, box):
+    def outline(self, box, layer=None):
+        """the thing in the box, in the finished picture or on a layer alone"""
         h, w = self.d.shape
-        return self.eye.outline(self.rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
+        rgb = on_white(self.d.small(layer)) if layer else self.rgb
+        return self.eye.outline(rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
 
     def find(self, box, layer=None) -> Found:
         """what belongs to the object in the box, on every visible layer or on one"""
@@ -372,7 +374,7 @@ class Tools:
         visible = [x for x in layers if x.visible]
         if layer and not visible:
             raise ValueError(f"{layer!r} is hidden; show it first")
-        found = Found(self.outline(box), {}, set())
+        found, entire = Found(self.outline(box), {}, set()), {}
         for x in visible:
             pixels = self.d.small(x)
             painted = find.painted_into(pixels, found.outline)
@@ -380,13 +382,54 @@ class Tools:
                 found.masks[x] = find.wider(found.outline, 1)
                 found.painted.add(x)
             elif painted is False:
-                mask = find.strokes_of(pixels[..., 3], found.outline, self.box(box))
+                mask, whole = find.strokes_of(pixels[..., 3], found.outline, self.box(box))
                 if mask.any():
-                    found.masks[x] = mask
+                    found.masks[x], entire[x] = mask, whole
+        if len(found.masks) > 1:
+            self.leave_the_rest(found, entire, box)
         if not found.masks:
             raise ValueError("nothing drawn was found in that box")
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
+
+    def leave_the_rest(self, found, entire, box):
+        """Leaves out what belongs to other things, behind the object or in front of it. Paint without holes,
+        and strokes that go on beyond the outline, are the object's only where you see it on that layer alone.
+        A shadow that lies on it is cut at the outline. entire: the strokes that are inside as a whole"""
+        outline = ndi.binary_fill_holes(found.outline)
+        sure, shadows = set(), set()
+        for x in found.masks:
+            goes_on = x in found.painted or find.goes_on(self.d.small(x)[..., 3], outline)
+            joined = x in found.painted or (found.masks[x] & ~entire[x]).any()
+            if not goes_on and not joined and find.along(outline, found.masks[x]) > 0.5:
+                sure.add(x)
+            elif x not in found.painted and self.see_through(x, outline):
+                shadows.add(x)
+            elif self.shows(x, box, outline):
+                sure.add(x)
+            elif goes_on:
+                entire[x] = np.zeros_like(outline)
+        if not sure:
+            return
+        lowest = min(map(self.d.layers.index, sure))
+        for x in found.masks.keys() - sure:
+            if x in shadows and self.d.layers.index(x) > lowest:
+                continue
+            found.masks[x] = entire[x]
+            if not entire[x].any():
+                del found.masks[x]
+                found.painted.discard(x)
+
+    def see_through(self, layer, outline):
+        """does what is drawn there only shade or tint what is below?"""
+        opacity, blend = self.d.look(layer)
+        alpha = self.d.small(layer)[..., 3][outline]
+        return blend != "normal" or opacity * alpha.sum() < 128 * (alpha > 0).sum()
+
+    def shows(self, layer, box, outline):
+        """can you see the object on this layer alone?"""
+        edge = find.has_edge(self.d.small(layer), outline)
+        return find.alike(outline, self.outline(box, layer)) > 0.7 if edge is None else edge
 
     def body(self, box):
         """everything inside the outer edge of an object. That is known exactly if its lines are closed"""
@@ -486,8 +529,10 @@ class Tools:
         self.left = [name for name, was, there in self.taken if checks.still_there(was, self.rgb, there)]
         said = f"removed {what} from {', '.join(x.name for x in found.masks)}"
         if mend:
-            layer = max(reversed(found.masks), key=lambda x: self.cut_lines(found, x))
-            said += f"; drew {self.draw_on(layer, **mend)} strokes on {layer.name!r}"
+            cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
+            if any(cut.values()):  # or the line lies on a layer of its own, and is whole
+                layer = max(cut, key=cut.get)
+                said += f"; drew {self.draw_on(layer, **mend)} strokes on {layer.name!r}"
         return said
 
     def cut_lines(self, found, layer):
