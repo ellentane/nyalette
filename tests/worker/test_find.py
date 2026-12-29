@@ -2,6 +2,7 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -90,6 +91,22 @@ def test_faint_ink_goes_with_the_nearest_stroke(seed):
     far = (a == 9) & (nearest > 36)
     assert not np.isin(number[far], number[a == 255]).any()
     assert number.max() == count
+
+
+def test_thousands_of_strokes_take_no_time():
+    """a sketch has that many, and each is looked at, most of them only once"""
+    ink = scene.Drawing(1600, 1200).layer("Ink")
+    r = np.random.default_rng(4)
+    for x, y in r.integers([20, 20], [1540, 1160], (3000, 2)):
+        ink.rgba[y : y + 3, x : x + 24] = (30, 30, 40, 255)
+    circle = scene.Drawing(1600, 1200).layer("Circle")
+    scene.stroke(circle, scene.ring(800, 600, 200, 200), 6, closed=True)
+    both = np.maximum(alpha(ink), alpha(circle))
+    start = time.perf_counter()
+    found, whole = find.strokes_of(both, inside(800, 600, 203, 203, 1600, 1200), (597, 397, 1003, 803))
+    assert time.perf_counter() - start < 3
+    assert found[alpha(circle) > 0].all()
+    assert (whole <= found).all() and not found[:300].any()
 
 
 def test_nothing_drawn():

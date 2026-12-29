@@ -229,9 +229,10 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
     leave = (inside < whole) & ~take & (reach < graze * size) & (here < local)
     take[0] = leave[0] = False
     entire.ravel()[ink[take[stroke]]] = True
-    for i in np.nonzero(leave)[0]:
+    at = part_of(mask, 5)
+    for i in np.nonzero(leave & (amount(on(wider(mask, 4))) > 0))[0]:
         # a line that runs along at least `own` of the edge is the object's own, whatever it is joined to
-        leave[i] = along(mask, number == i) < own
+        leave[i] = along(mask[at], number[at] == i) < own
     chosen = (on(wider(mask, 1)) & ~leave[stroke]) | take[stroke]
 
     rest = ~chosen & ~leave[stroke]
