@@ -413,6 +413,22 @@ def nothing_is_autosaved(t):
 
 
 @case
+def other_plugins_hear_nothing(t):
+    """to them it would look as if your drawing had been closed"""
+    heard = []
+    notifier = app.notifier()
+    notifier.setActive(True)
+    notifier.imageClosed.connect(heard.append)
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield 500
+    t.check(heard and not any(heard), f"{heard}")
+    notifier.imageClosed.disconnect(heard.append)
+
+
+@case
 def a_late_order(t):
     """what a stopped request had still sent may not end up in the next one"""
     yield from t.ready()

@@ -35,6 +35,7 @@ def hidden(doc):
     very place where it keeps what you have painted since you last saved"""
     copy = doc.clone()
     copy.setAutosave(False)
+    copy.setFileName("")  # when it is closed, Krita tells all plugins that a drawing of this name is gone
     return copy
 
 
