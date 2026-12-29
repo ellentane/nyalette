@@ -6,7 +6,7 @@ from itertools import pairwise
 import numpy as np
 
 from cases import Case, case, run_cases, seen
-from inside import app, box, close, differences, look, paint, save, state, tabs, until
+from inside import OUT, app, box, close, differences, look, open_drawing, paint, save, state, tabs, until
 from krita import Document
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
@@ -183,6 +183,26 @@ def closed_while_it_is_read(t):
         d.close = lambda d=d: (running.append(t.helper.library.kr_job(job.number) == 0), Document.close(d))
     yield from t.copies.close()
     t.check(running == [False, False], f"closed while a job was reading it: {running}")
+
+
+@case
+def nothing_left_in_memory(t):
+    """also if you close the drawing while a result lies over it"""
+    yield from t.begin(an_edit)
+    yield from t.shown.close()
+    yield from t.copies.close()
+    yield from close(t.doc)
+    yield 500
+    t.preview.close()
+    left = t.helper.call("kr_squares")
+    t.doc, _ = open_drawing(OUT / "drawing.ora")
+    t.helper.call("kr_watch", t.doc)  # with this, Kriter looks at another drawing
+    yield 500
+    yield from close(t.doc)
+    t.doc = None
+    yield 500
+    now = t.helper.call("kr_squares")
+    t.check(left == now, f"{left - now} squares were still there")
 
 
 @case

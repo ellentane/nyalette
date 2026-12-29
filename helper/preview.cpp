@@ -166,9 +166,7 @@ public:
 static Watch *watcher(void *document)
 {
     static QHash<KisImage *, Watch *> all;
-    KisImageSP i = image(document);
-    if (!i) return nullptr;
-    for (auto w = all.begin(); w != all.end();) { // drawings that were closed
+    for (auto w = all.begin(); w != all.end();) { // drawings that were closed, perhaps this one
         if (w.value()->image) {
             ++w;
         } else {
@@ -176,6 +174,8 @@ static Watch *watcher(void *document)
             w = all.erase(w);
         }
     }
+    KisImageSP i = image(document);
+    if (!i) return nullptr;
     Watch *&w = all[i.data()];
     if (!w) w = new Watch(i);
     return w;
