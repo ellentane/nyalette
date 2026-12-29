@@ -115,13 +115,12 @@ class Line:
 
     def close(self):
         """codex ends when nobody can say anything to it any more, also in the middle of an answer"""
+        end = threading.Timer(1, self.process.kill)  # if it hangs, even closing the pipe can take forever
+        end.start()
         with contextlib.suppress(OSError):
             self.process.stdin.close()
-        try:
-            self.process.wait(1)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
+        self.process.wait()
+        end.cancel()
 
 
 class Codex:
@@ -144,11 +143,15 @@ class Codex:
             if not path:
                 raise Sorry(MISSING)
             try:
-                line = self._start(path, "--disable", "plugins")  # it would look for new ones on GitHub
-            except Sorry:  # a codex that has no plugins doesn't start with this option
-                line = self._start(path)
-            self.offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
-            self.settings = self._call(line, "config/read", includeLayers=False)["config"]
+                try:
+                    line = self._start(path, "--disable", "plugins")  # it would look for new ones on GitHub
+                except Sorry:  # a codex that has no plugins doesn't start with this option
+                    line = self._start(path)
+                self.offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
+                self.settings = self._call(line, "config/read", includeLayers=False)["config"]
+            except BaseException:
+                self._end(self.line)  # the next request must not go on with half a start
+                raise
             return line
 
     def _start(self, path, *options):

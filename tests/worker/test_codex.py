@@ -17,7 +17,7 @@ import pytest
 import kriter_worker.codex as codex
 from fake_model import QUOTA, FakeModel
 from kriter_worker.ask import png
-from kriter_worker.codex import Codex
+from kriter_worker.codex import Codex, Line
 from kriter_worker.talk import Sorry, Stopped
 
 pytestmark = pytest.mark.skipif(not codex.program(), reason="this computer has no codex")
@@ -255,6 +255,82 @@ def test_it_ends_when_the_worker_is_killed(start, tmp_path):
     time.sleep(1)
     assert not Path(f"/proc/{pid}").exists()
     assert model.cut == 1
+
+
+def test_stop_while_it_starts(start, monkeypatch):
+    """what has only started halfway must not be used for the next request"""
+    c, model = start()
+    real, said = Line.call, []
+
+    def pressed(line, method, **params):
+        if method == "model/list" and not said:
+            said.append(line)
+            c.stop()
+        return real(line, method, **params)
+
+    monkeypatch.setattr(Line, "call", pressed)
+    with pytest.raises(Stopped):
+        c.begin("rules")
+    assert said and c.line is None
+    c.begin("rules")
+    assert c.ask("question") == ANSWER and c.model and len(model.asked) == 1
+
+
+def test_stop_before_there_is_a_line(start, monkeypatch):
+    c, _ = start()
+    real, made = Line.__init__, []
+
+    def pressed(line, *args):
+        if not made:
+            c.stop()  # there is nothing to end yet
+        real(line, *args)
+        made.append(line)
+
+    monkeypatch.setattr(Line, "__init__", pressed)
+    with pytest.raises(Stopped):
+        c.begin("rules")
+    assert made[0].process.poll() is not None and c.line is None
+    c.begin("rules")
+    assert c.ask("question") == ANSWER
+
+
+HANGS = """#!/usr/bin/python3
+import json, sys, time
+for line in sys.stdin:
+    asked = json.loads(line)
+    result = {"data": [{"id": "m"}], "config": {}, "thread": {"id": "t"}, "model": "m", "modelProvider": "p"}
+    if "id" in asked:
+        print(json.dumps({"id": asked["id"], "result": result}), flush=True)
+    if asked["method"] == "thread/start":
+        time.sleep(60)
+"""
+
+
+def test_a_codex_that_no_longer_listens(tmp_path, monkeypatch):
+    """a picture doesn't fit into the pipe, so whoever sends it waits, and Stop has to get past that"""
+    program = tmp_path / "codex"
+    program.write_text(HANGS)
+    program.chmod(0o755)
+    monkeypatch.setattr(codex, "program", lambda: str(program))
+    c, said = Codex(tmp_path / "empty"), []
+    c.begin("rules")
+
+    def ask():
+        try:
+            c.ask("question", bytes(1_000_000))
+        except Stopped:
+            said.append("stopped")
+
+    asks = threading.Thread(target=ask, daemon=True)
+    asks.start()
+    time.sleep(0.5)
+    stops, process = threading.Thread(target=c.stop, daemon=True), c.line.process
+    stops.start()
+    stops.join(4)
+    asks.join(1)
+    done = not stops.is_alive()
+    process.kill()
+    assert done and said == ["stopped"]
 
 
 def test_a_codex_without_plugins(start, tmp_path, monkeypatch):
