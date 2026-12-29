@@ -115,6 +115,9 @@ public:
         connect(image, &KisImage::sigImageUpdated, this, [this] { updates++; }, Qt::DirectConnection);
         // and in the main thread, at the same time as the new pixels reach the canvas
         connect(image, &KisImage::sigImageUpdated, this, &Watch::painted, Qt::QueuedConnection);
+        // a new window of the drawing shows the same, as soon as it is ready
+        connect(KisPart::instance(), &KisPart::sigViewAdded, this, [this] { if (shown) show(shown); },
+                Qt::QueuedConnection);
     }
 
     void show(PictureSP picture)

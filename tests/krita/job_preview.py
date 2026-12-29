@@ -269,5 +269,17 @@ def two_windows_and_closing(t):
     t.check((np.abs(first - t.was).max(-1) > 12).mean() > 0.02, "it is missing in the window in front")
 
 
+@case
+def another_window(t):
+    """you open it while a result is shown"""
+    yield from t.begin(an_edit)
+    app.activeWindow().showView(app.activeWindow().addView(t.doc))
+    yield 500
+    there = look()
+    t.preview.before(True)
+    yield 200
+    t.check(seen(there) > 0.02, "it is missing in the new window")
+
+
 def run():
     return run_cases(Over)
