@@ -43,6 +43,7 @@ def about_the_layers(t):
     inner = t.doc.createNode("Inner", "paintlayer")
     group.addChildNode(inner, None)
     inner.setPixelData(bytes([9, 9, 9, 255]) * 200, 30, 40, 20, 10)
+    inner.setInheritAlpha(True)
     group.setVisible(False)
     yield 300
     yield from t.begin()
@@ -52,6 +53,7 @@ def about_the_layers(t):
     x = t.layers["Inner"]
     t.check((x["depth"], x["visible"], x["bounds"], x["plain"]) == (2, False, [30, 40, 20, 10], True), f"{x}")
     t.check(t.layers["Group"]["plain"] is False and t.layers["Paper"]["locked"] is True, f"{t.layers}")
+    t.check([x["name"] for x in s["layers"] if x["clipped"]] == ["Inner"], f"{t.layers}")
     t.check(s["active"] == uid(t.doc.activeNode()), "wrong active layer")
 
 
@@ -67,6 +69,7 @@ def without_the_helper(t):
     inner.addChildNode(d.createTransparencyMask("Mask"), None)
     group.setVisible(False)
     inner.setOpacity(77)
+    inner.setInheritAlpha(True)
     inner.setBlendingMode("multiply")
     blur = Krita.instance().filter("blur")
     sel = Selection()

@@ -100,6 +100,7 @@ class Reader(Host):
                         "bounds": list(n.bounds().getRect()),
                         "plain": kind == "paintlayer" and (n.colorModel(), n.colorDepth()) == PLAIN,
                         "fresh": False,
+                        "clipped": n.inheritAlpha(),
                     }
                 )
                 walk(n, depth + 1, visible)

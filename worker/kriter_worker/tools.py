@@ -375,7 +375,7 @@ class Tools:
     def outline(self, box, layer=None):
         """the thing in the box, in the finished picture or on a layer alone"""
         h, w = self.d.shape
-        rgb = on_white(self.d.small(layer)) if layer else self.rgb
+        rgb = on_white(self.d.shown(layer)) if layer else self.rgb
         return self.eye.outline(rgb, np.clip(self.box(box), 0, [w - 1, h - 1] * 2))
 
     def find(self, box, layer=None) -> Found:
@@ -386,7 +386,7 @@ class Tools:
             raise ValueError(f"{layer!r} is hidden; show it first")
         found, entire = Found(self.outline(box), {}, set()), {}
         for x in visible:
-            pixels = self.d.small(x)
+            pixels = self.d.shown(x)
             painted = find.painted_into(pixels, found.outline)
             if painted:
                 found.masks[x] = find.wider(found.outline, 1)
@@ -399,6 +399,10 @@ class Tools:
             self.leave_the_rest(found, entire, box)
         if not found.masks:
             raise ValueError("nothing drawn was found in that box")
+        for x in found.masks:
+            if x not in found.painted and self.d.clip(x) is not None:
+                alphas = self.d.small(x)[..., 3], self.d.shown(x)[..., 3]
+                found.masks[x] = find.with_hidden(found.masks[x], *alphas)
         self.go_beyond(found)
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
@@ -410,7 +414,7 @@ class Tools:
         outline = find.filled_in(found.outline)
         sure, shadows = set(), set()
         for x in found.masks:
-            goes_on = x in found.painted or find.goes_on(self.d.small(x)[..., 3], outline)
+            goes_on = x in found.painted or find.goes_on(self.d.shown(x)[..., 3], outline)
             joined = x in found.painted or (found.masks[x] & ~entire[x]).any()
             if not goes_on and not joined and find.along(outline, found.masks[x]) > 0.5:
                 sure.add(x)
@@ -460,12 +464,12 @@ class Tools:
     def see_through(self, layer, outline):
         """does what is drawn there only shade or tint what is below?"""
         opacity, blend = self.d.look(layer)
-        alpha = self.d.small(layer)[..., 3][outline]
+        alpha = self.d.shown(layer)[..., 3][outline]
         return blend != "normal" or opacity * alpha.sum() < 128 * (alpha > 0).sum()
 
     def shows(self, layer, box, outline):
         """can you see the object on this layer alone?"""
-        edge = find.has_edge(self.d.small(layer), outline)
+        edge = find.has_edge(self.d.shown(layer), outline)
         return find.alike(outline, self.outline(box, layer)) > 0.7 if edge is None else edge
 
     def body(self, box):
@@ -608,6 +612,10 @@ class Tools:
     def copy(self, what, box, places):
         found = self.find(box)
         pieces, middle = self.pieces(found)
+        for x, (rect, piece) in pieces.items():
+            clip = self.d.clip(x)
+            if clip is not None:  # nothing hides the rest of it there
+                pieces[x] = rect, piece * self.d.enlarge(clip, rect)[..., None]
         new = self.d.add(f"Copy of {short(what)}")
         for p in places:
             to, there = middle + self.far(p["by"]), []
@@ -629,17 +637,33 @@ class Tools:
             found = self.find(box, layer)
             self.free(found.masks)
             pieces, middle = self.pieces(found)
+            clips = {x: self.d.clip(x) for x in self.d.layers if x.plain and x.visible}
             self.cut(found)
-            for x, (rect, piece) in pieces.items():
-                rect, piece = placed(piece, rect, middle, middle + by, self.room, **how)
-                self.lay(x, rect, piece)
-                there.append(rect)
+            for x, clip in clips.items():  # from the bottom to the top
+                if clip is not None:
+                    self.stay_hidden(x, clip)
+                if x in pieces:
+                    rect, piece = placed(*pieces[x][::-1], middle, middle + by, self.room, **how)
+                    self.lay(x, rect, piece)
+                    there.append(rect)
         elif layer:
             there = self.move_all(layer, by, how)
         else:
             raise ValueError("give a box or a layer")
         self.still_seen(there)
         return f"moved {what}"
+
+    def stay_hidden(self, layer, clip):
+        """Strokes on a clipped layer that nobody could see would come into sight on what was moved below it.
+        clip: how much of the layer could be seen before"""
+        now = self.d.clip(layer)
+        more = (now > clip) & (self.d.small(layer)[..., 3] > 0)
+        if more.any() and not self.d.lock(layer):
+            rect = self.d.full(Rect.of(more))
+            rgba = self.d.crop(layer, rect)
+            share = np.where(more, clip / np.maximum(now, 1e-6), 1)
+            rgba[..., 3] = (rgba[..., 3] * self.d.enlarge(share, rect)).round()
+            self.d.put(layer, rect, rgba)
 
     def move_all(self, name, by, how):
         """everything on a layer or in a group, also what lies outside the picture. Returns the new places"""

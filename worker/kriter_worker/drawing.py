@@ -148,6 +148,7 @@ class Layer:
     bounds: Rect
     plain: bool  # a paint layer whose pixels can be read and written
     fresh: bool  # this edit has added it
+    clipped: bool = False  # it can only be seen on what lies below it in its group: Krita's Inherit Alpha
 
     @classmethod
     def of(cls, row):
@@ -224,6 +225,43 @@ class Drawing:
             layer = self.group(layer)
         return opacity, blend
 
+    def clip(self, layer):
+        """how much of a layer can be seen, 0 to 1, for every pixel of the smaller version. What is clipped is
+        only seen on what lies below it in its group. None: all of it"""
+        seen = None
+        while layer:
+            group = self.group(layer)
+            if layer.clipped:
+                first = self.layers.index(group) + 1 if group else 0
+                below = [x for x in self.layers[first : self.layers.index(layer)] if x.depth == layer.depth]
+                seen = self.covered(below) * (1 if seen is None else seen)
+            layer = group
+        return seen
+
+    def covered(self, layers):
+        """how much of every pixel some layers and groups paint together, 0 to 1"""
+        rest = np.ones(self.shape, np.float32)
+        for x in layers:
+            if not x.visible or x.clipped or x.type.endswith("Mask") or x.type == "KisAdjustmentLayer":
+                continue
+            if x.type == "KisGroupLayer":
+                part = self.covered([y for y in self.with_all(x) if y.depth == x.depth + 1])
+            elif x.plain:
+                part = self.small(x)[..., 3] / np.float32(255)
+            else:  # vectors, for example, whose pixels can't be read
+                part, there, k = np.zeros_like(rest), x.bounds.both(self.all), self.k
+                part[there.y0 // k : -(-there.y1 // k), there.x0 // k : -(-there.x1 // k)] = 1
+            rest *= 1 - part * (x.opacity / 255)
+        return 1 - rest
+
+    def shown(self, layer):
+        """the smaller version of a layer without what nobody can see because it is clipped"""
+        pixels, clip = self.small(layer), self.clip(layer)
+        if clip is not None:
+            pixels = pixels.copy()
+            pixels[..., 3] = np.ceil(pixels[..., 3] * clip)
+        return pixels
+
     def with_all(self, layer):
         """a layer and everything in it"""
         rest = self.layers[self.layers.index(layer) + 1 :]
@@ -270,12 +308,13 @@ class Drawing:
         return Rect(*(v * self.k for v in rect)).both(self.all)
 
     def enlarge(self, small, rect):
-        """a mask or another map of the smaller version, for a part of the full size"""
+        """a mask or another map of the smaller version, for a part of the full size. Outside of the picture
+        it is the same as at its edge"""
         k = self.k
-        if k == 1:
+        if k == 1 and rect == rect.both(self.all):
             return small[rect.cut]
         ys, xs = np.arange(rect.y0, rect.y1) // k, np.arange(rect.x0, rect.x1) // k
-        return small[ys[:, None], xs[None, :]]
+        return small[ys.clip(0, len(small) - 1)[:, None], xs.clip(0, small.shape[1] - 1)[None, :]]
 
     # ---- changing
     def file(self, numbers):

@@ -65,6 +65,7 @@ class FakeKrita:
                     "blend": x.blend,
                     "bounds": [int(v) for v in b],
                     "plain": x.type == "KisPaintLayer",
+                    "clipped": x.clipped,
                     "fresh": all(s.id != x.id for s in self.start.layers),
                 }
             )

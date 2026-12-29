@@ -84,9 +84,9 @@ using namespace kriter;
 extern "C" {
 // All layers and masks of a copy, from the bottom to the top, each before what is in it. Returns a job.
 // Report: {"layers": [{"id", "name", "type", "depth", "visible", "locked", "opacity", "blend", "bounds", "plain",
-//                      "fresh"}]}
+//                      "fresh", "clipped"}]}
 // visible: also everything it is in. bounds: what is painted on it. plain: its pixels can be read and written.
-// fresh: it wasn't there at the start.
+// fresh: it wasn't there at the start. clipped: it inherits the alpha of what lies below it.
 int kr_layers(void *start, void *copy)
 {
     KisImageSP s = image(start), i = image(copy);
@@ -99,6 +99,7 @@ int kr_layers(void *start, void *copy)
                 if (n->isFakeNode() || (depth == 1 && n->inherits("KisSelectionMask"))) continue;
                 const bool visible = seen && n->visible(false);
                 const QRect b = n->exactBounds();
+                const auto *layer = qobject_cast<const KisLayer *>(n.data());
                 rows << QJsonObject{{"id", n->uuid().toString()},
                                     {"name", n->name()},
                                     {"type", QString::fromLatin1(n->metaObject()->className())},
@@ -109,7 +110,8 @@ int kr_layers(void *start, void *copy)
                                     {"blend", n->compositeOpId()},
                                     {"bounds", QJsonArray{b.x(), b.y(), b.width(), b.height()}},
                                     {"plain", n->inherits("KisPaintLayer") && plainColours(n->paintDevice())},
-                                    {"fresh", !KisLayerUtils::findNodeByUuid(s->root(), n->uuid())}};
+                                    {"fresh", !KisLayerUtils::findNodeByUuid(s->root(), n->uuid())},
+                                    {"clipped", layer && layer->alphaChannelDisabled()}};
                 walk(n, depth + 1, visible);
             }
         };

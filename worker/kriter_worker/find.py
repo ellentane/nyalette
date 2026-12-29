@@ -184,6 +184,16 @@ def goes_on(alpha, outline):
     return (alpha[beside] > 0).mean() > 0.3 * (alpha[outline] > 0).mean()
 
 
+def with_hidden(mask, alpha, shown):
+    """What is clipped can only be seen in part. When most of what you see of a stroke belongs to the object,
+    the whole stroke does. alpha: of the layer. shown: how much of that can be seen"""
+    number, count = ndi.label(alpha > 0, EIGHT)
+    its, seen = (np.bincount(number[x], minlength=count + 1) for x in (mask & (shown > 0), shown > 0))
+    whole = its > 0.75 * seen
+    whole[0] = False
+    return mask | whole[number]
+
+
 def filled_in(outline):
     """an outline with everything inside of it. For something that is only drawn with lines it may be nothing
     but these lines, and where the edge of the picture cuts them off, it closes them"""

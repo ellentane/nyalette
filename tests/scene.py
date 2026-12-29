@@ -31,6 +31,7 @@ class Layer:
     depth: int = 1  # everything that is in a group comes right after it and is one deeper
     type: str = "KisPaintLayer"
     blend: str = "normal"  # or "multiply", as shadows often are
+    clipped: bool = False  # it can only be seen on what lies below it in its group: Krita's Inherit Alpha
 
 
 @dataclass
@@ -313,12 +314,37 @@ def read(path) -> Drawing:
     return d
 
 
+def groups(d: Drawing, layer: Layer) -> list[Layer]:
+    """a layer and all groups that it is in, from the inside to the outside"""
+    found = [layer]
+    for x in reversed(d.layers[: d.layers.index(layer)]):
+        if x.depth < found[-1].depth:
+            found.append(x)
+    return found
+
+
+def clip(d: Drawing, layer: Layer):
+    """how much of a layer can be seen, 0 to 1. What is clipped is only seen on what lies below it in its
+    group"""
+    seen = np.ones((d.h, d.w, 1), np.float32)
+    for x in groups(d, layer):
+        if x.clipped:
+            rest, inside = np.ones_like(seen), groups(d, x)[1:]
+            for y in d.layers[: d.layers.index(x)]:
+                way = [z for z in groups(d, y) if z not in inside]
+                if groups(d, y)[len(way) :] == inside and all(z.visible and not z.clipped for z in way):
+                    rest *= 1 - y.rgba[..., 3:].astype(np.float32) / 255 * y.opacity
+            seen *= 1 - rest
+    return seen
+
+
 def flat(d: Drawing) -> np.ndarray:
     """the finished picture"""
     rgb, alpha = np.zeros((d.h, d.w, 3), np.float32), np.zeros((d.h, d.w, 1), np.float32)
     for x in d.layers:
         if x.visible:
             a = x.rgba[..., 3:].astype(np.float32) / 255 * x.opacity
+            a = a * clip(d, x)
             if x.blend == "multiply":
                 rgb = x.rgba[..., :3] * a * (rgb / 255 + 1 - alpha) + rgb * (1 - a)
             else:
