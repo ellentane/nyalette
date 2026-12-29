@@ -88,7 +88,7 @@ class Copies:
 
     @classmethod
     def make(cls, helper, doc):
-        helper.call("kr_settle", doc)
+        helper.call("kr_settle", doc, 0)
         start, work = yield from copy(helper, doc, 2)
         helper.call("kr_watch", doc)
         return cls(helper, doc, start, work, active_layer(helper, doc))
@@ -149,7 +149,7 @@ class Copies:
 
     def keep(self, name):
         """the edit arrives in your drawing as one undo step"""
-        self.helper.call("kr_settle", self.doc)
+        self.helper.call("kr_settle", self.doc, 0)
         yield idle(self.helper, self.work)
         yield idle(self.helper, self.doc)
         self._check()

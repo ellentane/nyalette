@@ -115,7 +115,7 @@ class Endurance:
         self.used, self.took = dict.fromkeys(TOOLS, 0), []
 
     def quiet(self):
-        self.t.helper.call("kr_settle", self.t.doc)
+        self.t.helper.call("kr_settle", self.t.doc, 0)
         return self.t.idle()
 
     def you_paint(self):

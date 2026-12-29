@@ -156,12 +156,16 @@ int kr_idle(void *document)
 }
 
 // Finishes what Krita keeps open for a while: a layer you have just moved or deleted, because another one could
-// follow, or a selection you have moved. Krita does the same before it saves.
-int kr_settle(void *document)
+// follow. With `tools` also a transformation or a move that you haven't applied yet, as Krita does before it saves.
+// Not every tool may be asked for that: the crop tool would cut the drawing to the frame that you are still drawing.
+int kr_settle(void *document, int tools)
 {
     KisImageSP i = image(document);
-    if (i) i->requestStrokeEnd();
-    return bool(i);
+    if (!i) return 0;
+    Q_EMIT i->sigStrokeEndRequestedActiveNodeFiltered(); // only Krita's list of layers listens to this one
+    const QString tool = KoToolManager::instance()->activeToolId();
+    if (tools && (tool == "KisToolTransform" || tool == "KritaTransform/KisToolMove")) i->requestStrokeEnd();
+    return 1;
 }
 
 // Copying needs a drawing at rest. Never waits: 0 if something is being painted. Always unlock again.

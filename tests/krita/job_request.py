@@ -344,6 +344,57 @@ def stop(t):
 
 
 @case
+def a_frame_you_are_drawing(t):
+    """the crop tool cuts as soon as Krita asks its tools to come to an end"""
+    yield from t.ready()
+
+    def size():
+        return t.doc.width(), t.doc.height()
+
+    app.action("KisToolCrop").trigger()
+    yield 200
+    yield from t.pen([(300, 300), (500, 450), (1100, 900)])
+    yield from t.ask("copy the bee")
+    t.check(size() == (1600, 1200), f"asking has cut the drawing to {size()}")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    t.check(size() == (1600, 1200), f"Keep has cut the drawing to {size()}")
+    t.check(t.reads()[-1] == r.KEPT, f"{t.reads()}")
+    QTest.keyClick(canvas(), Qt.Key.Key_Return)
+    yield 500
+    yield t.idle()
+    t.check(size() == (800, 600), f"your own frame is gone: {size()}")
+    yield from t.undo(2)
+    app.action("KritaShape/KisToolBrush").trigger()
+    yield 200
+    t.same(t.before, state(t.doc), "after two undos")
+
+
+@case
+def something_you_have_open(t):
+    """Krita applies a transformation before it saves or copies a drawing"""
+    yield from t.ready()
+    t.doc.setActiveNode(t.layer("Bee"))
+    yield 100
+    t.before = state(t.doc)
+    app.action("KisToolTransform").trigger()
+    yield 500
+    yield from t.pen([(1170, 300), (1150, 330), (1070, 400)], idle=False)
+    yield 500
+    t.check(t.helper.call("kr_idle", t.doc) == 0, "the transformation isn't open")
+    began = time.monotonic()
+    yield from t.ask("copy the bee")
+    t.check(time.monotonic() - began < 15, "it has waited for the transformation")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield from t.undo(2)
+    app.action("KritaShape/KisToolBrush").trigger()
+    yield 200
+    t.same(t.before, state(t.doc), "after two undos")
+
+
+@case
 def a_late_order(t):
     """what a stopped request had still sent may not end up in the next one"""
     yield from t.ready()

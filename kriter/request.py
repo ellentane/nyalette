@@ -115,6 +115,7 @@ class Request(QObject):
         if problem := self._problem():
             return problem
         change = self.state == "showing"
+        self._settle()
         self.kriter.log.add("asked", drawing=self.file, words=words, change=change)
         self.kriter.busy = self
         self.turns.append(Turn(words))
@@ -133,6 +134,7 @@ class Request(QObject):
 
     def keep(self):
         if self.state == "showing":
+            self._settle()
             self.doc.setModified(True)  # so that Krita asks about saving, even if you quit at this moment
             self._go("keeping", self._keep())
 
@@ -218,6 +220,12 @@ class Request(QObject):
         return True
 
     # ---- how it goes on
+    def _settle(self):
+        """ends a transformation that is still open, because the drawing can't be copied or changed before.
+        Only for the moment in which you press something in the panel: then you aren't dragging anything"""
+        if self.helper.on:
+            self.helper.call("kr_settle", self.doc, 1)
+
     def _problem(self):
         if self.private:
             return PRIVATE

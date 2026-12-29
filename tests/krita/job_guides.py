@@ -7,27 +7,12 @@ import re
 import zipfile
 
 import numpy as np
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QEnterEvent, QInputDevice, QPointingDevice, QPointingDeviceUniqueId, QTabletEvent
-from PyQt6.QtWidgets import QApplication
 
 from cases import case, run_cases
-from inside import OUT, app, canvas, guides, kids, press, state, until
+from inside import OUT, app, guides, kids, press, state, until
 from kriter.request import KEPT, TAKEN
 from person import Person
 
-CAN = QInputDevice.Capability
-PEN = QPointingDevice(
-    "test pen",
-    77,
-    QInputDevice.DeviceType.Stylus,
-    QPointingDevice.PointerType.Pen,
-    CAN.Position | CAN.Pressure | CAN.Hover,
-    1,
-    3,
-    "",
-    QPointingDeviceUniqueId.fromNumericId(77),
-)
 MINE, THEIRS = [800.0, 5000.0], [[-640.0, 300.0], [2400.0, 300.0]]
 TWO = ["perspective", {"points": [[-0.4, 0.25], [1.5, 0.25]]}]
 
@@ -36,33 +21,6 @@ class Guided(Person):
     def add_guide(self, x, y):
         """one of your own"""
         self.helper.call("kr_guides", self.doc, self.doc, (ctypes.c_double * 2)(x, y), 1)
-
-    def pen(self, points):
-        """draws on the canvas. points: in pixels of the drawing"""
-        c, kind = canvas(), QEvent.Type
-        shapes = self.view.flakeToCanvasTransform()
-        pixels = self.view.flakeToImageTransform().inverted()[0]
-        left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
-
-        def send(what, point, pressure, button, buttons):
-            at = shapes.map(pixels.map(QPointF(*point)))
-            far = QPointF(c.mapToGlobal(at.toPoint()))
-            keys = Qt.KeyboardModifier.NoModifier
-            e = QTabletEvent(what, PEN, at, far, pressure, 0, 0, 0, 0, 0, keys, button, buttons)
-            QApplication.sendEvent(c, e)
-
-        at = shapes.map(pixels.map(QPointF(*points[0])))  # Krita ignores a pen that hasn't come in
-        QApplication.sendEvent(c, QEnterEvent(at, at, QPointF(c.mapToGlobal(at.toPoint()))))
-        send(kind.TabletMove, points[0], 0, none, none)
-        yield 30
-        send(kind.TabletPress, points[0], 0.7, left, left)
-        for p in points[1:]:
-            yield 5
-            send(kind.TabletMove, p, 0.7, none, left)
-        yield 5
-        send(kind.TabletRelease, points[-1], 0, left, none)
-        yield 200
-        yield self.idle()
 
     def wobbly_line(self, name):
         """with your brush, on a new layer. Returns how far it is from straight, and by how many degrees it

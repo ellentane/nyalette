@@ -169,7 +169,7 @@ def run():
     count = {"edits": 0, "clashes": 0, "gone": 0, "kept": 0, "strokes": 0}
 
     def quiet():
-        helper.call("kr_settle", doc)
+        helper.call("kr_settle", doc, 0)
         return until(lambda: helper.call("kr_idle", doc))
 
     def timed(what, steps):

@@ -26,7 +26,7 @@
 #include <kis_datamanager.h>
 #include <kis_layer_properties_icons.h>
 #include <kis_layer_utils.h>
-#include <kis_processing_applicator.h>
+#include <kis_stroke_strategy_undo_command_based.h>
 #include <kis_transaction.h>
 #include <kundo2stack.h>
 
@@ -349,6 +349,44 @@ private:
     QJsonObject m_clash;
     QJsonArray m_added, m_changed, m_gone, m_locked, m_moved, m_yours;
 };
+
+// Krita jumps to every layer that is moved. This takes you back, also after undo and redo. It has to be there
+// twice, as the first and as the last command of the step.
+class BackToYours : public KisCommandUtils::FlipFlopCommand
+{
+public:
+    BackToYours(KisImageSP image, KisNodeSP yours, bool last) : FlipFlopCommand(last), m_image(image), m_yours(yours) {}
+    void partB() override
+    {
+        KisImageSP image = m_image.toStrongRef();
+        if (!image) return;
+        image->signalRouter()->emitNotification(
+            ComplexNodeReselectionSignal(m_yours, KisNodeList(), m_yours, KisNodeList()));
+    }
+
+private:
+    KisImageWSP m_image;
+    KisNodeSP m_yours;
+};
+
+// One undo step. Krita's own KisProcessingApplicator would first ask every tool to come to an end, and the crop
+// tool would then cut the drawing to a frame that you are still drawing. It could also be stopped with Esc.
+class Handover : public KisStrokeStrategyUndoCommandBased
+{
+public:
+    Handover(KisImageSP image, const char *name)
+        : KisStrokeStrategyUndoCommandBased(kundo2_noi18n(QString::fromUtf8(name)), false, image.data())
+    {
+        setRequestsOtherStrokesToEnd(false);
+        setAsynchronouslyCancellable(false);
+    }
+    void finishStrokeCallback() override
+    {
+        KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
+        done.set_value(true);
+    }
+    std::promise<bool> done; // is broken if the drawing is closed before
+};
 }
 
 using namespace kriter;
@@ -366,22 +404,22 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
 {
     KisImageSP t = image(target), s = image(start), w = image(work);
     if (!t || !s || !w) return 0;
-    KisImageSignalVector signals_;
-    // Krita jumps to every layer that is moved. This takes you back, also after undo and redo.
-    if (*active && Keep::moves(s->root(), w->root())) {
-        KisNodeSP yours = node(target, active);
-        signals_ << ComplexNodeReselectionSignal(yours, KisNodeList(), yours, KisNodeList());
-    }
+    KisNodeSP yours = *active && Keep::moves(s->root(), w->root()) ? node(target, active) : KisNodeSP();
     JobSP job = std::make_shared<Job>();
     int count = 0;
     KUndo2Command *guides = addGuides(target, start, work, count);
     job->report["guides"] = count;
-    KisProcessingApplicator applicator(t, KisNodeList(), KisProcessingApplicator::NONE, signals_,
-                                       kundo2_noi18n(QString::fromUtf8(name)));
-    applicator.applyCommand(new Keep(t, s, w, guides, job), KisStrokeJobData::SEQUENTIAL,
-                            KisStrokeJobData::EXCLUSIVE);
-    applicator.end();
-    job->end = applicator.successfullyCompletedFuture();
+    auto *step = new Handover(t, name);
+    job->end = step->done.get_future();
+    const KisStrokeId id = t->startStroke(step);
+    const auto add = [&](KUndo2Command *c, KisStrokeJobData::Sequentiality order,
+                         KisStrokeJobData::Exclusivity others = KisStrokeJobData::NORMAL) {
+        t->addJob(id, new KisStrokeStrategyUndoCommandBased::Data(c, false, order, others));
+    };
+    if (yours) add(new BackToYours(t, yours, false), KisStrokeJobData::BARRIER);
+    add(new Keep(t, s, w, guides, job), KisStrokeJobData::SEQUENTIAL, KisStrokeJobData::EXCLUSIVE);
+    if (yours) add(new BackToYours(t, yours, true), KisStrokeJobData::BARRIER);
+    t->endStroke(id);
     return watch(job);
 }
 

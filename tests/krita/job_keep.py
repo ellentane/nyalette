@@ -7,11 +7,13 @@ undone and done again.
 
 import time
 
-from PyQt6.QtCore import QRect
+from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtTest import QTest
 
 from cases import Case, case, run_cases
 from inside import (
     app,
+    canvas,
     close,
     differences,
     kids,
@@ -293,6 +295,27 @@ def you_just_deleted_a_layer(t):
     took = time.monotonic() - began
     t.check(took < 0.5, f"copying took {took:.1f} s")
     yield from more.close()
+
+
+@case
+def you_press_esc(t):
+    """Krita then stops whatever isn't finished yet, but half an edit is of no use"""
+    yield from t.begin()
+    for name in ("Colour", "Lines", "Bee"):  # both of us everywhere, so that it takes a moment
+        square(t.mine(name), 0, 0, 1600, 1200, 0xFF2040C0)
+        square(t.node(name), 0, 0, 1600, 600, 0xFF30A060)
+    t.doc.refreshProjection()
+    yield t.quiet()
+    before = state(t.doc)
+    job = t.helper.start("kr_keep", t.doc, t.copies.start, t.copies.work, NAME, "")
+    QTest.keyClick(canvas(), Qt.Key.Key_Escape)
+    t.check(t.helper.library.kr_job(job.number) == 0, "it was over before Esc, so the test is wrong")
+    t.check((yield job), "it was stopped")
+    yield t.quiet()
+    t.check(pixels(t.node("Bee"), QRect(0, 600, 1600, 600)) == [0xFF2040C0] * 960000, "a part is missing")
+    press("edit_undo")
+    yield t.quiet()
+    t.same(before, state(t.doc), "after one undo")
 
 
 @case

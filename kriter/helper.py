@@ -35,7 +35,7 @@ FUNCTIONS = {
     "kr_job": [c_int],
     "kr_report": [c_int, c_char_p, c_int],
     "kr_idle": [DOC],
-    "kr_settle": [DOC],
+    "kr_settle": [DOC, c_int],
     "kr_lock": [DOC],
     "kr_unlock": [DOC],
     "kr_fits": [DOC, DOC],

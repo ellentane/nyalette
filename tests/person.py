@@ -6,17 +6,31 @@ import json
 import os
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, QPointF, Qt
+from PyQt6.QtGui import QEnterEvent, QInputDevice, QPointingDevice, QPointingDeviceUniqueId, QTabletEvent
 from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
 
 from cases import Case, helper
-from inside import OUT, app, close, kids, look, nodes, outdated, press, state, until
+from inside import OUT, app, canvas, close, kids, look, nodes, outdated, press, state, until
 from kriter.copies import Copies, Shown, top_step
 from kriter.ontop import Still
 from kriter.partner import kriter
 
 REPO = Path(os.environ["KRITER_TESTS"]).parent
 LEFT = Qt.MouseButton.LeftButton
+CAN = QInputDevice.Capability
+PEN = QPointingDevice(
+    "test pen",
+    77,
+    QInputDevice.DeviceType.Stylus,
+    QPointingDevice.PointerType.Pen,
+    CAN.Position | CAN.Pressure | CAN.Hover,
+    1,
+    3,
+    "",
+    QPointingDeviceUniqueId.fromNumericId(77),
+)
 
 
 def worker(*program):
@@ -68,6 +82,34 @@ class Person(Case):
         QTest.keyClicks(self.panel.field, words)
         if enter:
             QTest.keyClick(self.panel.field, Qt.Key.Key_Return)
+
+    def pen(self, points, idle=True):
+        """draws on the canvas. points: in pixels of the drawing. idle: some tools keep something open"""
+        c, kind = canvas(), QEvent.Type
+        shapes = self.view.flakeToCanvasTransform()
+        pixels = self.view.flakeToImageTransform().inverted()[0]
+        left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+        def send(what, point, pressure, button, buttons):
+            at = shapes.map(pixels.map(QPointF(*point)))
+            far = QPointF(c.mapToGlobal(at.toPoint()))
+            keys = Qt.KeyboardModifier.NoModifier
+            e = QTabletEvent(what, PEN, at, far, pressure, 0, 0, 0, 0, 0, keys, button, buttons)
+            QApplication.sendEvent(c, e)
+
+        at = shapes.map(pixels.map(QPointF(*points[0])))  # Krita ignores a pen that hasn't come in
+        QApplication.sendEvent(c, QEnterEvent(at, at, QPointF(c.mapToGlobal(at.toPoint()))))
+        send(kind.TabletMove, points[0], 0, none, none)
+        yield 30
+        send(kind.TabletPress, points[0], 0.7, left, left)
+        for p in points[1:]:
+            yield 5
+            send(kind.TabletMove, p, 0.7, none, left)
+        yield 5
+        send(kind.TabletRelease, points[-1], 0, left, none)
+        yield 200
+        if idle:
+            yield self.idle()
 
     def click(self, button):
         self.check(button.isVisible() and button.isEnabled(), f"{button.text()!r} can't be pressed")

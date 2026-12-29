@@ -18,7 +18,7 @@ def run():
     yield 300
     if part == "fits":
         h = Helper(FOLDER, STATE)
-        log("fits", on=h.on, why=h.why, called=h.on and h.call("kr_settle", None) == 0)
+        log("fits", on=h.on, why=h.why, called=h.on and h.call("kr_settle", None, 0) == 0)
         h.finish()
         try:
             h.start("kr_squares")
@@ -38,14 +38,14 @@ def run():
     if part == "crash":
         h = Helper(FOLDER, STATE)
         log("before", on=h.on)
-        h.library.kr_settle = lambda doc: os._exit(139)
-        h.call("kr_settle", None)
+        h.library.kr_settle = lambda *_: os._exit(139)
+        h.call("kr_settle", None, 0)
     if part == "after":
         h = Helper(FOLDER, STATE)
         log("next start", on=h.on, why=h.why)
         h.switch_on()
         log("switched on", on=h.on, why=h.why)
-        h.call("kr_settle", None)
+        h.call("kr_settle", None, 0)
     if part == "flow":
         yield from flow()
 
