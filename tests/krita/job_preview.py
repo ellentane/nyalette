@@ -153,6 +153,26 @@ def you_paint_while_it_grows(t):
 
 
 @case
+def you_paint_while_it_is_about_to_grow(t):
+    yield from t.begin(lambda doc: None)
+    t.view.canvas().setZoomLevel(0.5)
+    yield 250
+    box(t.copies.work.nodeByName("Lines"), "#3060c0", 280, 680, 260, 140)
+    t.copies.work.refreshProjection()
+    yield idle(t.helper, t.copies.work)
+    # what grow() does, only that preparing it takes longer than your stroke
+    job = t.helper.start("kr_compare", t.doc, t.copies.start, t.copies.work, 1)
+    paint(t.view, t.doc.nodeByName("Lines"), [(320, 720), (480, 760)], size=30, colour="#e01010")
+    yield from t.settle()
+    yield job
+    t.helper.call("kr_show", t.doc, t.helper.call("kr_updates", t.doc))
+    yield 150
+    now = look()
+    red = (now[..., 0] > 180) & (now[..., 1] < 90) & (now[..., 2] < 90)
+    t.check(red.sum() > 300, f"your stroke can't be seen: {red.sum()}")
+
+
+@case
 def closed_while_it_is_read(t):
     """Krita takes a drawing apart when it is closed, and a job in the background would read what is gone"""
     yield from t.begin(lambda doc: box(doc.nodeByName("Lines"), "#3060c0", 0, 0, 1600, 1200))

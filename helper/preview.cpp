@@ -45,6 +45,7 @@ struct Picture {
     bool scrolls = false; // the pattern moves with the picture, instead of standing still
     bool veiled = false;
     bool old = false; // the drawing has changed since then
+    bool growing = false; // the edit isn't finished yet
 };
 using PictureSP = std::shared_ptr<Picture>;
 
@@ -239,6 +240,7 @@ int kr_compare(void *document, void *now, void *after, int growing)
     KisConfig settings(true);
     picture->pattern = QBrush(KisCanvasWidgetBase::createCheckersImage());
     picture->scrolls = settings.scrollCheckers();
+    picture->growing = growing;
     picture->of = new KisPaintDevice(*b->projection()); // shares its pixels; painting can go on meanwhile
     picture->of->setDefaultBounds(new KisDefaultBounds()); // and it outlives the hidden copy
     w->next = picture;
@@ -278,6 +280,9 @@ int kr_show(void *document, int updates)
     Watch *w = watcher(document);
     if (!w || !w->next || w->updates != updates) return 0;
     w->next->veiled = w->veiled; // you may be holding the button right now
+    if (w->next->growing) // it doesn't have what you have painted while it was being prepared
+        for (Part &p : w->next->parts)
+            if (w->yours.contains(block(p.rect.topLeft()))) p.painted = true;
     w->show(w->next);
     w->next.reset();
     return 1;
