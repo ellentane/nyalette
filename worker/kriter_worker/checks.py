@@ -2,12 +2,14 @@
 """What can be found out about an edit by looking at pixels. None of it asks the model, or believes it."""
 
 import numpy as np
+from scipy import ndimage as ndi
 
 from .find import part_of, wider
 from .pixels import CLEAR, edges, on_white
 
 FAINT = 3  # of 255: a smaller difference is invisible
 ALIKE, STILL = 12, 0.4
+RARE = 0.01  # what so few pixels around a thing look like is its own colour
 
 
 def apart(a, b):
@@ -59,20 +61,48 @@ def looks(rgba):
 def still_there(was, now, outline):
     """was a thing taken away only in part? was, now: the picture before and after; outline: where it was.
 
-    Its colour is left if most of its own pixels look as before. Its lines are left if most of its edges are
-    edges still. Of 16 things that were really gone, at most 4% of the pixels and 28% of the edges remained.
-    When only the lines or only the colour were gone, it was mostly more than half.
+    Its colour is left if many of its own pixels look as before, and its lines if many of its edges are edges
+    still. What lies behind it can have both as well: bricks are seen through a sketch, and after something
+    solid is gone, some of them lie where it had an edge. So as much as there is around the thing doesn't
+    count. Of 17 things that were really gone, at most 22% remained by this measure; when only the lines or
+    only the colour were gone, it was mostly more than half.
+
+    The outline of a sketch may have holes between its lines, and that of a frame has a real one, so it has to
+    be true with and without them.
     """
     at = part_of(outline, 16)
     if at is None:
         return False
     was, now, outline = was[at], now[at], outline[at]
-    around = wider(outline, 14) & ~wider(outline, 4)
-    own = outline
-    if around.any():  # inside a sketch you see the paper, and that stays
-        own = outline & (apart(was, np.median(was[around], 0)) > CLEAR)
-    edge = wider(outline, 2) & (edges(was) > CLEAR)
-    return share(own, apart(was, now) <= ALIKE) > STILL or share(edge, edges(now) > CLEAR) > STILL
+    return all(left_in(was, now, x) for x in (outline, ndi.binary_fill_holes(outline)))
+
+
+def left_in(was, now, outline):
+    around, place = wider(outline, 14) & ~wider(outline, 4), wider(outline, 2)
+    own = outline & (common(was, around) < RARE)
+    if own.sum() > 0.05 * outline.sum() and share(own, apart(was, now) <= ALIKE) > STILL:
+        return True
+    edge, still = edges(was) > CLEAR, wider(edges(now) > CLEAR, 1)
+    through = rest(place & edge, still, share(around, edge) * place.sum())
+    chance = share(around, wider(edge, 1))
+    met = (share(place & edge, still) - chance) / max(1 - chance, 0.05)
+    return met > STILL and (through is None or through > STILL)
+
+
+def common(rgb, around):
+    """how much of what is around a thing looks like each pixel, 0 to 1"""
+    level = rgb // 16
+    count = np.zeros((16, 16, 16), np.float32)
+    np.add.at(count, tuple(level[around].T), 1)
+    count = ndi.convolve(count, np.ones((3, 3, 3)), mode="constant")  # and what looks nearly the same
+    return count[tuple(np.moveaxis(level, -1, 0))] / max(around.sum(), 1)
+
+
+def rest(its, left, behind):
+    """how much of a thing's pixels is left, 0 to 1, if `behind` of them belong to what lies behind it. None:
+    they are hardly more than that, so nobody can tell"""
+    own = its.sum() - behind
+    return ((its & left).sum() - behind) / own if own > 0.05 * its.sum() else None
 
 
 def share(of, what):

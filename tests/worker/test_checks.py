@@ -101,6 +101,18 @@ def test_a_part_of_it_is_left(eye, layer):
     assert t.left == ["flower"]
 
 
+def test_something_with_a_hole():
+    """what is seen through it stays"""
+    y, x = np.mgrid[:300, :400]
+    ground = np.dstack([x * 255 // 400, y * 255 // 300, (x // 20 + y // 20) % 2 * 90]).astype(np.uint8)
+    away = np.hypot(x - 200, y - 150)
+    ring, was = (away > 80) & (away < 110), ground.copy()
+    was[ring] = (250, 250, 250)
+    assert not checks.still_there(was, ground, ring)
+    now = np.where((ring & (y > 120))[..., None], was, ground)
+    assert checks.still_there(was, now, ring)
+
+
 def test_one_layer_after_the_other(eye):
     """in between, a part of it is left"""
     _, t = start(eye)

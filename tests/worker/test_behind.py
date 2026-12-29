@@ -9,6 +9,7 @@ import scene
 from kriter_worker import find
 
 BY = [0.2, -0.2]
+BALLOON = [0.4, 0.35, 0.575, 0.71]
 TOOLS = {
     "remove": {},
     "move": {"by": BY},
@@ -74,6 +75,7 @@ def test_the_ground_stays(eye, kind, tool):
     assert same(krita, "Paper", "Ground")
     if tool == "remove":
         assert not now.any()
+        assert t.left == [], "what is behind it was taken for the rest of it"
     if tool == "recolour":
         assert (now != bee).any()
     if tool in ("move", "copy"):
@@ -85,9 +87,22 @@ def test_the_ground_stays(eye, kind, tool):
 def test_behind_something_made_of_lines(eye, kind):
     """you see the ground through it"""
     krita, t = start(eye, before(kind, "balloon"))
-    t.run("remove", {"what": "the balloon", "box": [0.4, 0.35, 0.575, 0.71]})
+    t.run("remove", {"what": "the balloon", "box": BALLOON})
     assert same(krita, "Paper", "Ground")
     assert not krita.work["Thing"].rgba.any()
+    assert t.left == []
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_its_lines_are_left(eye, kind):
+    """they are on a layer that can't be changed, and the ground isn't an excuse"""
+    d = before(kind, "balloon")
+    d["Thing"].type = "KisShapeLayer"
+    scene.fill(d.layer("Colour"), scene.ring(780, 600, 130, 170), (230, 90, 60))
+    d.layers.insert(2, d.layers.pop())
+    _, t = start(eye, d)
+    t.run("remove", {"what": "the balloon", "box": BALLOON})
+    assert t.left == ["balloon"]
 
 
 def test_painted_into_the_ground_with_lines_above(eye):
