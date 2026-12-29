@@ -401,7 +401,7 @@ class Tools:
         outlines = self.eye.outlines(rgb, box)
         shape = find.whole(outlines, box)
         if not find.uncoloured(rgb, shape):
-            return outlines[0], None
+            return find.reaching(rgb, outlines, box), None
         return shape, outlines[0] if outlines[0].sum() < 0.6 * shape.sum() else None
 
     def others_inside(self, boxes, lines):

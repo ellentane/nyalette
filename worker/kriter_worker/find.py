@@ -206,6 +206,26 @@ def whole(outlines, box):
     return outlines[0] | finer(filled_in(without_gaps(shape)), step, outlines[0].shape)
 
 
+def reaching(rgb, outlines, box):
+    """The shape of something coloured. The best suggestion often lacks a part that isn't, like a fish's tail
+    or the walls below a roof, but the box tells how far the thing reaches. So what others show beyond it is
+    added if they fill the box better, or as well and are only a bit larger. Another colour, though, is mostly
+    another thing: the brim of a hat, or a ball that lies in front of it"""
+    step = coarse(outlines[0])
+    rgb = rgb[::step, ::step]
+    few, fits = usable(outlines[:, ::step, ::step], np.asarray(box) / step)
+    dot = max(1, round(max(few[0].shape) / DOTS))
+    best, more = filled_in(few[0]), np.zeros_like(few[0])
+    for m, f in zip(few[1:], fits[1:], strict=True):
+        better = f > fits[0] + 0.03 or (f > fits[0] - 0.01 and m.sum() < 1.3 * few[0].sum())
+        if better and (m & few[0]).sum() > 0.95 * few[0].sum():
+            part = filled_in(without_gaps(best | m)) & ~best
+            part &= wider(part & ~wider(best, 2 * dot), 2 * dot)  # they differ a bit along the whole edge
+            if uncoloured(rgb, part):
+                more |= part
+    return outlines[0] | finer(more, step, outlines[0].shape)
+
+
 def usable(outlines, box):
     """Those suggestions that show the thing in the box and not something larger, without what lies beyond the
     box, and how well each fills it. The best one stays as it is and comes first"""

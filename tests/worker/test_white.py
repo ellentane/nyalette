@@ -3,6 +3,8 @@
 the lines, and so the model outlines nothing else. What lies inside belongs to them all the same, unless the
 language model says that it doesn't."""
 
+import itertools
+
 import pytest
 from start import shifted, start
 
@@ -116,6 +118,32 @@ def test_two_dots_on_a_layer_of_their_own_come_along(eye):
     t.run("move", {"what": "the cat", "box": CAT, "by": [-0.1, 0.05]})
     for x in krita.start.layers[1:]:
         assert (krita.work[x.name].rgba == shifted(x.rgba, -100, 40)).all(), x.name
+
+
+@pytest.mark.parametrize("size", [0.7, 1, 1.3])
+def test_a_white_tail_on_a_coloured_fish(eye, size):
+    """with something beside it the best outline ends where the colour does"""
+    d = paper()
+    body, tail, eyes, beside = (d.layer(x) for x in ("Body", "Tail", "Eye", "Beside"))
+
+    def at(points):
+        return [(480 + size * x, 400 + size * y) for x, y in points]
+
+    scene.fill(body, at(scene.ring(0, 0, 170, 95)), (240, 176, 96))
+    scene.stroke(body, at(scene.ring(0, 0, 170, 95)), 3, closed=True)
+    corners = [(165, 0), (250, -80), (232, 0), (250, 80), (165, 0)]
+    for side in itertools.pairwise(corners):
+        scene.stroke(tail, at(side), 3, taper=False)
+    scene.fill(eyes, at(scene.ring(-110, -25, 12, 12)), LINE)
+    scene.stroke(beside, at([(-900, 96), (0, 98), (900, 95)]), 3, taper=False)
+    scene.stroke(beside, at(scene.ring(296, 40, 55, 55)), 3, closed=True)
+    krita, t = start(eye, d)
+    (left, top), (right, bottom) = at([(-176, -100), (256, 100)])
+    box = [left / 1000, top / 800, right / 1000, bottom / 800]
+    t.run("move", {"what": "the fish", "box": box, "by": [-0.05, 0.05]})
+    for name in ("Body", "Tail", "Eye"):
+        assert (krita.work[name].rgba == shifted(krita.start[name].rgba, -50, 40)).all(), name
+    assert (krita.work["Beside"].rgba == krita.start["Beside"].rgba).all()
 
 
 def face(skin, name):

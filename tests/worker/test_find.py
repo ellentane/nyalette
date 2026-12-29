@@ -80,6 +80,45 @@ def test_the_ground_below_something_wide(joined):
         assert not found[:, :130].any() and not found[:, 270:].any(), "the ground beside it isn't"
 
 
+def coloured(*parts):
+    """a picture with a shape in each of these colours, and the shapes"""
+    rgb, shapes = np.full((600, 800, 3), 255, np.uint8), []
+    for (left, top, right, bottom), colour in parts:
+        shapes.append(np.zeros((600, 800), bool))
+        shapes[-1][top:bottom, left:right] = True
+        rgb[shapes[-1]] = colour
+    return rgb, shapes
+
+
+def test_what_reaches_beyond_the_best_suggestion():
+    rgb, (roof, walls) = coloured(
+        ((200, 150, 600, 300), (190, 60, 50)), ((240, 300, 560, 500), (255, 255, 255))
+    )
+    small = np.zeros_like(roof)
+    found = find.reaching(rgb, np.stack([roof, roof | walls, small]), (200, 150, 600, 500))
+    assert (found == (roof | walls)).mean() > 0.99
+
+
+def test_another_colour_is_another_thing():
+    """the brim of a hat, and a ball that lies in front of it"""
+    hat = (200, 150, 600, 450), (240, 120, 60)
+    rgb, (hat, brim) = coloured(hat, ((200, 450, 600, 500), (250, 245, 235)))
+    rgb[~hat & ~brim] = (214, 234, 224)
+    found = find.reaching(rgb, np.stack([hat, hat | brim, hat]), (200, 150, 600, 456))
+    assert (found == hat).all()
+    ball = np.zeros_like(hat)
+    ball[250:320, 300:380] = True
+    rgb[ball] = 255
+    found = find.reaching(rgb, np.stack([hat & ~ball, hat, hat]), (200, 150, 600, 450))
+    assert (found == (hat & ~ball)).all()
+
+
+def test_a_bit_more_along_the_whole_edge_is_nothing():
+    rgb, (body,) = coloured(((200, 150, 600, 450), (190, 60, 50)))
+    more = find.wider(body, 4)
+    assert (find.reaching(rgb, np.stack([body, more, more]), (197, 147, 603, 453)) == body).all()
+
+
 def test_a_separate_piece_in_the_box_belongs_to_it():
     ink = paper()
     scene.stroke(ink, scene.ring(200, 150, 50, 50), 6, closed=True)
