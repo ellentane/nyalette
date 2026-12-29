@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Things that are only drawn with lines, and white ones on white paper. In the picture there is nothing but
-the lines, and so the model outlines nothing else. What lies inside belongs to them all the same."""
+the lines, and so the model outlines nothing else. What lies inside belongs to them all the same, unless the
+language model says that it doesn't."""
 
 import pytest
 from start import shifted, start
 
 import scene
 
-CAT = [0.3, 0.08, 0.7, 0.8]
+CAT, FACE = [0.3, 0.08, 0.7, 0.8], [0.25, 0.1, 0.75, 0.9]
+GLASSES, EYES = [0.33, 0.34, 0.67, 0.52], [[0.4, 0.4, 0.44, 0.465], [0.56, 0.4, 0.6, 0.465]]
 LINE = (30, 30, 30)
 
 
@@ -114,3 +116,99 @@ def test_two_dots_on_a_layer_of_their_own_come_along(eye):
     t.run("move", {"what": "the cat", "box": CAT, "by": [-0.1, 0.05]})
     for x in krita.start.layers[1:]:
         assert (krita.work[x.name].rgba == shifted(x.rgba, -100, 40)).all(), x.name
+
+
+def face(skin, name):
+    """a face with glasses, which lie on a layer of their own or on that of the lines"""
+    d = paper()
+    head = scene.ring(500, 400, 230, 300)
+    scene.fill(d.layer("Skin"), head, skin)
+    lines = d.layer("Lines")
+    scene.stroke(lines, head, 6, closed=True, taper=False)
+    for x in (420, 580):
+        scene.fill(lines, scene.ring(x, 345, 14, 20), LINE)
+    bare = {x.name: x.rgba.copy() for x in d.layers}
+    on = d.layer(name) if name == "Glasses" else lines
+    for x in (420, 580):
+        scene.stroke(on, scene.ring(x, 345, 66, 52), 9, closed=True, taper=False)
+    scene.stroke(on, [(486, 345), (514, 345)], 9, taper=False)
+    return d, bare
+
+
+skins = pytest.mark.parametrize("skin", [(255, 255, 255), (255, 224, 200)], ids=["white", "pink"])
+
+
+@skins
+@pytest.mark.parametrize("name", ["Lines", "Glasses"])
+def test_eyes_behind_glasses_stay(eye, name, skin):
+    d, bare = face(skin, name)
+    krita, t = start(eye, d)
+    t.run("remove", {"what": "the glasses", "box": GLASSES, "without": EYES})
+    for x, rgba in bare.items():
+        assert (krita.work[x].rgba != rgba).any(-1).mean() < 0.0005
+    assert t.left == []
+
+
+@pytest.mark.parametrize("above", [False, True])
+def test_coloured_glass_goes_as_a_whole(eye, above):
+    """the eyes lie on another layer, so there is no hole for them in the glass"""
+    d = paper()
+    head = scene.ring(500, 400, 230, 300)
+    scene.fill(d.layer("Skin"), head, (255, 224, 200))
+    names = ["Eyes", "Glasses"] if above else ["Glasses", "Eyes"]
+    for name in names:
+        d.layer(name)
+    for x in (420, 580):
+        scene.fill(d["Eyes"], scene.ring(x, 345, 14, 20), LINE)
+        scene.fill(d["Glasses"], scene.ring(x, 345, 66, 52), (120, 170, 220))
+        scene.stroke(d["Glasses"], scene.ring(x, 345, 66, 52), 9, closed=True, taper=False)
+    scene.stroke(d["Glasses"], [(486, 345), (514, 345)], 9, taper=False)
+    if above:
+        d["Glasses"].opacity = 0.5
+    krita, t = start(eye, d)
+    t.run("remove", {"what": "the glasses", "box": GLASSES, "without": EYES})
+    assert not krita.work["Glasses"].rgba.any()
+    assert (krita.work["Eyes"].rgba == krita.start["Eyes"].rgba).all()
+    assert (krita.work["Skin"].rgba == krita.start["Skin"].rgba).all()
+
+
+@skins
+def test_eyes_behind_glasses_stay_in_a_scan(eye, skin):
+    d, _ = face(skin, "Glasses")
+    was = scene.flat(d)
+    krita, t = start(eye, on_one_layer(d))
+    t.run("remove", {"what": "the glasses", "box": GLASSES, "without": EYES})
+    now = krita.work["Scan"].rgba
+    eyes = scene.Drawing(d.w, d.h).layer("Eyes")
+    for x in (420, 580):
+        scene.fill(eyes, scene.ring(x, 345, 13, 19), LINE)
+    assert (now == was)[eyes.rgba[..., 3] == 255].all()
+    ring = d["Glasses"].rgba[..., 3] > 0
+    assert (now[ring][:, 0] < 150).mean() < 0.01
+    assert t.left == []
+
+
+def test_a_picture_stays_in_its_frame(eye):
+    d = paper()
+    picture, frame = d.layer("Picture"), d.layer("Frame")
+    picture.rgba[250:550, 300:700] = (90, 150, 220, 255)
+    scene.fill(picture, scene.ring(430, 420, 60, 60), (240, 200, 60))
+    corners = [(290, 240), (710, 240), (710, 560), (290, 560)]
+    for side in zip(corners, [*corners[1:], corners[0]], strict=True):
+        scene.stroke(frame, side, 22, (120, 80, 40))
+    krita, t = start(eye, d)
+    inside = [[0.305, 0.32, 0.695, 0.68]]
+    t.run(
+        "recolour",
+        {"what": "the frame", "box": [0.275, 0.28, 0.725, 0.72], "without": inside, "colour": "#c03030"},
+    )
+    assert (krita.work["Picture"].rgba == krita.start["Picture"].rgba).all()
+    now = krita.work["Frame"].rgba.astype(int)
+    solid = now[..., 3] == 255
+    assert (now[solid][:, 0] - now[solid][:, 1] > 60).mean() > 0.99
+
+
+def test_not_all_of_it_can_be_something_else(eye):
+    _, t = start(eye, cat())
+    with pytest.raises(ValueError, match="without names all of it"):
+        t.run("remove", {"what": "the cat", "box": CAT, "without": [[0.2, 0.02, 0.8, 0.9]]})

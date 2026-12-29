@@ -50,6 +50,12 @@ def fields(need, **properties):
 
 
 BOX = {**several(NUMBER, 4), "description": "tight box around the object: left, top, right, bottom"}
+WITHOUT = {
+    **several(several(NUMBER, 4)),
+    "description": "everything inside the object's outline belongs to it, like a cat's eyes. Give the box of "
+    "each thing in there that doesn't: what you see through the object or in front of it, like the eyes "
+    "behind glasses or a picture in its frame. It stays as it is",
+}
 STROKES = {
     "brush": {**TEXT, "enum": ["ink", "pencil", "soft", "marker"]},
     "size": {
@@ -83,6 +89,7 @@ SPEC = {
             ["what", "box"],
             what=TEXT,
             box=BOX,
+            without=WITHOUT,
             layer={**TEXT, "description": "only on this layer"},
             mend=fields(["brush", "size", "colour", "strokes"], **STROKES),
         ),
@@ -93,6 +100,7 @@ SPEC = {
             ["what", "box", "places"],
             what=TEXT,
             box=BOX,
+            without=WITHOUT,
             places=several(
                 fields(
                     ["by"],
@@ -111,6 +119,7 @@ SPEC = {
             ["what"],
             what=TEXT,
             box=BOX,
+            without=WITHOUT,
             layer=TEXT,
             by={**several(NUMBER, 2), "description": "how far to move: right, down"},
             scale=NUMBER,
@@ -125,6 +134,7 @@ SPEC = {
             ["what", "box", "colour"],
             what=TEXT,
             box=BOX,
+            without=WITHOUT,
             colour={**TEXT, "description": "#rrggbb"},
             layer=TEXT,
         ),
@@ -319,10 +329,15 @@ class Found:
     # {layer: (place, mask)} if more of the object is drawn beyond the edge of the picture. The mask holds all
     # of it, and the place may be negative
     beyond: dict[Layer, tuple[Rect, np.ndarray]] = field(default_factory=dict)
+    stays: dict[Layer, np.ndarray] = field(default_factory=dict)  # where it has other things inside of it
 
     def rect(self, layer):
         r = Rect.of(self.masks[layer])
         return r.grown(3) if layer in self.painted else r
+
+    def spare(self, layer, mask):
+        """without what isn't touched"""
+        return mask & ~self.stays[layer] if layer in self.stays else mask
 
 
 class Tools:
@@ -378,30 +393,57 @@ class Tools:
 
     def outline(self, box, layer=None):
         """The shape of the thing in the box, in the finished picture or on a layer alone. If it isn't
-        coloured, the model often outlines nothing but its lines, or leaves out those inside of it"""
+        coloured, the model often outlines nothing but its lines, or leaves out those inside of it. The second
+        result is these lines, if it has"""
         h, w = self.d.shape
         rgb = on_white(self.d.shown(layer)) if layer else self.rgb
         box = np.clip(self.box(box), 0, [w - 1, h - 1] * 2)
         outlines = self.eye.outlines(rgb, box)
         shape = find.whole(outlines, box)
-        return shape if find.uncoloured(rgb, shape) else outlines[0]
+        if not find.uncoloured(rgb, shape):
+            return outlines[0], None
+        return shape, outlines[0] if outlines[0].sum() < 0.6 * shape.sum() else None
 
-    def find(self, box, layer=None, what="") -> Found:
+    def others_inside(self, boxes, lines):
+        """Things that lie inside an object and aren't a part of it, as pairs of box and shape. lines: those
+        of the object, if it isn't coloured. They may lie on top of these things"""
+        shapes = [find.near(self.box(b), self.d.shape) & find.filled_in(self.outline(b)[0]) for b in boxes]
+        if lines is not None:
+            number, count = ndi.label(lines, find.EIGHT)
+            all = np.bincount(number.ravel(), minlength=count + 1)
+            inside = np.bincount(number[np.any(shapes, 0)], minlength=count + 1)
+            its = inside < all / 2  # the model may have outlined specks of the other things as well
+            its[0] = False
+            shapes = [x & ~its[number] for x in shapes]
+        return list(zip(boxes, shapes, strict=True))
+
+    def find(self, box, layer=None, what="", without=None) -> Found:
         """what belongs to the object in the box, on every visible layer or on one. what: its name, if the
-        person has to know about parts that can't be changed"""
+        person has to know about parts that can't be changed. without: boxes of other things inside of it"""
         layers = self.d.within(self.d.named(layer)) if layer else [x for x in self.d.layers if x.plain]
         visible = [x for x in layers if x.visible]
         if layer and not visible:
             raise ValueError(f"{layer!r} is hidden; show it first")
-        found, entire = Found(self.outline(box), {}, set()), {}
+        outline, lines = self.outline(box)
+        found, entire = Found(outline, {}, set()), {}
+        others = self.others_inside(without, lines) if without else []
+        anywhere = np.any([shape for _, shape in others], 0) if others else None
+        if others:
+            found.outline = outline & ~anywhere
+        if not found.outline.any():
+            raise ValueError("without names all of it")
         for x in visible:
             pixels = self.d.shown(x)
-            painted = find.painted_into(pixels, found.outline)
+            if there := [shape for inside, shape in others if self.shows(x, inside, shape)]:
+                found.stays[x] = np.any(there, 0)
+            shape = found.spare(x, outline)
+            painted = find.painted_into(pixels, shape)
             if painted:
-                found.masks[x] = find.wider(found.outline, 1)
+                found.masks[x] = found.spare(x, find.wider(shape, 1))
                 found.painted.add(x)
             elif painted is False:
-                mask, whole = find.strokes_of(pixels[..., 3], found.outline, self.box(box))
+                here = anywhere, found.stays.get(x)
+                mask, whole = find.strokes_of(pixels[..., 3], shape, self.box(box), *here)
                 if mask.any():
                     found.masks[x], entire[x] = mask, whole
         if len(found.masks) > 1:
@@ -492,7 +534,7 @@ class Tools:
     def shows(self, layer, box, outline):
         """can you see the object on this layer alone?"""
         edge = find.has_edge(self.d.shown(layer), outline)
-        return find.alike(outline, self.outline(box, layer)) > 0.7 if edge is None else edge
+        return find.alike(outline, self.outline(box, layer)[0]) > 0.7 if edge is None else edge
 
     def body(self, box):
         """everything inside the outer edge of an object. That is known exactly if its lines are closed, be it
@@ -547,7 +589,8 @@ class Tools:
         mask = found.masks[layer]
         self.holes[layer] = self.holes.get(layer, False) | (mask | found.outline if gone else mask)
         if layer in found.painted:
-            self.paint_over(layer, find.wider(mask, round(max(mask.shape) / find.DOTS)))
+            hole = find.wider(mask, round(max(mask.shape) / find.DOTS))
+            self.paint_over(layer, found.spare(layer, hole))
             return
         for part in self.where(found, layer).parts():
             rgba = self.d.crop(layer, part)
@@ -614,8 +657,8 @@ class Tools:
             raise ValueError("nothing of it would be left in the picture")
 
     # ---- the tools
-    def remove(self, what, box, layer=None, mend=None):
-        before, found = self.rgb, self.find(box, layer, what)
+    def remove(self, what, box, layer=None, mend=None, without=None):
+        before, found = self.rgb, self.find(box, layer, what, without)
         self.free(found.masks)
         self.cut(found, gone=True)
         self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
@@ -646,8 +689,8 @@ class Tools:
         hole = found.masks[layer]
         return (find.wider(hole, 1) & ~hole & (self.d.small(layer)[..., 3] > 0)).sum()
 
-    def copy(self, what, box, places):
-        found = self.find(box, what=what)
+    def copy(self, what, box, places, without=None):
+        found = self.find(box, what=what, without=without)
         new, middle = self.d.add(f"Copy of {short(what)}"), self.middle(found)
         for p in places:
             to, there = middle + self.far(p["by"]), []
@@ -669,12 +712,12 @@ class Tools:
 
         return piece
 
-    def move(self, what, box=None, layer=None, by=None, **how):
+    def move(self, what, box=None, layer=None, by=None, without=None, **how):
         if by is None and not how:
             raise ValueError("say how it should change: by, scale, rotate or mirror")
         by, there = self.far(by or [0, 0]), []
         if box:
-            found = self.find(box, layer, what)
+            found = self.find(box, layer, what, without)
             self.free(found.masks)
             middle, clips = self.middle(found), {x: self.d.clip(x) for x in self.d.layers if x.plain}
             for x, clip in clips.items():  # from the bottom to the top
@@ -742,9 +785,9 @@ class Tools:
 
         return piece
 
-    def recolour(self, what, box, colour, layer=None):
+    def recolour(self, what, box, colour, layer=None, without=None):
         rgb = colour_of(colour)
-        found = self.find(box, layer, what)
+        found = self.find(box, layer, what, without)
         places = {x: self.where(found, x) for x in found.masks if not self.only_shades(found, x)}
         # of something large not every pixel is measured
         step = max(1, math.ceil(math.sqrt(sum(rect.area for rect in places.values()) / ENOUGH)))

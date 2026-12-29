@@ -297,13 +297,18 @@ def goes_beyond(ink, mask, picture):
     return joined[pieces], pieces
 
 
-def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5):
+def strokes_of(
+    alpha, mask, box, others=None, cut=None, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5
+):
     """the object's ink on one layer, as a mask, and which of it are whole strokes.
 
     A stroke that is at least `whole` inside the outline is taken whole, and so is a separate piece that lies
     in the box and at least `share` under the outline, like a leaf that was outlined badly. A stroke that only
     grazes the object is left whole. Ink that is joined to other things is cut along the outline, and the
     soft edge that the cut leaves behind is taken too.
+
+    others: where other things lie inside the object. Their strokes are left. cut: where they are on this
+    layer, so that they are cut out of what they are joined to
     """
     out, entire = np.zeros((2, *alpha.shape), bool)
     ink = np.flatnonzero(alpha)  # most of a layer is empty, so everything here goes over the ink only
@@ -331,6 +336,13 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
             fits_x = xs.start >= left - slack and xs.stop <= right + slack
             take[i] |= fits_x and ys.start >= top - slack and ys.stop <= bottom + slack
 
+    foreign, other = np.zeros(count + 1, bool), np.zeros(len(ink), bool)
+    if others is not None:
+        foreign = amount(on(wider(others, 3))) >= whole * amount()
+    if cut is not None:
+        other = on(cut)
+    take &= ~foreign
+
     depth = np.zeros(alpha.shape)
     at = part_of(mask, 1)
     depth[at] = ndi.distance_transform_edt(mask[at])
@@ -343,14 +355,15 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
     here = amount(near) / np.maximum(amount(around), 1e-6)
     leave = (inside < whole) & ~take & (reach < graze * size) & (here < local)
     take[0] = leave[0] = False
-    entire.ravel()[ink[take[stroke]]] = True
+    entire.ravel()[ink[take[stroke] & ~other]] = True
     at = part_of(mask, 5)
     for i in np.nonzero(leave & (amount(on(wider(mask, 4))) > 0))[0]:
         # a line that runs along at least `own` of the edge is the object's own, whatever it is joined to
         leave[i] = along(mask[at], number[at] == i) < own
-    chosen = (on(wider(mask, 1)) & ~leave[stroke]) | take[stroke]
+    leave |= foreign
+    chosen = ((on(wider(mask, 1)) & ~leave[stroke]) | take[stroke]) & ~other
 
-    rest = ~chosen & ~leave[stroke]
+    rest = ~chosen & ~leave[stroke] & ~other
     out.ravel()[ink[rest]] = True
     crumb, crumbs = ndi.label(out, EIGHT)
     crumb = on(crumb)
