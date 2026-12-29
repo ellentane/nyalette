@@ -6,7 +6,7 @@ import functools
 import itertools
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -314,6 +314,9 @@ class Found:
     outline: np.ndarray
     masks: dict[Layer, np.ndarray]
     painted: set[Layer]  # here the object is a part of a painted surface, so its edge has to be soft
+    # {layer: (place, mask)} if more of the object is drawn beyond the edge of the picture. The mask holds all
+    # of it, and the place may be negative
+    beyond: dict[Layer, tuple[Rect, np.ndarray]] = field(default_factory=dict)
 
     def rect(self, layer):
         r = Rect.of(self.masks[layer])
@@ -396,6 +399,7 @@ class Tools:
             self.leave_the_rest(found, entire, box)
         if not found.masks:
             raise ValueError("nothing drawn was found in that box")
+        self.go_beyond(found)
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
 
@@ -403,7 +407,7 @@ class Tools:
         """Leaves out what belongs to other things, behind the object or in front of it. Paint without holes,
         and strokes that go on beyond the outline, are the object's only where you see it on that layer alone.
         A shadow that lies on it is cut at the outline. entire: the strokes that are inside as a whole"""
-        outline = ndi.binary_fill_holes(found.outline)
+        outline = find.filled_in(found.outline)
         sure, shadows = set(), set()
         for x in found.masks:
             goes_on = x in found.painted or find.goes_on(self.d.small(x)[..., 3], outline)
@@ -427,6 +431,32 @@ class Tools:
                 del found.masks[x]
                 found.painted.discard(x)
 
+    def go_beyond(self, found):
+        """layers don't end at the edge of the picture, and an object that is cut off there may go on"""
+        drawn = {x: x.bounds.both(self.room) for x in found.masks if x not in found.painted}
+        drawn = {x: rect for x, rect in drawn.items() if rect != rect.both(self.d.all)}
+        if not any(m[[0, -1]].any() or m[:, [0, -1]].any() for m in (found.masks[x] for x in drawn)):
+            return
+        k, picture = self.d.k, Rect(0, 0, *self.d.shape[::-1])
+        around = functools.reduce(Rect.around, drawn.values())
+        around = Rect(*(v // k for v in around[:2]), *(-(-v // k) for v in around[2:])).around(picture)
+        inside = picture.moved(-around.x0, -around.y0).cut
+        body, more = np.zeros((around.h, around.w), bool), {}
+        body[inside] = found.outline
+        for x in drawn:
+            ink = self.d.read(x, Rect(*(v * k for v in around)), k)[..., 3] > 0
+            more[x] = find.goes_beyond(ink, found.masks[x], inside)
+            body |= more[x][0]
+        body = ndi.binary_fill_holes(body)
+        for x, (mask, pieces) in more.items():
+            all = np.bincount(pieces.ravel())
+            all[0] = 2 * pieces.size  # that is no piece
+            mask |= (np.bincount(pieces[body], minlength=len(all)) > all / 2)[pieces]  # an eye, for example
+            if mask.any():
+                mask[inside] = found.masks[x]
+                rect = Rect.of(mask)
+                found.beyond[x] = rect.moved(around.x0, around.y0), mask[rect.cut]
+
     def see_through(self, layer, outline):
         """does what is drawn there only shade or tint what is below?"""
         opacity, blend = self.d.look(layer)
@@ -439,23 +469,29 @@ class Tools:
         return find.alike(outline, self.outline(box, layer)) > 0.7 if edge is None else edge
 
     def body(self, box):
-        """everything inside the outer edge of an object. That is known exactly if its lines are closed"""
+        """everything inside the outer edge of an object. That is known exactly if its lines are closed, be it
+        by the edge of the picture"""
         found = self.find(box)
-        outline = ndi.binary_fill_holes(found.outline)
+        outline = find.filled_in(found.outline)
         drawn = [mask for x, mask in found.masks.items() if x not in found.painted]
         if drawn:
-            exactly = ndi.binary_fill_holes(np.any(drawn, 0))
+            edge = outline.copy()
+            edge[1:-1, 1:-1] = False
+            exactly = ndi.binary_fill_holes(np.any([edge, *drawn], 0))
             if (exactly & outline).sum() > 0.9 * outline.sum():
                 return exactly
         return outline
 
     # ---- taking and putting
-    def weight(self, found, layer, rect):
-        """how much of each pixel belongs to the object, 0 to 1, for a part of the full size"""
-        mask = found.masks[layer]
+    def whole(self, found, layer):
+        """the object on a layer in full size: its place, and how much of each pixel belongs to it, 0 to 1"""
+        rect, mask, k = self.d.full(found.rect(layer)), found.masks[layer], self.d.k
         if layer in found.painted:
-            return self.smooth(mask, rect)
-        return self.d.enlarge(mask, rect).astype(np.float32)
+            return rect, self.smooth(mask, rect)
+        if layer in found.beyond:
+            place, mask = found.beyond[layer]
+            return Rect(*(v * k for v in place)), mask.repeat(k, 0).repeat(k, 1).astype(np.float32)
+        return rect, self.d.enlarge(mask, rect).astype(np.float32)
 
     def smooth(self, mask, rect):
         """a mask of the smaller version for a part of the full size, with a soft edge"""
@@ -465,12 +501,12 @@ class Tools:
         return soft[rect.moved(-wide.x0, -wide.y0).cut]
 
     def pieces(self, found):
-        """the object in full size: {layer: (its place, light)}, and its middle"""
+        """the object in full size: {layer: (its place, light)}, and the middle of what can be seen of it"""
         out, around = {}, Rect(0, 0, 0, 0)
         for x in found.masks:
-            rect = self.d.full(found.rect(x))
-            out[x] = rect, light(self.d.crop(x, rect), self.weight(found, x, rect))
-            around = around.around(rect)
+            rect, weight = self.whole(found, x)
+            out[x] = rect, light(self.d.crop(x, rect), weight)
+            around = around.around(self.d.full(found.rect(x)))
         return out, around.middle
 
     def cut(self, found, gone=False):
@@ -482,9 +518,9 @@ class Tools:
             if x in found.painted:
                 self.paint_over(x, find.wider(mask, round(max(mask.shape) / find.DOTS)))
                 continue
-            rect = self.d.full(found.rect(x))
+            rect, weight = self.whole(found, x)
             rgba = self.d.crop(x, rect)
-            rgba[self.d.enlarge(mask, rect)] = 0
+            rgba[weight > 0] = 0
             self.d.put(x, rect, rgba)
 
     def paint_over(self, layer, hole):
@@ -638,8 +674,8 @@ class Tools:
         parts = {}
         for x in found.masks:
             if not self.only_shades(found, x):
-                rect = self.d.full(found.rect(x))
-                parts[x] = rect, self.d.crop(x, rect), self.weight(found, x, rect)
+                rect, weight = self.whole(found, x)
+                parts[x] = rect, self.d.crop(x, rect), weight
         new = recoloured([p[1:] for p in parts.values()], rgb)
         changed = {}
         for (x, (rect, old, _)), pixels in zip(parts.items(), new, strict=True):
@@ -675,7 +711,7 @@ class Tools:
             raise ValueError("this area is outside the picture")
         inside = None
         if only_on:
-            inside = ndi.binary_erosion(self.body(only_on), find.EIGHT, iterations=2)
+            inside = ndi.binary_erosion(self.body(only_on), find.EIGHT, iterations=2, border_value=1)
         step = max(1, int(blur / 4))  # what is soft needs no more than this
         area = filled(points - [rect.x0, rect.y0], -(-rect.w // step), -(-rect.h // step), step)
         area = ndi.gaussian_filter(area, blur / step) if blur else area

@@ -109,6 +109,29 @@ def test_thousands_of_strokes_take_no_time():
     assert (whole <= found).all() and not found[:300].any()
 
 
+@pytest.mark.parametrize("turn", range(4))
+def test_lines_that_the_edge_cuts_off(turn):
+    """they are closed there, if it is clear what is inside"""
+    h, w = 300, 400
+
+    def drawn(*lines, wide=5):
+        layer = scene.Drawing(w, h).layer("Ink")
+        for x in lines:
+            scene.stroke(layer, x, wide, taper=False)
+        return np.rot90(alpha(layer) > 0, turn)
+
+    y, x = np.mgrid[:h, :w]
+    head, corner = (np.rot90(np.hypot(x - cx, y - cy) < 100, turn) for cx, cy in ((0, 150), (10, 20)))
+    for cut_off, right in (((0, 150), head), ((10, 20), corner)):
+        found = find.filled_in(drawn([*scene.ring(*cut_off, 100, 100), (cut_off[0] + 100, cut_off[1])]))
+        assert found[right].all() and find.wider(right, 5)[found].all()
+    hill = drawn([(-20, 200), (200, 80), (420, 210)])
+    legs = drawn([(100, 320), (120, 80), (280, 80), (300, 320)], [(170, 320), (200, 120), (230, 320)])
+    arch = drawn(scene.ring(200, 300, 150, 200), wide=50)
+    for open in (hill, legs, arch):
+        assert (find.filled_in(open) == open).all()
+
+
 def test_nothing_drawn():
     empty = np.zeros((300, 400), np.uint8)
     for ink, outline in ((empty, inside(200, 150, 50, 50)), (empty + 9, np.zeros((300, 400), bool))):

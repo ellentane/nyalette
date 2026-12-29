@@ -233,3 +233,42 @@ class Bare(FakeKrita):
         rgba[y + h : y + 2 * h, x + w : x + 2 * w] = self.new.rgba
         rgba = rgba[h : h + self.work.h, w : w + self.work.w]
         return replace(self.work, layers=[*self.work.layers, replace(self.new, rgba=rgba)])
+
+
+class Wider(FakeKrita):
+    """the same with layers that go on beyond the edge of the picture. The picture is the middle of the
+    drawing that it is given, without `edge` pixels on every side"""
+
+    def __init__(self, drawing: scene.Drawing, edge):
+        super().__init__(drawing)
+        self.edge = edge
+
+    def moved(self, rect):
+        return [rect[0] + self.edge, rect[1] + self.edge, *rect[2:]]
+
+    def do_state(self, of="work"):
+        found = super().do_state(of)
+        for x in found["layers"]:
+            if any(x["bounds"]):
+                x["bounds"] = [x["bounds"][0] - self.edge, x["bounds"][1] - self.edge, *x["bounds"][2:]]
+        return {**found, "w": found["w"] - 2 * self.edge, "h": found["h"] - 2 * self.edge}
+
+    def do_read(self, rect, **how):
+        return super().do_read(self.moved(rect), **how)
+
+    def do_write(self, id, rect, file):
+        super().do_write(id, self.moved(rect), file)
+
+    def do_strokes(self, file, **how):
+        points = np.fromfile(self.folder / file, np.float64).reshape(-1, 4)
+        points[:, :2] += self.edge
+        points.tofile(self.folder / file)
+        super().do_strokes(file=file, **how)
+
+    def do_changed(self):
+        found = super().do_changed()["layers"]
+        return {
+            "layers": {
+                k: [[x - self.edge, y - self.edge, 64, 64] for x, y, *_ in v] for k, v in found.items()
+            }
+        }

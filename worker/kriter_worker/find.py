@@ -6,6 +6,7 @@ decided by the strokes: one that is mostly inside is taken whole, one that only 
 numbers of pixels here are for the smaller version of a drawing, with at most 3,000 pixels on the longer side.
 """
 
+import itertools
 import threading
 
 import numpy as np
@@ -181,6 +182,34 @@ def goes_on(alpha, outline):
     dot = max(2, round(max(outline.shape) / DOTS))
     beside = wider(outline, 3 * dot) & ~wider(outline, dot)
     return (alpha[beside] > 0).mean() > 0.3 * (alpha[outline] > 0).mean()
+
+
+def filled_in(outline):
+    """an outline with everything inside of it. For something that is only drawn with lines it may be nothing
+    but these lines, and where the edge of the picture cuts them off, it closes them"""
+    full = ndi.binary_fill_holes(outline)
+    for down, right in itertools.product((1, -1), repeat=2):
+        here = full[::down, ::right]  # one corner after the other is at the top left
+        sides = np.r_[here[::-1, 0], here[0, 1:]]
+        if (sides & ~np.r_[False, sides[:-1]]).sum() == 2:  # one line goes out there and comes back
+            closed = ndi.binary_fill_holes(np.pad(here, ((1, 0), (1, 0)), constant_values=True))[1:, 1:]
+            if here.sum() < closed.sum() / 4:
+                return closed[::down, ::right]
+    return full
+
+
+def goes_beyond(ink, mask, picture):
+    """which ink outside of the picture is joined to an object that the edge of the picture cuts off, and the
+    separate pieces that lie there, as numbers. ink: where something is drawn, also outside. mask: what
+    belongs to the object inside. picture: where the picture is in it"""
+    outside = ink.copy()
+    outside[picture] = False
+    pieces, count = ndi.label(outside, EIGHT)
+    near = ndi.grey_dilation(pieces, footprint=EIGHT)[picture]  # which one touches the edge there
+    its, all = (np.bincount(near[x], minlength=count + 1) for x in (mask, ink[picture]))
+    joined = its > all / 2
+    joined[0] = False
+    return joined[pieces], pieces
 
 
 def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5):
