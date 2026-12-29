@@ -30,9 +30,17 @@ def at_rest(helper, doc, what):
         helper.call("kr_unlock", doc)
 
 
+def hidden(doc):
+    """a copy that nobody sees. To Krita it is the same file, so every few minutes it would save it in the
+    very place where it keeps what you have painted since you last saved"""
+    copy = doc.clone()
+    copy.setAutosave(False)
+    return copy
+
+
 def copy(helper, doc, count):
     """copies of the drawing as it is now, all of the same moment"""
-    return (yield from at_rest(helper, doc, lambda: [doc.clone() for _ in range(count)]))
+    return (yield from at_rest(helper, doc, lambda: [hidden(doc) for _ in range(count)]))
 
 
 def idle(helper, doc):
@@ -140,7 +148,7 @@ class Copies:
         updates, now, after = yield from at_rest(
             self.helper,
             self.doc,
-            lambda: (self.helper.call("kr_watch", self.doc), self.doc.clone(), self.doc.clone()),
+            lambda: (self.helper.call("kr_watch", self.doc), hidden(self.doc), hidden(self.doc)),
         )
         with otherwise(lambda: self._drop(now, after)):
             report = yield from self._carry(after)

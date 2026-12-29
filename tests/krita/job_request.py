@@ -395,6 +395,24 @@ def something_you_have_open(t):
 
 
 @case
+def nothing_is_autosaved(t):
+    """a hidden copy belongs to the same file, so it could take the place of what Krita has saved of yours"""
+    app.writeSetting("", "AutoSaveInterval", "1")
+    yours = OUT / "drawing.ora-autosave.kra"
+    yours.write_text("what Krita has saved of your drawing")
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    yield 3000
+    t.check(yours.read_text(errors="replace")[:4] == "what", "the preview was saved over it")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield 3000
+    app.writeSetting("", "AutoSaveInterval", "0")
+    t.check(yours.read_text(errors="replace")[:4] == "what", "it was replaced after Keep")
+    yours.unlink()
+
+
+@case
 def a_late_order(t):
     """what a stopped request had still sent may not end up in the next one"""
     yield from t.ready()
