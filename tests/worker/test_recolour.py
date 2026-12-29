@@ -31,6 +31,25 @@ def ball(colour, outline=scene.INK):
     return d, [0.34, 0.285, 0.66, 0.715], inside
 
 
+@pytest.mark.parametrize("line", [None, (12, 12, 14)])
+@pytest.mark.parametrize("grey", [70, 71, 79, 80, 84, 89, 90, 100, 128, 200])
+def test_something_grey(eye, grey, line):
+    """what is neither light nor dark was taken for nothing, and then all of it became black"""
+    d, box, _ = ball((grey, grey, grey), outline=None)
+    d["Ball"].rgba[d["Ball"].rgba[..., 3] > 0, :3] = grey
+    if line:
+        scene.stroke(d["Ball"], scene.ring(400, 300, 120, 120), 8, line, closed=True)
+    scene.fill(d["Ball"], scene.ring(400, 300, 22, 22), (240, 60, 60))
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "ball", "box": box, "colour": "#3060d0"})
+    new = krita.work["Ball"].rgba
+    assert (np.abs(new[330:380, 380:420, :3].astype(int) - (0x30, 0x60, 0xD0)) <= 2).all()
+    assert (new[300, 400] == (240, 60, 60, 255)).all()
+    if line and grey > 70:
+        ink = (krita.start["Ball"].rgba == (*line, 255)).all(-1)
+        assert np.abs(new[ink].astype(int) - (*line, 255)).max() < 4
+
+
 def test_the_flower_becomes_blue_and_its_lines_stay(eye):
     krita, t = start(eye)
     said = t.run("recolour", {"what": "the petals", "box": FLOWER, "colour": "#3060d0"})

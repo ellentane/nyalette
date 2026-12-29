@@ -243,10 +243,18 @@ def recoloured(parts, rgb):
     # in something pale, like a face, less is a colour already than in something bright
     full = min(0.17, 0.8 * np.median(seen[some])) if some.any() else 0.17
 
+    # from here on it is white or grey, and black is 0.15 darker. A dark grey may lie in between, and if much
+    # of the object does, it has to be one of both as a whole
+    white = 0.425
+    plain = light[seen < 0.7 * full]
+    between = plain[(plain > white - 0.15) & (plain < white)]
+    if len(between) > len(plain) / 4:
+        white = np.percentile(between, 10)
+
     def kinds(light, seen):
         """how much each pixel is a colour, white or grey, or black"""
         coloured = ((seen / full - 0.4) / 0.6).clip(0, 1)
-        bright = ((light - 0.275) / 0.15).clip(0, 1)
+        bright = ((light - white + 0.15) / 0.15).clip(0, 1)
         return coloured, (1 - coloured) * bright, (1 - coloured) * (1 - bright)
 
     shares = kinds(light, seen)
