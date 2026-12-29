@@ -10,6 +10,7 @@ from start import BEE
 
 import scene
 from fake_krita import Bare, FakeKrita
+from kriter_worker import drawing
 from kriter_worker.ask import Partner
 from kriter_worker.pictures import Pictures
 from kriter_worker.pixels import on_white
@@ -32,8 +33,8 @@ ON_BEE = "paint", {**SHADE[1], "points": [[0.6, 0.1], [0.9, 0.1], [0.9, 0.4], [0
 NOTHING = "copy", {**COPY[1], "box": [0.02, 0.9, 0.08, 0.98]}
 
 
-def ask(eye, *answers, drawing="flower", krita=Bare, **message):
-    krita, brain = krita(scene.read(scene.make(drawing))), Script(list(answers))
+def ask(eye, *answers, krita=Bare, **message):
+    krita, brain = krita(scene.read(scene.make("flower"))), Script(list(answers))
     message = {"words": "do it"} | ({"on_top": WHY} if isinstance(krita, Bare) else {}) | message
     krita.brain = brain
     try:
@@ -75,10 +76,12 @@ def test_you_get_to_see_it_before_it_is_there(eye):
     assert np.abs(small.astype(int) - want).max() <= 2
 
 
-def test_a_large_drawing(eye):
+@pytest.mark.parametrize("times", [2, 5])
+def test_a_large_drawing(eye, times, monkeypatch):
     """here the tools look at a smaller version, which Krita can't make without the helper"""
+    monkeypatch.setattr(drawing, "LONG", 1600 // times)
     answer = plan("Done.", COPY, ON_BEE, scope="anywhere")
-    bare, usual = (ask(eye, answer, drawing="flower-large", krita=k) for k in (Bare, FakeKrita))
+    bare, usual = (ask(eye, answer, krita=k) for k in (Bare, FakeKrita))
     assert np.abs(scene.flat(bare.kept()).astype(int) - scene.flat(usual.work)).max() <= 2
     assert bare.asked["read picture"] <= -(-bare.work.h // 256)  # the whole picture is read only once
 
