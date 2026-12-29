@@ -4,6 +4,7 @@ pixels and changing them is done here. Coordinates are fractions of the picture.
 
 import functools
 import itertools
+import math
 import re
 import time
 from dataclasses import dataclass, field
@@ -14,21 +15,21 @@ from scipy import ndimage as ndi
 from . import checks, find, pen, things
 from .drawing import Drawing, Layer, Rect
 from .fill import fill
-from .pixels import colour as colour_of
 from .pixels import (
-    exact,
+    LEAST,
+    NewColour,
+    Placing,
     filled,
     kept_inside,
     lay,
     light,
     on_white,
-    placed,
     rays,
-    recoloured,
     rounded,
     straight,
     stretch,
 )
+from .pixels import colour as colour_of
 from .speedpaint import FINISH, Painter
 from .talk import Steps
 
@@ -280,6 +281,7 @@ ALONE = (
     "exactly the plain colour of the attached picture's paper."
 )
 
+ENOUGH = 1_000_000  # pixels, to know what colour something large has
 LOOKS_OUT = 0.02  # how far an old line may be from the painting that replaces it, of the picture's side
 
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
@@ -502,15 +504,25 @@ class Tools:
         return outline
 
     # ---- taking and putting
-    def whole(self, found, layer):
-        """the object on a layer in full size: its place, and how much of each pixel belongs to it, 0 to 1"""
-        rect, mask, k = self.d.full(found.rect(layer)), found.masks[layer], self.d.k
+    def where(self, found, layer):
+        """where the object is on a layer, in full size"""
+        if layer in found.beyond:
+            return Rect(*(v * self.d.k for v in found.beyond[layer][0]))
+        return self.d.full(found.rect(layer))
+
+    def middle(self, found):
+        """of what can be seen of the object"""
+        return functools.reduce(Rect.around, (self.d.full(found.rect(x)) for x in found.masks)).middle
+
+    def weight(self, found, layer, rect):
+        """how much of each pixel belongs to the object, 0 to 1. rect: a part of its place"""
         if layer in found.painted:
-            return rect, self.smooth(mask, rect)
+            return self.smooth(found.masks[layer], rect)
         if layer in found.beyond:
             place, mask = found.beyond[layer]
-            return Rect(*(v * k for v in place)), mask.repeat(k, 0).repeat(k, 1).astype(np.float32)
-        return rect, self.d.enlarge(mask, rect).astype(np.float32)
+            ys, xs = np.arange(rect.y0, rect.y1) // self.d.k, np.arange(rect.x0, rect.x1) // self.d.k
+            return mask[(ys - place.y0)[:, None], (xs - place.x0)[None, :]].astype(np.float32)
+        return self.d.enlarge(found.masks[layer], rect).astype(np.float32)
 
     def smooth(self, mask, rect):
         """a mask of the smaller version for a part of the full size, with a soft edge"""
@@ -519,48 +531,54 @@ class Tools:
         soft = ndi.gaussian_filter(self.d.enlarge(mask, wide).astype(np.float32), 0.7 * k)
         return soft[rect.moved(-wide.x0, -wide.y0).cut]
 
-    def pieces(self, found):
-        """the object in full size: {layer: (its place, light)}, and the middle of what can be seen of it"""
-        out, around = {}, Rect(0, 0, 0, 0)
-        for x in found.masks:
-            rect, weight = self.whole(found, x)
-            out[x] = rect, light(self.d.crop(x, rect), weight)
-            around = around.around(self.d.full(found.rect(x)))
-        return out, around.middle
-
     def cut(self, found, gone=False):
-        """takes the object away. Out of a painting it can't just disappear: something is painted there.
-        gone: for good, so that lines which end at its outline now may be repaired inside of it"""
-        for x, mask in found.masks.items():
-            hole = mask | found.outline if gone else mask
-            self.holes[x] = self.holes.get(x, False) | hole
-            if x in found.painted:
-                self.paint_over(x, find.wider(mask, round(max(mask.shape) / find.DOTS)))
-                continue
-            rect, weight = self.whole(found, x)
-            rgba = self.d.crop(x, rect)
-            rgba[weight > 0] = 0
-            self.d.put(x, rect, rgba)
+        """takes the object away. gone: for good, so that lines which end at its outline now may be repaired
+        inside of it"""
+        for x in found.masks:
+            self.cut_from(x, found, gone)
+
+    def cut_from(self, layer, found, gone=False):
+        """out of a painting it can't just disappear: something is painted there"""
+        mask = found.masks[layer]
+        self.holes[layer] = self.holes.get(layer, False) | (mask | found.outline if gone else mask)
+        if layer in found.painted:
+            self.paint_over(layer, find.wider(mask, round(max(mask.shape) / find.DOTS)))
+            return
+        for part in self.where(found, layer).parts():
+            rgba = self.d.crop(layer, part)
+            rgba[self.weight(found, layer, part) > 0] = 0
+            self.d.put(layer, part, rgba)
 
     def paint_over(self, layer, hole):
         new = fill(on_white(self.d.small(layer)), hole)
-        rect = self.d.full(Rect.of(hole).grown(3))
-        there = self.smooth(hole, rect)[..., None]
-        colours = stretch(new, self.d.k, rect)
-        self.lay(layer, rect, np.dstack([colours * there, there]))
+        for part in self.d.full(Rect.of(hole).grown(3)).parts():
+            there = self.smooth(hole, part)[..., None]
+            self.lay(layer, part, np.dstack([stretch(new, self.d.k, part) * there, there]))
+
+    def lay_down(self, layer, placing, piece, blend="normal"):
+        """puts a piece where it goes, part by part. piece: a function that gives the light of a part of it"""
+        for part in placing.parts():
+            self.lay(layer, part, placing.light(part, piece), blend)
+        return placing.rect
 
     def lay(self, layer, rect, piece, blend="normal"):
         """puts a piece over what is on a layer"""
-        if rect.empty:
-            return
-        self.d.put(layer, rect, lay(piece, self.d.crop(layer, rect), blend))
-        self.touch(rect, piece[..., 3] > 0)
+        there = piece[..., 3] > LEAST
+        if there.any():
+            self.d.put(layer, rect, lay(piece, self.d.crop(layer, rect), blend))
+            self.touch(rect, there)
 
     def touch(self, rect, mask):
         """remembers where the object is now"""
-        inside = rect.both(self.d.all)
-        ys, xs = np.nonzero(mask[inside.moved(-rect.x0, -rect.y0).cut])
-        self.area[(ys + inside.y0) // self.d.k, (xs + inside.x0) // self.d.k] = True
+        inside, k = rect.both(self.d.all), self.d.k
+        if inside.empty:
+            return
+        mask = mask[inside.moved(-rect.x0, -rect.y0).cut]
+        for axis, start in ((0, inside.y0), (1, inside.x0)):  # every k x k pixels become one
+            first = np.r_[0, np.arange(k - start % k, mask.shape[axis], k)]
+            mask = np.logical_or.reduceat(mask, first, axis)
+        there = self.area[inside.y0 // k :, inside.x0 // k :]
+        there[: mask.shape[0], : mask.shape[1]] |= mask
 
     def free(self, layers):
         """a layer that you have locked stays as it is"""
@@ -626,23 +644,26 @@ class Tools:
 
     def copy(self, what, box, places):
         found = self.find(box, what=what)
-        pieces, middle = self.pieces(found)
-        for x, (rect, piece) in pieces.items():
-            clip = self.d.clip(x)
-            if clip is not None:  # nothing hides the rest of it there
-                pieces[x] = rect, piece * self.d.enlarge(clip, rect)[..., None]
-        new = self.d.add(f"Copy of {short(what)}")
+        new, middle = self.d.add(f"Copy of {short(what)}"), self.middle(found)
         for p in places:
             to, there = middle + self.far(p["by"]), []
             how = {k: v for k, v in p.items() if k != "by"}
-            for x, (rect, piece) in pieces.items():
-                opacity, blend = self.d.look(x)
-                piece = piece * opacity if opacity < 1 else piece
-                rect, piece = placed(piece, rect, middle, to, self.room, **how)
-                self.lay(new, rect, piece, blend)
-                there.append(rect)
+            for x in found.masks:
+                placing = Placing(self.where(found, x), middle, to, self.room, **how)
+                there.append(self.lay_down(new, placing, self.seen_piece(found, x), self.d.look(x)[1]))
             self.still_seen(there)
         return f"{len(places)} copies of {what} on layer {new.name!r}"
+
+    def seen_piece(self, found, layer):
+        """what can be seen of the object on a layer: a function that gives the light of a part of it"""
+        opacity, clip = self.d.look(layer)[0], self.d.clip(layer)
+
+        def piece(rect):
+            weight = self.weight(found, layer, rect) * np.float32(opacity)
+            weight = weight if clip is None else weight * self.d.enlarge(clip, rect)
+            return light(self.d.crop(layer, rect), weight)
+
+        return piece
 
     def move(self, what, box=None, layer=None, by=None, **how):
         if by is None and not how:
@@ -651,16 +672,17 @@ class Tools:
         if box:
             found = self.find(box, layer, what)
             self.free(found.masks)
-            pieces, middle = self.pieces(found)
-            clips = {x: self.d.clip(x) for x in self.d.layers if x.plain and x.visible}
-            self.cut(found)
+            middle, clips = self.middle(found), {x: self.d.clip(x) for x in self.d.layers if x.plain}
             for x, clip in clips.items():  # from the bottom to the top
-                if clip is not None:
+                rect = self.where(found, x) if x in found.masks else None
+                if rect:
+                    rgba = self.d.crop(x, rect)
+                    self.cut_from(x, found)
+                if clip is not None and x.visible:
                     self.stay_hidden(x, clip)
-                if x in pieces:
-                    rect, piece = placed(*pieces[x][::-1], middle, middle + by, self.room, **how)
-                    self.lay(x, rect, piece)
-                    there.append(rect)
+                if rect:
+                    placing = Placing(rect, middle, middle + by, self.room, **how)
+                    there.append(self.lay_down(x, placing, self.held_piece(rgba, rect, found, x)))
         elif layer:
             there = self.move_all(layer, by, how)
         else:
@@ -691,40 +713,52 @@ class Tools:
             raise ValueError(f"there is nothing on {name!r}")
         self.free(layers)
         around = functools.reduce(Rect.around, layers.values())
-        same = exact(**how)
         for x, rect in layers.items():  # one after the other, they can be large
             rgba = self.d.crop(x, rect)
             self.touch(rect, rgba[..., 3] > 0)
             self.d.put(x, rect, np.zeros_like(rgba))
-            piece = rgba if same else light(rgba)
-            room = None if same else self.room.around(around)
-            new, piece = placed(piece, rect, around.middle, around.middle + by, room, **how)
-            there.append(new)
-            if same:
-                self.d.put(x, new, piece)
-                self.touch(new, piece[..., 3] > 0)
+            placing = Placing(rect, around.middle, around.middle + by, self.room.around(around), **how)
+            if placing.exact:  # not even what lies far outside gets lost
+                placing = Placing(rect, around.middle, around.middle + by, **how)
+                rgba = rgba[:, ::-1] if placing.mirror else rgba
+                self.d.put(x, placing.rect, rgba)
+                self.touch(placing.rect, rgba[..., 3] > 0)
             else:
-                self.lay(x, new, piece)
+                self.lay_down(x, placing, self.held_piece(rgba, rect))
+            there.append(placing.rect)
         return there
+
+    def held_piece(self, rgba, rect, found=None, layer=None):
+        """pixels that have left their layer, as a function that gives the light of a part of them. rect:
+        where they were. found: only what belongs to it"""
+
+        def piece(part):
+            weight = self.weight(found, layer, part) if found else 1
+            return light(rgba[part.moved(-rect.x0, -rect.y0).cut], weight)
+
+        return piece
 
     def recolour(self, what, box, colour, layer=None):
         rgb = colour_of(colour)
         found = self.find(box, layer, what)
-        parts = {}
-        for x in found.masks:
-            if not self.only_shades(found, x):
-                rect, weight = self.whole(found, x)
-                parts[x] = rect, self.d.crop(x, rect), weight
-        new = recoloured([p[1:] for p in parts.values()], rgb)
-        changed = {}
-        for (x, (rect, old, _)), pixels in zip(parts.items(), new, strict=True):
-            where = (pixels != old).any(-1)
-            if where.any():
-                changed[x] = rect, pixels, where
+        places = {x: self.where(found, x) for x in found.masks if not self.only_shades(found, x)}
+        # of something large not every pixel is measured
+        step = max(1, math.ceil(math.sqrt(sum(rect.area for rect in places.values()) / ENOUGH)))
+        parts, some = {}, np.s_[::step, ::step]
+        for x, place in places.items():
+            looks = [(self.d.crop(x, r)[some], self.weight(found, x, r)[some]) for r in place.parts()]
+            parts[x] = [np.vstack(v) for v in zip(*looks, strict=True)]
+        new = NewColour(parts.values(), rgb)
+        changed = [x for x, (rgba, weight) in parts.items() if (new.on(rgba, weight) != rgba).any()]
         self.free(changed)
-        for x, (rect, pixels, where) in changed.items():
-            self.d.put(x, rect, pixels)
-            self.touch(rect, where)
+        for x in changed:
+            for part in places[x].parts():
+                old = self.d.crop(x, part)
+                pixels = new.on(old, self.weight(found, x, part))
+                where = (pixels != old).any(-1)
+                if where.any():
+                    self.d.put(x, part, pixels)
+                    self.touch(part, where)
         return f"recoloured {what}"
 
     def only_shades(self, found, layer):

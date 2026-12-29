@@ -15,6 +15,7 @@ from scipy import ndimage as ndi
 from .drawing import Rect
 
 CLEAR = 25
+LEAST = 0.002  # less light than this changes nothing
 SMALL, CORNER = 50, 80  # degrees. An outline that turns by more at a point always has a corner there
 
 
@@ -151,59 +152,83 @@ def lay(piece, below, blend="normal"):
     alpha = top + rest
     colour = (above + below[..., :3] * rest[..., None]) / np.maximum(alpha, 1e-6)[..., None]
     out = np.dstack([colour, alpha * 255]).round().clip(0, 255).astype(np.uint8)
-    nothing = top <= 0.002
+    nothing = top <= LEAST
     out[nothing] = below[nothing]
     return out
 
 
-def exact(scale=1.0, rotate=0.0, mirror=False):
-    """does every pixel stay what it was?"""
-    return scale == 1 and not rotate
+class Placing:
+    """Where a piece goes: the point `about` ends up at `to`, and everything else is scaled, turned (degrees
+    clockwise) and mirrored around it. Its new place, `rect`, is at most as large as room. A piece can be as
+    large as the picture, so what it looks like there is worked out part by part. Without scaling and turning
+    every pixel stays exactly what it was, and then there may be no room given, which means no limit."""
+
+    def __init__(self, rect, about, to, room=None, scale=1.0, rotate=0.0, mirror=False):
+        if not 0.01 <= scale <= 100:
+            raise ValueError(f"scale has to be between 0.01 and 100, not {scale}")
+        self.old, self.scale, self.mirror = rect, scale, mirror
+        self.exact = scale == 1 and not rotate
+        if self.exact:
+            self.by, self.sum = [round(v) for v in np.subtract(to, about)], round(2 * about[0])
+            new = Rect(self.sum - rect.x1, rect.y0, self.sum - rect.x0, rect.y1) if mirror else rect
+            new = new.moved(*self.by)
+            self.rect = new.both(room) if room else new
+            return
+        a = math.radians(rotate)
+        flip = -1 if mirror else 1
+        there = np.array([[math.cos(a) * flip, -math.sin(a)], [math.sin(a) * flip, math.cos(a)]]) * scale
+        self.about, self.to, self.back = about, to, np.linalg.inv(there)
+        new = (corners(rect) - about) @ there.T + to
+        self.rect = Rect(*np.floor(new.min(0) - 1).astype(int), *np.ceil(new.max(0) + 1).astype(int)).both(
+            room
+        )
+
+    def parts(self):
+        """for turning, squares: a strip across the picture would need nearly everything when it is turned"""
+        if self.exact:
+            return self.rect.parts()
+        side = max(64, round(1024 * min(1, self.scale)))
+        return [
+            Rect(x, y, x + side, y + side).both(self.rect)
+            for y in range(self.rect.y0, self.rect.y1, side)
+            for x in range(self.rect.x0, self.rect.x1, side)
+        ]
+
+    def light(self, part, piece):
+        """what lies on a part of the new place. piece: a function that gives the light of an old part"""
+        if self.exact:
+            old = part.moved(-self.by[0], -self.by[1])
+            if self.mirror:
+                return piece(Rect(self.sum - old.x1, old.y0, self.sum - old.x0, old.y1))[:, ::-1]
+            return piece(old)
+        # otherwise thin lines would break into dots
+        blur = 0.5 * math.sqrt(1 / self.scale**2 - 1) if self.scale < 1 else 0
+        wide = math.ceil(4 * blur) + 12  # what lies farther away makes no difference
+        need = (corners(part.grown(1)) - self.to) @ self.back.T + self.about
+        need = Rect(*np.floor(need.min(0) - wide).astype(int), *np.ceil(need.max(0) + wide).astype(int))
+        need = need.both(self.old)
+        out = np.zeros((part.h, part.w, 4), np.float32)
+        old = None if need.empty else piece(need)
+        if old is None or not old.any():
+            return out
+        old = np.pad(old, ((wide, wide), (wide, wide), (0, 0)))
+        if blur:
+            old = ndi.gaussian_filter(old, (blur, blur, 0))
+        first = self.back @ (np.array([part.x0, part.y0]) + 0.5 - self.to) + self.about - 0.5
+        first -= [need.x0 - wide, need.y0 - wide]
+
+        def turned(c):
+            ndi.affine_transform(old[..., c], self.back[::-1, ::-1], first[::-1], output=out[..., c], order=3)
+
+        with ThreadPoolExecutor(4) as at_once:
+            list(at_once.map(turned, range(4)))
+        alpha = out[..., 3] = out[..., 3].clip(0, 1)
+        out[..., :3] = out[..., :3].clip(0, 255 * alpha[..., None])
+        return out
 
 
-def placed(piece, rect, about, to, room, scale=1.0, rotate=0.0, mirror=False):
-    """moves a piece of light that lies at rect. The point `about` ends up at `to`, everything else is scaled,
-    turned (degrees clockwise) and mirrored around it. Returns its new place, at most as large as room, and
-    the piece there. Without scaling and turning every pixel stays exactly what it was, and then there
-    may be no room given, which means no limit."""
-    if not 0.01 <= scale <= 100:
-        raise ValueError(f"scale has to be between 0.01 and 100, not {scale}")
-    if exact(scale, rotate):
-        x, y = round(to[0] - about[0]), round(to[1] - about[1])
-        if mirror:
-            piece = piece[:, ::-1]
-            rect = Rect(round(2 * about[0]) - rect.x1, rect.y0, round(2 * about[0]) - rect.x0, rect.y1)
-        new = rect.moved(x, y)
-        seen = new.both(room) if room else new
-        return seen, piece[seen.moved(-new.x0, -new.y0).cut]
-
-    a = math.radians(rotate)
-    flip = -1 if mirror else 1
-    there = np.array([[math.cos(a) * flip, -math.sin(a)], [math.sin(a) * flip, math.cos(a)]]) * scale
-    corners = [(x, y) for x in (rect.x0, rect.x1) for y in (rect.y0, rect.y1)]
-    corners = (np.array(corners) - about) @ there.T + to
-    new = Rect(*np.floor(corners.min(0) - 1).astype(int), *np.ceil(corners.max(0) + 1).astype(int)).both(room)
-    if new.empty:
-        return new, np.zeros((0, 0, 4), np.float32)
-    if scale < 1:  # otherwise thin lines would break into dots
-        blur = 0.5 * math.sqrt(1 / scale**2 - 1)
-        wide = math.ceil(3 * blur) + 1
-        piece = ndi.gaussian_filter(np.pad(piece, ((wide, wide), (wide, wide), (0, 0))), (blur, blur, 0))
-        rect = rect.grown(wide)
-    else:
-        piece = np.pad(piece, ((2, 2), (2, 2), (0, 0)))
-        rect = rect.grown(2)
-    back = np.linalg.inv(there)
-    first = back @ (np.array([new.x0, new.y0]) + 0.5 - to) + about - 0.5 - [rect.x0, rect.y0]
-
-    def turned(c):
-        return ndi.affine_transform(piece[..., c], back[::-1, ::-1], first[::-1], (new.h, new.w), order=3)
-
-    with ThreadPoolExecutor(4) as at_once:
-        out = np.dstack(list(at_once.map(turned, range(4))))
-    alpha = out[..., 3] = out[..., 3].clip(0, 1)
-    out[..., :3] = out[..., :3].clip(0, 255 * alpha[..., None])
-    return new, out
+def corners(rect):
+    return np.array([(x, y) for x in (rect.x0, rect.x1) for y in (rect.y0, rect.y1)])
 
 
 def colour(text):
@@ -225,56 +250,54 @@ def shades(rgba):
     return light, vivid, (light - least) / np.maximum(light, 0.5) * np.minimum(light / 0.4, 1)
 
 
-def recoloured(parts, rgb):
-    """an object in another colour, with its light and shadow. parts: what it has on each layer, as pairs of
-    8-bit pixels and how much of each belongs to it.
+class NewColour:
+    """Gives an object another colour, with its light and shadow. What changes is what most of it is: its
+    colours, its white and grey, or its black. So a red car keeps its black lines and grey wheels, and a white
+    cat its pink nose."""
 
-    What changes is what most of it is: its colours, its white and grey, or its black. So a red car keeps its
-    black lines and grey wheels, and a white cat its pink nose. All layers are measured together, or else a
-    layer with nothing but lines would become as light as the rest."""
-    looks = [shades(rgba) for rgba, _ in parts]
-    its = [(weight > 0.5) & (rgba[..., 3] > 25) for rgba, weight in parts]
-    light, vivid, seen = (
-        np.concatenate([look[i][on] for look, on in zip(looks, its, strict=True)]) for i in range(3)
-    )
-    if not len(light):
-        raise ValueError("there is too little of it to give it a colour")
-    some = seen > 0.04
-    # in something pale, like a face, less is a colour already than in something bright
-    full = min(0.17, 0.8 * np.median(seen[some])) if some.any() else 0.17
+    def __init__(self, parts, rgb):
+        """parts: what it has on each layer, as pairs of 8-bit pixels and how much of each belongs to it. They
+        are measured together, or else a layer with nothing but lines would become as light as the rest"""
+        its = [rgba[(weight > 0.5) & (rgba[..., 3] > 25)] for rgba, weight in parts]
+        light, vivid, seen = shades(np.concatenate(its))
+        if not len(light):
+            raise ValueError("there is too little of it to give it a colour")
+        some = seen > 0.04
+        # in something pale, like a face, less is a colour already than in something bright
+        self.full = min(0.17, 0.8 * np.median(seen[some])) if some.any() else 0.17
 
-    # from here on it is white or grey, and black is 0.15 darker. A dark grey may lie in between, and if much
-    # of the object does, it has to be one of both as a whole
-    white = 0.425
-    plain = light[seen < 0.7 * full]
-    between = plain[(plain > white - 0.15) & (plain < white)]
-    if len(between) > len(plain) / 4:
-        white = np.percentile(between, 10)
+        # from here on it is white or grey, and black is 0.15 darker. A dark grey may lie in between, and if
+        # much of the object does, it has to be one of both as a whole
+        self.white = 0.425
+        plain = light[seen < 0.7 * self.full]
+        between = plain[(plain > self.white - 0.15) & (plain < self.white)]
+        if len(between) > len(plain) / 4:
+            self.white = np.percentile(between, 10)
 
-    def kinds(light, seen):
+        shares = self.kinds(light, seen)
+        coloured, bright, dark = (x.sum() for x in shares)
+        # lines can take up much of something small, and still they aren't what it is
+        self.kind = 2 if dark > 3 * (coloured + bright) else int(bright > coloured)
+        most = shares[self.kind] > 0.5
+        self.as_light, self.as_vivid = max(np.median(light[most]), 1 / 255), np.median(vivid[most])
+        new = rgb / 255
+        self.top, low = new.max(), new.min()
+        self.pure = (new - low) / (self.top - low) if self.top > low else np.ones(3, np.float32)
+        self.strong = (self.top - low) / self.top if self.top else 0.0
+
+    def kinds(self, light, seen):
         """how much each pixel is a colour, white or grey, or black"""
-        coloured = ((seen / full - 0.4) / 0.6).clip(0, 1)
-        bright = ((light - white + 0.15) / 0.15).clip(0, 1)
+        coloured = ((seen / self.full - 0.4) / 0.6).clip(0, 1)
+        bright = ((light - self.white + 0.15) / 0.15).clip(0, 1)
         return coloured, (1 - coloured) * bright, (1 - coloured) * (1 - bright)
 
-    shares = kinds(light, seen)
-    coloured, bright, dark = (x.sum() for x in shares)
-    # lines can take up much of something small, and still they aren't what it is
-    kind = 2 if dark > 3 * (coloured + bright) else int(bright > coloured)
-    most = shares[kind] > 0.5
-    as_light, as_vivid = max(np.median(light[most]), 1 / 255), np.median(vivid[most])
-
-    new = rgb / 255
-    top, low = new.max(), new.min()
-    pure = (new - low) / (top - low) if top > low else np.ones(3, np.float32)
-    strong = (top - low) / top if top else 0.0
-    out = []
-    for (rgba, weight), (light, vivid, seen) in zip(parts, looks, strict=True):
-        share = (weight * kinds(light, seen)[kind])[..., None]
-        vivid = np.full_like(vivid, strong) if kind else (vivid * strong / as_vivid).clip(0, 1)
-        light = light * top / as_light
-        vivid = vivid / np.maximum(light, 1)  # what would be lighter than light gets whiter
-        colour = 255 * light.clip(0, 1)[..., None] * (1 - vivid[..., None] * (1 - pure))
+    def on(self, rgba, weight):
+        """a part of it in the new colour"""
+        light, vivid, seen = shades(rgba)
+        share = (weight * self.kinds(light, seen)[self.kind])[..., None]
+        vivid = np.full_like(vivid, self.strong) if self.kind else vivid * self.strong / self.as_vivid
+        light = light * self.top / self.as_light
+        vivid = vivid.clip(0, 1) / np.maximum(light, 1)  # what would be lighter than light gets whiter
+        colour = 255 * light.clip(0, 1)[..., None] * (1 - vivid[..., None] * (1 - self.pure))
         mixed = rgba[..., :3] * (1 - share) + colour * share
-        out.append(np.dstack([mixed.round().astype(np.uint8), rgba[..., 3]]))
-    return out
+        return np.dstack([mixed.round().astype(np.uint8), rgba[..., 3]])
