@@ -62,6 +62,24 @@ def test_an_outline_that_stands_on_a_long_line(length):
     assert not found[:, :150][212:].any() and not found[:, 250:][212:].any()
 
 
+@pytest.mark.parametrize("joined", [False, True])
+def test_the_ground_below_something_wide(joined):
+    """it runs along all of its lower edge, and still it isn't a part of it"""
+    ground, body = paper(), np.zeros((300, 400), bool)
+    body[138:183, 138:263] = True
+    scene.stroke(ground, [(2, 184), (200, 183), (398, 184)], 5, taper=False)
+    if joined:
+        for ends in ([(140, 182), (140, 140)], [(140, 140), (260, 140)], [(260, 140), (260, 182)]):
+            scene.stroke(ground, ends, 5, taper=False)
+    found, _ = find.strokes_of(alpha(ground), body, (138, 138, 262, 184))
+    if not joined:
+        assert not found.any()
+    else:
+        above = np.s_[:175]
+        assert found[above][alpha(ground)[above] > 0].mean() > 0.98, "its own line is taken"
+        assert not found[:, :130].any() and not found[:, 270:].any(), "the ground beside it isn't"
+
+
 def test_a_separate_piece_in_the_box_belongs_to_it():
     ink = paper()
     scene.stroke(ink, scene.ring(200, 150, 50, 50), 6, closed=True)

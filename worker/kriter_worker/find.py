@@ -263,7 +263,8 @@ def strokes_of(alpha, mask, box, *, whole=0.75, share=0.2, graze=0.4, local=0.7,
     reach = np.zeros(count + 1)
     np.maximum.at(reach, stroke, on(depth))
     # an outline lies at the edge of the object almost entirely, a neighbour mostly beyond it
-    around = on(wider(mask, max(8, int(0.5 * size))))
+    long = max(x.stop - x.start for x in part_of(mask))
+    around = on(wider(mask, max(8, int(0.5 * size), long // 3)))
     here = amount(near) / np.maximum(amount(around), 1e-6)
     leave = (inside < whole) & ~take & (reach < graze * size) & (here < local)
     take[0] = leave[0] = False
