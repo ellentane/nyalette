@@ -5,6 +5,7 @@ import pytest
 import scene
 from fake_krita import FakeKrita
 from kriter_worker.drawing import Drawing, Rect
+from kriter_worker.talk import Stopped
 
 
 def small_scene(w=200, h=120):
@@ -54,11 +55,25 @@ def test_reading_back_gives_what_was_written():
         assert not list(krita.folder.iterdir()), "files are left behind"
 
 
-def test_what_is_left_of_a_failed_request_is_in_nobodys_way():
+def test_stop_leaves_no_large_files_behind(monkeypatch):
     krita, new = FakeKrita(small_scene()), np.full((10, 10, 4), 99, np.uint8)
-    Drawing(krita).file(new)  # and then something went wrong before Krita has fetched it
     d = Drawing(krita)
-    d.put(d.named("Lines"), Rect(0, 0, 10, 10), new)
+    lines, points = d.named("Lines"), np.array([[1.0, 1, 1], [9, 9, 1]])
+
+    def stop(order, **details):
+        assert (krita.folder / details["file"]).exists()
+        raise Stopped
+
+    with monkeypatch.context() as m:
+        m.setattr(krita, "do", stop)
+        for change in (
+            lambda: d.put(lines, Rect(0, 0, 10, 10), new),
+            lambda: d.draw(lines, "ink", 5, 1, 0, [points]),
+        ):
+            with pytest.raises(Stopped):
+                change()
+            assert not list(krita.folder.iterdir())
+    d.put(lines, Rect(0, 0, 10, 10), new)
     assert (krita.work["Lines"].rgba[:10, :10] == 99).all()
 
 

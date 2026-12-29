@@ -48,6 +48,21 @@ def fetch(krita, rect, **what):
         file.unlink(missing_ok=True)
 
 
+def send(krita, order, files, **details):
+    """an order with something large, in files that only Krita finds. files: {what the order calls it:
+    numbers}"""
+    paths = {what: krita.folder / f"write-{next(NAMES)}" for what in files}
+    try:
+        for what, path in paths.items():
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
+                f.write(np.ascontiguousarray(files[what]))
+        return krita.do(order, **details, **{what: path.name for what, path in paths.items()})
+    except BaseException:  # somebody has pressed Stop, for example, and then nobody fetches them
+        for path in paths.values():
+            path.unlink(missing_ok=True)
+        raise
+
+
 def smaller(rgba, step):
     """as helper/copy.cpp does it: averages in which see-through pixels count for less. Alpha is rounded up,
     so that the faintest pixel is still there"""
@@ -321,16 +336,10 @@ class Drawing:
         return small[ys.clip(0, len(small) - 1)[:, None], xs.clip(0, small.shape[1] - 1)[None, :]]
 
     # ---- changing
-    def file(self, numbers):
-        """puts something large where Krita finds it, and nobody else"""
-        file = self.krita.folder / f"write-{next(NAMES)}"
-        with open(os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-            f.write(np.ascontiguousarray(numbers))
-        return file.name
-
     def put(self, layer, rect, rgba):
         """replaces a part of a layer"""
-        self.krita.do("write", id=layer.id, rect=rect.wire, file=self.file(rgba.astype(np.uint8, copy=False)))
+        files = {"file": rgba.astype(np.uint8, copy=False)}
+        send(self.krita, "write", files, id=layer.id, rect=rect.wire)
         old, inside = self.seen.get((layer.id, "work")), rect.both(self.all)
         self.changed(layer)
         if self.k == 1 and old is not None:  # no need to read again what we have just written
@@ -347,7 +356,7 @@ class Drawing:
         points = np.vstack([np.column_stack([x, 5.0 * np.arange(len(x))]) for x in lines])  # 5 ms each
         colour, wide = np.asarray(colour).tolist(), np.asarray(size, float).tolist()
         how = {"brush": brush, "size": wide, "opacity": float(opacity), "colour": colour}
-        self.krita.do("strokes", id=layer.id, counts=[len(x) for x in lines], file=self.file(points), **how)
+        send(self.krita, "strokes", {"file": points}, id=layer.id, counts=[len(x) for x in lines], **how)
         self.changed(layer)
         layer.bounds = layer.bounds.around(Rect.around_points(points, np.max(size)))
 

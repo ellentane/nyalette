@@ -7,7 +7,7 @@ made here, in the worker's memory. So the tools that need nothing but a new laye
 
 import numpy as np
 
-from .drawing import KINDS, NAMES, Rect, fetch, smaller
+from .drawing import KINDS, NAMES, Rect, fetch, send, smaller
 from .pixels import lay, light
 from .talk import Refused
 from .tools import SPEC, TEXT, Tools
@@ -144,7 +144,6 @@ class OnTop(Tools):
         sheet = self.d.krita
         painted = Rect.of(sheet.pixels[..., 3])
         if not painted.empty:
-            files = {"file": self.d.file(sheet.pixels[painted.cut])}
-            files["picture"] = self.d.file(np.frombuffer(picture, np.uint8))
+            files = {"file": sheet.pixels[painted.cut], "picture": np.frombuffer(picture, np.uint8)}
             rect = painted.moved(sheet.rect.x0, sheet.rect.y0)
-            sheet.krita.do("layer", name=sheet.name, rect=rect.wire, **files)
+            send(sheet.krita, "layer", files, name=sheet.name, rect=rect.wire)
