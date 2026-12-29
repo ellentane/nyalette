@@ -64,3 +64,55 @@ def test_brushes_in_a_folder_of_your_choice(trial, tmp_path):
     assert (home / ".local/share/krita/brushes/mine.gbr").exists()
     now = (home / ".config/kritarc").read_bytes()
     assert now.split() == [b"[Yours]", b"a=1", b"b=\xff", b"[python]", b"enable_kriter=true"]
+
+
+@pytest.fixture
+def ended(trial, tmp_path):
+    """a session that has just ended: its home folder and the one for what is left of it"""
+    home, out = tmp_path / "trial", tmp_path / "kept"
+    write(out / "flower.ora", "saved where it was opened")
+    write(home / "lock", "")
+    (home / "out").symlink_to(out)
+    write(home / ".local/share/kriter/log/requests.jsonl", "{}")
+    write(home / ".local/share/kriter/safety/flower 2026-12-29 12.00.00.kra", "a safety copy")
+    write(home / ".krita-12-1-autosave.kra", "never saved")
+    write(home / "new.kra", "in the home folder")
+    write(home / "flower.ora", "in the home folder, too")
+    write(home / "Pictures/cats/new.kra", "in a folder that was made for it")
+    return home, out
+
+
+SAVED = {
+    "flower.ora": "saved where it was opened",
+    "flower (2).ora": "in the home folder, too",
+    "new.kra": "in the home folder",
+    "Pictures/cats/new.kra": "in a folder that was made for it",
+    "requests.jsonl": "{}",
+}
+
+
+def test_what_you_save_is_in_the_folder_that_it_names(trial, ended):
+    home, out = ended
+    trial.tidy(home, out, crashed=False)
+    assert files(out) == SAVED and not home.exists()
+
+
+def test_after_a_crash_there_is_more_to_bring(trial, ended):
+    home, out = ended
+    trial.tidy(home, out, crashed=True)
+    more = {
+        "krita-12-1-autosave.kra": "never saved",
+        "safety copies/flower 2026-12-29 12.00.00.kra": "a safety copy",
+    }
+    assert files(out) == SAVED | more
+
+
+def test_the_folder_of_a_session_that_was_cut_off_is_gone(trial, ended, monkeypatch, tmp_path):
+    home, out = ended
+    monkeypatch.setattr(sandbox, "CACHE", tmp_path / "tests")
+    sandbox.CACHE.mkdir()
+    home.rename(sandbox.CACHE / "try-1")
+    (out / "flower.ora").unlink()
+    out.rmdir()
+    trial.tidy_up()
+    assert (out / "Pictures/cats/new.kra").exists() and not os.listdir(sandbox.CACHE)

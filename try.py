@@ -16,6 +16,7 @@ What you save there is still in the folder that it names at the end.
 import argparse
 import contextlib
 import fcntl
+import itertools
 import os
 import shutil
 import signal
@@ -81,14 +82,28 @@ def desktop():
     return folder / os.environ.get("WAYLAND_DISPLAY", "wayland-0")
 
 
+def bring(file, to):
+    """a copy, beside another file of that name if there is one"""
+    to.parent.mkdir(parents=True, exist_ok=True)
+    others = (to.with_stem(f"{to.stem} ({n})") for n in itertools.count(2))
+    shutil.copy(file, next(x for x in itertools.chain([to], others) if not x.exists()))
+
+
 def tidy(home, out, crashed):
     """brings what somebody may want to have from the home folder, and deletes the rest"""
     kriter = home / ".local/share/kriter"
-    saved = [f for f in home.glob("*.*") if f.is_file() and not f.name.startswith(".")]
-    for f in [*kriter.glob("log/*"), *saved]:  # those were saved beside the folder that was meant for it
-        shutil.copy(f, out)
-    if crashed and (kriter / "safety").exists():
-        shutil.copytree(kriter / "safety", out / "safety copies", dirs_exist_ok=True)
+    for x in home.iterdir():  # saved beside the folder that was meant for it, or in a new one
+        if not x.name.startswith(".") and x.name not in ("lock", "out"):
+            for f in x.rglob("*") if x.is_dir() else [x]:
+                if f.is_file():
+                    bring(f, out / f.relative_to(home))
+    for f in kriter.glob("log/*"):
+        bring(f, out / f.name)
+    if crashed:
+        for f in home.glob(".*-autosave.kra"):  # Krita's own copies of what was never saved
+            bring(f, out / f.name.lstrip("."))
+        for f in kriter.glob("safety/*"):
+            bring(f, out / "safety copies" / f.name)
     shutil.rmtree(home)
 
 
@@ -103,7 +118,7 @@ def tidy_up():
 def session(drawing, out, driver=None):
     """one Krita, from its start until somebody closes it. out: a new folder for what will be left of it.
     driver: settings for a test that sits inside. Returns how Krita ended"""
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, mode=0o700)
     mine = out / drawing.name
     shutil.copyfile(drawing, mine)
     before = mine.stat().st_mtime_ns
@@ -127,7 +142,7 @@ def session(drawing, out, driver=None):
     finally:
         tidy(home, out, crashed=ended != 0)
         lock.close()
-    if mine.stat().st_mtime_ns == before:
+    if mine.exists() and mine.stat().st_mtime_ns == before:
         mine.unlink()  # you have the original
     return ended
 
