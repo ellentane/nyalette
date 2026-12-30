@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # What runs inside Krita needs a Krita with its headers, and is tested by hand: see docs/testing.md
+  worker:
+    name: Style, and all that runs outside of Krita
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - name: Fetch the models, and what they have answered before
+        id: known
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/kriter/tests/models
+            ~/.cache/kriter/tests/answers
+          key: models-${{ hashFiles('worker/kriter_worker/models.*', 'worker/kriter_worker/find.py', 'worker/kriter_worker/fill.py', 'uv.lock') }}
+          restore-keys: models-
+      - name: Let the tests for privacy have a network of their own
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: uv run pytest -n auto tests/worker
+      - name: Keep them for the next time
+        if: always() && steps.known.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/kriter/tests/models
+            ~/.cache/kriter/tests/answers
+          key: ${{ steps.known.outputs.cache-primary-key }}
