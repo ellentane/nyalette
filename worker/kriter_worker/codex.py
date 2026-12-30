@@ -7,25 +7,17 @@ switch for it. A picture travels inside the message, so that no name of a file l
 """
 
 import base64
-import contextlib
 import itertools
-import json
-import os
-import queue
 import shutil
-import subprocess
 import threading
 import time
 from pathlib import Path
 
-from .talk import Sorry, Stopped
+from . import assistant
+from .assistant import BUSY, EFFORT, NO_MODEL, OTHER, QUOTA, TOO_LONG, Assistant
+from .talk import Stopped, Unable
 
 TESTED = "gpt-6.2-sol"  # the model that was tried on the 22 requests. Without it, codex takes its own default
-EFFORT = "medium"
-LIMIT = 240  # seconds for one answer; the longest one that was any good took 57
-
-# Krita may know fewer folders than your terminal
-PLACES = ("~/.local/bin", "~/.codex/packages/standalone/current/bin", "~/.npm-global/bin", "~/.bun/bin")
 
 NOT_NEEDED = {
     "web_search": "disabled",
@@ -62,77 +54,43 @@ NOT_NEEDED = {
     ),
 }
 
-MISSING = "Kriter thinks with Codex, and I can't find it. Install it, run “codex login”, then send it again."
+MISSING = (
+    "I can't find Codex. Install it and run “codex login”, or install Claude Code and run “claude” once. "
+    "Then send it again."
+)
 SIGNED_OUT = "Codex isn't signed in. Run “codex login” in a terminal, then send it again."
-QUOTA = "Your quota for Codex is used up. It says: {text}"
-BUSY = "The model has too much to do right now. Send it again in a minute."
 OFFLINE = "Codex can't reach {provider}, where its model is. Are you online?"
-NO_MODEL = "Codex can't use the model {model} with your account."
-TOO_LONG = "The model took too long, so I stopped it. Try a smaller step."
-DIED = "Codex ended by itself. Send it again to start over."
 SILENT = "Codex doesn't answer. Send it again to start over."
-OTHER = "Codex had a problem: {text}"
 
 
 def program():
-    more = os.pathsep.join(map(os.path.expanduser, PLACES))
-    return shutil.which("codex") or shutil.which("codex", path=more)
+    return shutil.which("codex")
 
 
-class Line:
-    """the pipe to one running codex, with one JSON message per line in both directions"""
+class Line(assistant.Line):
+    """codex ends when nobody can say anything to it any more, also in the middle of an answer"""
 
     def __init__(self, path, folder, options=()):
         Path(folder).mkdir(parents=True, exist_ok=True)
-        ours = ("PYTHONPATH", "KRITER_FOLDER")
-        self.process = subprocess.Popen(
-            [path, "app-server", *options],
-            cwd=folder,
-            env={k: v for k, v in os.environ.items() if k not in ours},
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-        )
-        self.coming = queue.Queue()
         self.numbers = itertools.count(1)
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        for line in self.process.stdout:
-            with contextlib.suppress(ValueError):
-                self.coming.put(json.loads(line))
-        self.coming.put(None)
-
-    def send(self, **message):
-        # if codex is gone, the end of what it says tells
-        with contextlib.suppress(OSError, ValueError):
-            self.process.stdin.write(json.dumps(message).encode() + b"\n")
-            self.process.stdin.flush()
+        super().__init__([path, "app-server", *options], folder)
 
     def call(self, method, **params):
         number = next(self.numbers)
         self.send(id=number, method=method, params=params)
         return number
 
-    def close(self):
-        """codex ends when nobody can say anything to it any more, also in the middle of an answer"""
-        end = threading.Timer(1, self.process.kill)  # if it hangs, even closing the pipe can take forever
-        end.start()
-        with contextlib.suppress(OSError):
-            self.process.stdin.close()
-        self.process.wait()
-        end.cancel()
 
+class Codex(Assistant):
+    name, setting = "Codex", "model"
 
-class Codex:
     def __init__(self, folder):
         """folder: an empty one for codex to be in"""
+        super().__init__()
         self.folder, self.offered = folder, []
-        self.line = self.thread = None
-        self.model = self.effort = self.provider = ""
-        self.settings = {}  # what stands in codex's config.toml
-        self.calls, self.tokens = 0, {}  # for the last answer
+        self.thread = self.shape = None
+        self.provider = ""
         self.opening = threading.Lock()
-        self.stopped = threading.Event()
 
     def open(self):
         """starts codex if none is running. That takes a third of a second"""
@@ -141,11 +99,11 @@ class Codex:
                 return self.line
             path = program()
             if not path:
-                raise Sorry(MISSING)
+                raise Unable(MISSING)
             try:
                 try:
                     line = self._start(path, "--disable", "plugins")  # it would look for new ones on GitHub
-                except Sorry:  # a codex that has no plugins doesn't start with this option
+                except Unable:  # a codex that has no plugins doesn't start with this option
                     line = self._start(path)
                 self.offered = [x["id"] for x in self._call(line, "model/list", includeHidden=True)["data"]]
                 self.settings = self._call(line, "config/read", includeLayers=False)["config"]
@@ -161,12 +119,11 @@ class Codex:
         line.send(method="initialized")
         return line
 
-    def begin(self, rules, model="", effort=""):
-        """a new conversation, in which nothing of an earlier one is known"""
+    def begin(self, rules, shape=None, model="", effort=""):
         self.stopped.clear()
         line = self.open()
         self.model = model or (TESTED if TESTED in self.offered else "")
-        self.effort = effort or EFFORT
+        self.effort, self.shape = effort or EFFORT, shape
         servers = {name: {"enabled": False} for name in self.settings.get("mcp_servers") or {}}
         conversation = self._call(
             line,
@@ -184,7 +141,7 @@ class Codex:
         name = conversation["modelProvider"]
         self.provider = ((self.settings.get("model_providers") or {}).get(name) or {}).get("name") or name
 
-    def ask(self, text, picture=None, schema=None, words=None):
+    def ask(self, text, picture=None, words=None):
         """the answer as text. picture: a PNG. words(so far) is called while the model writes"""
         line = self.line
         said = [{"type": "text", "text": text}]
@@ -196,40 +153,15 @@ class Codex:
                 raise Stopped
             self.calls, self.tokens = 0, {}
             question = line.call(
-                "turn/start", threadId=self.thread, input=said, effort=self.effort, outputSchema=schema
+                "turn/start", threadId=self.thread, input=said, effort=self.effort, outputSchema=self.shape
             )
             return self._listen(line, question, words or (lambda _: None))
         except BaseException:
             self._end(line)  # or it goes on trying, and spending, where nobody sees it
             raise
 
-    @property
-    def used(self):
-        """for the log"""
-        return {"model": self.model, "effort": self.effort, "calls": self.calls, "tokens": self.tokens}
-
-    def stop(self):
-        """ends whatever is going on, from any thread. The next conversation starts a new codex"""
-        self.stopped.set()
-        self._end(self.line)
-
-    def _end(self, line):
-        if line:
-            if self.line is line:
-                self.line = None
-            line.close()
-
     def _hear(self, line):
-        """the next message, or {} if there is none for a moment"""
-        try:
-            message = line.coming.get(timeout=0.25)
-        except queue.Empty:
-            message = {}
-        if self.stopped.is_set():
-            raise Stopped
-        if message is None:
-            self._end(line)
-            raise Sorry(DIED)
+        message = super()._hear(line)
         if "method" in message and "id" in message:  # it asks us for something, like a permission
             line.send(id=message["id"], error={"code": -32601, "message": "not available"})
         return message
@@ -241,13 +173,13 @@ class Codex:
             if message.get("id") == number and "method" not in message:
                 if "error" in message:
                     self._end(line)
-                    raise Sorry(OTHER.format(text=message["error"].get("message", method)))
+                    raise Unable(OTHER.format(name=self.name, text=message["error"].get("message", method)))
                 return message["result"]
         self._end(line)
-        raise Sorry(SILENT)
+        raise Unable(SILENT)
 
     def _listen(self, line, question, words):
-        end, answer, item = time.monotonic() + LIMIT, "", ""
+        end, answer, item = time.monotonic() + assistant.LIMIT, "", ""
         while time.monotonic() < end:
             message = self._hear(line)
             what, details = message.get("method"), message.get("params", {})
@@ -264,14 +196,14 @@ class Codex:
                     self.tokens[kind] = self.tokens.get(kind, 0) + n
             elif what == "error" and details["willRetry"]:
                 if why := self._hopeless(details["error"]):
-                    raise Sorry(why)
+                    raise Unable(why)
             elif what == "turn/completed":
                 if error := details["turn"].get("error"):
-                    raise Sorry(self._explain(error))
+                    raise Unable(self._explain(error))
                 return answer
             elif message.get("id") == question and "error" in message:
-                raise Sorry(OTHER.format(text=message["error"].get("message", "")))
-        raise Sorry(TOO_LONG)
+                raise Unable(OTHER.format(name=self.name, text=message["error"].get("message", "")))
+        raise Unable(TOO_LONG)
 
     def _hopeless(self, error):
         """codex would try again, for ten seconds or forever. Is there any point?"""
@@ -280,6 +212,9 @@ class Codex:
             return SIGNED_OUT
         if "network" in error.get("message", ""):  # by now it has tried for three seconds
             return OFFLINE.format(provider=self.provider)
+        said = error.get("additionalDetails") or ""
+        if (at := said.find("No available accounts")) >= 0:  # a proxy that has several, and none is paid
+            return OTHER.format(name=self.name, text=said[at:][:300])
         return ""
 
     def _explain(self, error):
@@ -290,12 +225,12 @@ class Codex:
         if name in ("serverOverloaded", "internalServerError", "rateLimitExceeded") or status == 429:
             return BUSY
         if name.endswith("LimitExceeded"):
-            return QUOTA.format(text=text)
+            return QUOTA.format(name=self.name, text=text)
         if name == "modelNotFound":
-            return NO_MODEL.format(model=self.model)
+            return NO_MODEL.format(name=self.name, model=self.model)
         if name in ("httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"):
             return OFFLINE.format(provider=self.provider)
-        return OTHER.format(text=text)
+        return OTHER.format(name=self.name, text=text)
 
 
 def kind(error):

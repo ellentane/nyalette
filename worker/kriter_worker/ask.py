@@ -17,7 +17,7 @@ from PIL import Image
 
 from . import checks, ontop
 from .drawing import KINDS, Drawing
-from .pictures import source
+from .pictures import codex_settings, source
 from .talk import Refused, Sorry, Steps
 from .tools import Tools, doing
 
@@ -165,14 +165,18 @@ def read(reply):
 
 
 class Partner:
-    """answers requests. brain: ask(text, picture, schema, words) -> the model's answer as text. It goes on
-    with the same conversation until begin(rules, model, effort) starts a new one. pictures: where a painting
-    gets its guide from"""
+    """answers requests. brain: an Assistant. pictures: where a painting gets its guide from"""
 
     def __init__(self, brain, eye, pictures):
         self.brain, self.eye, self.pictures = brain, eye, pictures
 
     def ask(self, krita, message):
+        try:
+            self._ask(krita, message)
+        finally:
+            self.brain.done()
+
+    def _ask(self, krita, message):
         steps = Steps(krita)
         why = message.get("on_top")  # why no more than one new layer is possible at the moment
         kind = ontop.OnTop if why else Tools
@@ -186,12 +190,13 @@ class Partner:
         threading.Thread(target=self.eye.look, args=[picture], daemon=True).start()
 
         rules = instructions(kind.spec) + (ontop.RULES.format(why=why) if why else "")
-        self.brain.begin(rules, message.get("model", ""), message.get("effort", ""))
-        self.pictures.begin(*source(message, self.brain.settings))
+        model, effort = message.get(self.brain.setting, ""), message.get("effort", "")
+        self.brain.begin(rules, answer(kind.spec), model, effort)
+        self.pictures.begin(*source(message, self.brain.settings or codex_settings()))
         krita.check()
         said, sent = question(drawing, message), png(picture)
         for left in reversed(range(TRIES)):
-            words, scope, plan = self.think(krita, steps, said, sent, answer(kind.spec))
+            words, scope, plan = self.think(krita, steps, said, sent)
             first = steps.n
             try:
                 self.carry_out(tools, steps, plan)
@@ -212,7 +217,7 @@ class Partner:
             tools.hand_over(png(tools.rgb))
         krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, before))
 
-    def think(self, krita, steps, said, picture, shape):
+    def think(self, krita, steps, said, picture):
         start = time.monotonic()
 
         def words(so_far):
@@ -220,7 +225,7 @@ class Partner:
             krita.tell("words", text=message_so_far(so_far))
 
         with steps.on("Thinking" if picture else "Thinking again") as line:
-            reply = self.brain.ask(said, picture, shape, words)
+            reply = self.brain.ask(said, picture, words)
             seconds = time.monotonic() - start
             line["more"] = f"{seconds:.0f} s"
         krita.tell("log", answer=reply, seconds=round(seconds, 1), **self.brain.used)

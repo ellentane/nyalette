@@ -50,6 +50,9 @@ def run():
     yield until(lambda: said, 15)
     log("noise", said=said, broke=broke)
 
+    yield ask("start")
+    log("start", said=said)
+
     yield ask("paint", value=90)
     names = [n.name() for n in kids(copies.work.rootNode())]
     pid = said[0].pop("pid")

@@ -4,7 +4,7 @@
 import time
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
+from PyQt6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import (
 
 from krita import DockWidget, Krita
 
-from . import store
+from . import assistants, store
 from .helper import CRASHED
 from .partner import kriter
 
@@ -39,6 +39,8 @@ NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
 ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
 HUSH = "This drawing is private"
 AGAIN, BUILDING = "Build it again", "Building it…"
+INSTEAD = "Ask {} instead"
+FROM_NOW = "The same question. It also gets the next ones, until you change that in the menu"
 SAFE = " The menu below has safety copies of your drawings."
 
 
@@ -321,7 +323,8 @@ class Panel(DockWidget):
         rows.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
         self.on = self.button("Switch it on again", "", lambda: self.kriter.switch_on())
         self.again = self.button(AGAIN, "", self.build)
-        for x in (self.on, self.again):
+        self.instead = self.button("", FROM_NOW, self.ask_instead)
+        for x in (self.on, self.again, self.instead):
             rows.addWidget(x, 0, Qt.AlignmentFlag.AlignLeft)
         self.news, self.hint = Words(quiet=True), Words(quiet=True)
         for x in (self.news, self.hint):
@@ -371,7 +374,7 @@ class Panel(DockWidget):
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setIcon(drawn(dots))
-        b.setToolTip("Private drawings, safety copies, the log")
+        b.setToolTip("Private drawings, safety copies, the log, and who thinks")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator { image: none }")
         menu = QMenu(b)
@@ -381,6 +384,13 @@ class Panel(DockWidget):
         self.saved = menu.addMenu("Open a safety copy")
         self.unlog = menu.addAction("Delete the log")
         self.unlog.triggered.connect(lambda: self.kriter.log.delete())
+        self.thinks, group = {}, QActionGroup(menu)
+        who = menu.addMenu("Think with")
+        for name, title in assistants.NAMES.items():
+            self.thinks[name] = who.addAction(title)
+            self.thinks[name].setCheckable(True)
+            self.thinks[name].triggered.connect(lambda _, x=name: self.hint.say(assistants.choose(x)))
+            group.addAction(self.thinks[name])
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
@@ -393,6 +403,10 @@ class Panel(DockWidget):
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
         self.unlog.setEnabled(not self.kriter.log.empty)
+        there, who = assistants.installed(), assistants.chosen()
+        for name, action in self.thinks.items():
+            action.setEnabled(name in there)
+            action.setChecked(name == who)
 
     # ---- Krita
     def canvasChanged(self, canvas):
@@ -467,7 +481,16 @@ class Panel(DockWidget):
         self.again.setVisible(k.can_build)
         self.again.setEnabled(not k.building)
         self.again.setText(BUILDING if k.building else AGAIN)
+        other = self.other()
+        self.instead.setText(INSTEAD.format(assistants.NAMES.get(other)))
+        self.instead.setVisible(bool(other))
         self.news.say(k.news)
+
+    def other(self):
+        """who could think about what you have asked last, if the one who should have can't at the moment"""
+        r = self.request
+        waits = r and r.turns and r.state in ("idle", "showing") and not r.private
+        return r.turn.instead if waits else ""
 
     # ---- what you do
     def typing(self):
@@ -491,6 +514,10 @@ class Panel(DockWidget):
         else:
             self.field.clear()
             self.to_drawing()
+
+    def ask_instead(self):
+        if other := self.other():
+            self.hint.say(assistants.choose(other) or self.request.ask(self.request.turn.you))
 
     def build(self):
         self.kriter.build()

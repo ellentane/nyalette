@@ -14,6 +14,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 
+from . import assistants
 from .helper import DATA
 
 MEMORY = Path("/dev/shm")
@@ -70,6 +71,7 @@ class Link(QObject):
         around = QProcessEnvironment.systemEnvironment()
         around.remove("PYTHONHOME")
         around.insert("PYTHONPATH", code)  # Krita puts its own Python folders here
+        around.insert("PATH", assistants.path())
         around.insert("KRITER_FOLDER", str(self.folder))
         p = self.process = QProcess(self)
         p.setProcessEnvironment(around)
@@ -78,7 +80,7 @@ class Link(QObject):
         p.finished.connect(lambda *_: self._ended(BROKE))
         p.errorOccurred.connect(lambda e: e == p.ProcessError.FailedToStart and self._ended(MISSING))
         self.rest = b""
-        p.start(program, rest)
+        p.start(program, [*rest, assistants.chosen()])
 
     def _read(self):
         if not self.process:  # the last words of a worker that nobody listens to any more

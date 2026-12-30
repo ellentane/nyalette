@@ -11,10 +11,13 @@ import contextlib
 import http.client
 import io
 import json
+import os
 import socket
 import threading
+import tomllib
 import urllib.parse
 import uuid
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
@@ -55,6 +58,15 @@ def source(mine, config):
     if there.path == "/backend-api/codex":  # a proxy that looks like ChatGPT to codex
         url = f"{there.scheme}://{there.netloc}/v1"
     return url, provider.get("experimental_bearer_token") or ""
+
+
+def codex_settings(env=os.environ):
+    """what stands in codex's config.toml. Its provider can make pictures while another assistant thinks"""
+    file = Path(env.get("CODEX_HOME") or "~/.codex", "config.toml").expanduser()
+    try:
+        return tomllib.loads(file.read_text())
+    except (OSError, ValueError):
+        return {}
 
 
 def fitting(w, h):

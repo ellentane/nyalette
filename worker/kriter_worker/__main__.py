@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The worker as a program. Krita starts it when you begin to type, see kriter/link.py."""
+"""The worker as a program. Krita starts it when you begin to type, see kriter/link.py. Its argument is who is
+going to think, so that this one can get ready."""
 
+import sys
 import threading
 import traceback
 
 from .ask import Partner
+from .claude import Claude
 from .codex import Codex
 from .find import Eye
 from .pictures import Pictures
@@ -22,9 +25,14 @@ def warm_up(*open_them):
             traceback.print_exc()
 
 
+def ask(krita, message):
+    Partner(assistants[message.get("thinks_with") or "codex"], eye, pictures).ask(krita, message)
+
+
 krita = Krita()
-codex, eye, pictures = Codex(krita.folder / "codex"), Eye(), Pictures()
-krita.at_stop += [codex.stop, pictures.stop]
-krita.at_end.append(codex.stop)
-threading.Thread(target=warm_up, args=[codex.open, eye.open], daemon=True).start()
-krita.serve({"ask": Partner(codex, eye, pictures).ask})
+assistants, eye, pictures = {"codex": Codex(krita.folder / "codex"), "claude": Claude()}, Eye(), Pictures()
+krita.at_end += [x.stop for x in assistants.values()]
+krita.at_stop += [*krita.at_end, pictures.stop]
+thinks = assistants[sys.argv[1] if len(sys.argv) > 1 else "codex"]
+threading.Thread(target=warm_up, args=[thinks.open, eye.open], daemon=True).start()
+krita.serve({"ask": ask})

@@ -6,8 +6,10 @@ import errno
 import json
 import os
 import random
+import shutil
 import signal
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import numpy as np
@@ -30,7 +32,7 @@ from inside import (
     tabs,
     until,
 )
-from kriter import partner
+from kriter import assistants, partner, store
 from kriter import request as r
 from kriter.copies import top_step
 from person import LEFT, Person
@@ -685,6 +687,102 @@ def words_only_and_mistakes(t):
     yield from t.ask("copy the bee")
     t.check(t.reads()[-1] == "I copied the bee.", f"{t.reads()}")
     t.same(t.before, state(t.doc), "after all this")
+
+
+@contextmanager
+def installed(*names):
+    """these assistants, as far as Kriter can tell, and no choice yet"""
+    folder = OUT / "assistants"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    for name in names:
+        (folder / name).touch(mode=0o755)
+    was, os.environ["PATH"] = os.environ["PATH"], str(folder)
+    store.SETTINGS.unlink(missing_ok=True)
+    yield
+    os.environ["PATH"] = was
+    store.SETTINGS.unlink(missing_ok=True)
+
+
+def who(t):
+    """what the menu says: who can think, and who does"""
+    t.panel.more.menu().aboutToShow.emit()
+    there = [name for name, x in t.panel.thinks.items() if x.isEnabled()]
+    return there, [name for name, x in t.panel.thinks.items() if x.isChecked()]
+
+
+@case
+def another_one_thinks(t):
+    yield from t.ready()
+    words = "what only claude knows"
+    with installed("codex", "claude"):
+        yield from t.ask(words, then="idle")
+        t.check(t.reads()[-1] == "Codex has no idea.", f"{t.reads()}")
+        t.check(t.panel.instead.text() == "Ask Claude instead", t.panel.instead.text())
+        t.panel.grab().save(str(OUT / "panel-instead.png"))
+        t.click(t.panel.instead)
+        yield from t.becomes("idle")
+        t.check(t.reads()[-2:] == ["+ Thinking", "It is a bee."], f"{t.reads()}")
+        t.check([x.you for x in t.request.turns] == [words, words], "it asks for something else")
+        t.check(not t.panel.instead.isVisible(), "the button is still there")
+        t.check(who(t) == (["codex", "claude"], ["claude"]), f"it doesn't stay with claude: {who(t)}")
+        yield from t.ask(words, then="idle")
+        t.check(t.reads()[-1] == "It is a bee.", f"{t.reads()}")
+        t.panel.thinks["codex"].trigger()
+        t.check(who(t)[1] == ["codex"] and store.settings()["thinks_with"] == "codex", f"{who(t)}")
+        yield from t.ask(words, then="idle")
+        t.check(t.panel.instead.isVisible(), "codex should have been asked")
+        yield from t.ask("what is it?", then="idle")
+        t.check(not t.panel.instead.isVisible(), "the button is about the last question only")
+
+
+@case
+def another_one_thinks_about_a_change(t):
+    """what you were looking at stays there until the answer comes"""
+    yield from t.ready()
+    with installed("codex", "claude"):
+        yield from t.ask("copy the bee")
+        yield from t.ask("what only claude knows")
+        t.check(t.reads()[-1] == "Codex has no idea." and t.panel.keep.isVisible(), f"{t.reads()}")
+        t.click(t.panel.instead)
+        yield from t.becomes("showing")
+        t.check("It is a bee." in t.reads(), f"{t.reads()}")
+        t.click(t.panel.keep)
+        yield from t.becomes("idle")
+        t.check("Copy of bee" in t.layers(), f"{t.layers()}")
+
+
+@case
+def only_one_is_installed(t):
+    yield from t.ready()
+    with installed("codex"):
+        t.check(who(t) == (["codex"], ["codex"]), f"{who(t)}")
+        yield from t.ask("what only claude knows", then="idle")
+        t.check(not t.panel.instead.isVisible(), "there is nobody else to ask")
+    with installed("claude"):
+        t.check(who(t) == (["claude"], ["claude"]), f"{who(t)}")
+        yield from t.ask("what only claude knows", then="idle")
+        t.check(t.reads()[-1] == "It is a bee.", f"{t.reads()}")
+    with installed():
+        t.check(who(t) == ([], ["codex"]), f"{who(t)}")
+
+
+@case
+def a_choice_that_is_gone(t):
+    """another company would get your drawing, so it isn't replaced without a word"""
+    yield from t.ready()
+    with installed("codex"):
+        assistants.choose("claude")
+        t.check(who(t) == (["codex"], ["claude"]), f"{who(t)}")
+        store.SETTINGS.write_text('{"thinks_with": "somebody", "effort": "low", "mine": 1}')
+        t.check(who(t)[1] == ["codex"], f"{who(t)}")
+        assistants.choose("codex")
+        kept = json.loads(store.SETTINGS.read_text())
+        t.check(kept == {"thinks_with": "codex", "effort": "low", "mine": 1}, f"{kept}")
+        store.SETTINGS.write_text("{broken")
+        t.panel.thinks["codex"].trigger()
+        t.check("can't change its settings" in t.panel.hint.text(), t.panel.hint.text())
+        t.check(store.SETTINGS.read_text() == "{broken", "it has written over what you have there")
 
 
 @case

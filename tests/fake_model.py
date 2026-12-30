@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Stands in for the models: a server on this computer that answers from a script. codex talks to it, and so
-does whoever wants a picture.
+"""Stands in for the models: a server on this computer that answers from a script. codex and claude talk to
+it, each in its own way, and so does whoever wants a picture.
 
 It keeps every request, so that a test can look at what would have left the computer. It costs nothing.
 """
@@ -58,6 +58,10 @@ name = "Fake"
 base_url = "{self.url}"
 """
 
+    def for_claude(self):
+        """what has to be in its environment, so that it asks here"""
+        return {"ANTHROPIC_BASE_URL": self.url.removesuffix("/v1"), "ANTHROPIC_API_KEY": "sk-ant-nothing"}
+
     def answer(self, h):
         body = json.loads(h.rfile.read(int(h.headers["Content-Length"])))
         self.asked.append(body)
@@ -70,7 +74,10 @@ base_url = "{self.url}"
         h.end_headers()
         broken, self.break_off = self.break_off > 0, max(0, self.break_off - 1)
         try:
-            events = self.computes(answer["exec"]) if isinstance(answer, dict) else self.events(answer)
+            if "/messages" in h.path:
+                events = self.messages(answer, body)
+            else:
+                events = self.computes(answer["exec"]) if isinstance(answer, dict) else self.events(answer)
             for i, event in enumerate(events):
                 if broken and i == 5:
                     break
@@ -127,6 +134,31 @@ base_url = "{self.url}"
         full = {**item, "content": [{"type": "output_text", "text": text, "annotations": []}]}
         yield {"type": "response.output_item.done", "output_index": 0, "item": full}
         yield {"type": "response.completed", "response": {"id": me, "usage": USAGE}}
+
+    def messages(self, text, body):
+        """the way claude hears it. An answer that has to fit a schema comes as if it was meant for a tool"""
+        shaped = any(x["name"] == "StructuredOutput" for x in body.get("tools", []))
+        tool = {"type": "tool_use", "id": f"toolu_{len(self.asked)}", "name": "StructuredOutput", "input": {}}
+        whole = {"type": "message", "role": "assistant", "model": body["model"], "content": []}
+        whole |= {"id": f"msg_{len(self.asked)}", "stop_reason": None, "stop_sequence": None}
+        yield {
+            "type": "message_start",
+            "message": {**whole, "usage": {"input_tokens": 100, "output_tokens": 1}},
+        }
+        yield {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": tool if shaped else {"type": "text", "text": ""},
+        }
+        kind, name = ("input_json_delta", "partial_json") if shaped else ("text_delta", "text")
+        for i in range(0, len(text), 24):
+            piece = {"type": kind, name: text[i : i + 24]}
+            yield {"type": "content_block_delta", "index": 0, "delta": piece}
+            time.sleep(self.pause)
+        yield {"type": "content_block_stop", "index": 0}
+        end = {"stop_reason": "tool_use" if shaped else "end_turn", "stop_sequence": None}
+        yield {"type": "message_delta", "delta": end, "usage": {"output_tokens": 20}}
+        yield {"type": "message_stop"}
 
     def computes(self, code):
         """codex runs this and then asks again, with what came out"""

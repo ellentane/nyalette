@@ -13,7 +13,7 @@ import scene
 from kriter_worker.ask import Partner
 from kriter_worker.find import Eye
 from kriter_worker.pictures import Pictures, fitting
-from kriter_worker.talk import Krita
+from kriter_worker.talk import Krita, Unable
 from script import Script, plan
 
 OUT = Path(os.environ["KRITER_OUT"])
@@ -33,6 +33,7 @@ ANSWERS = {
     "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
     "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
     "what is it?": plan("It is a flower with a bee."),
+    "what only claude knows": plan("It is a bee."),
     "remove the bee": plan("I can't take anything away now, because Kriter's helper is off."),
     "copy the moon": plan("Done.", NOTHING_THERE),
     "copy both": plan("Done.", copy(-0.62, 0.55), NOTHING_THERE),
@@ -41,7 +42,7 @@ ANSWERS = {
 
 
 class Brain(Script):
-    def ask(self, text, picture=None, schema=None, words=None):
+    def ask(self, text, picture=None, words=None):
         with open(OUT / "asked.jsonl", "a") as f:
             f.write(json.dumps(text) + "\n")
         asked = text.rsplit("They ask: ", 1)[-1]
@@ -53,7 +54,9 @@ class Brain(Script):
             os._exit(3)
         if asked == "go wrong":
             raise ValueError("on purpose")
-        return super().ask(text, picture, schema, words)
+        if asked == "what only claude knows" and self.name != "claude":
+            raise Unable("Codex has no idea.")
+        return super().ask(text, picture, words)
 
 
 class Imagined(Pictures):
@@ -76,5 +79,11 @@ def answer(text):
     return said[-1]
 
 
-partner = Partner(Brain(answer, pause=0.01), Eye(), Imagined())
-Krita().serve({"ask": partner.ask})
+def ask(krita, message):
+    brain.name = message["thinks_with"]
+    partner.ask(krita, message)
+
+
+brain = Brain(answer, pause=0.01)
+partner = Partner(brain, Eye(), Imagined())
+Krita().serve({"ask": ask})

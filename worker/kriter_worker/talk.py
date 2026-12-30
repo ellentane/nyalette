@@ -24,6 +24,10 @@ class Sorry(Exception):
     """something that a person has to know, in words made for them"""
 
 
+class Unable(Sorry):
+    """there is no answer, and that isn't because of the question. Another assistant may have one"""
+
+
 class Refused(Exception):
     """an order that Krita couldn't carry out; the text says why"""
 
@@ -44,6 +48,8 @@ class Job(threading.Thread):
             self.what(self.krita, self.message)
         except Stopped:
             tell("stopped")
+        except Unable as e:
+            tell("sorry", why=str(e), unable=True)
         except (Sorry, Refused) as e:
             tell("sorry", why=str(e))
         except Exception as e:

@@ -9,7 +9,7 @@ import time
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer
 from PyQt6.sip import isdeleted
 
-from . import store
+from . import assistants, store
 from .flow import ALIVE
 from .helper import DATA, FOLDER, MISSING, UPDATED, Helper
 from .link import Link
@@ -79,9 +79,11 @@ class Kriter(QObject):
     def ask(self, request, **message):
         self.jobs += 1
         request.job, self.asked = self.jobs, message
+        request.thinks = assistants.chosen()
         self.link.wake()
         request.host = request.new_host(self.link.folder)
-        self.link.send("ask", job=self.jobs, **store.settings(), **message)
+        yours = store.settings() | {"thinks_with": request.thinks}
+        self.link.send("ask", job=self.jobs, **yours, **message)
 
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""

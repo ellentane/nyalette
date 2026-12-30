@@ -14,7 +14,7 @@ from PyQt6.sip import isdeleted
 
 from krita import Krita
 
-from . import store
+from . import assistants, store
 from .copies import BELOW, LOST, TAKEN_BACK, TOPMOST, UNKNOWN, Changed, Copies, idle
 from .flow import Flow, Until, otherwise
 from .host import Host
@@ -77,6 +77,7 @@ class Turn:
     note: str = ""  # what you should know at the moment
     picture: object = None  # what it would look like, if that can't be shown over the canvas
     became: str = UNDECIDED  # the same for the model
+    instead: str = ""  # who else could think about it, if the one who should have can't at the moment
 
 
 class Request(QObject):
@@ -91,7 +92,7 @@ class Request(QObject):
         self.state = "idle"  # working, showing (you decide), keeping
         self.turns = []
         self.flow = self.copies = self.shown = self.host = self.end = None
-        self.job = 0
+        self.job, self.thinks = 0, ""  # and who that is, see assistants.py
         self.edit = []  # the turns that this edit is about: the first words, then the changes
         # the last edit you kept: its undo step, or the id of its layer without the helper, and the turn of it
         self.kept, self.layer, self.kept_in = "", None, None
@@ -328,6 +329,8 @@ class Request(QObject):
             self._came_to(self.turn, "that was all")
         else:
             self.turn.hints = [self.end.get("why", "Stopped.")]
+            if self.end.get("unable"):
+                self.turn.instead = next((x for x in assistants.installed() if x != self.thinks), "")
             self._came_to(self.turn, "it did not work", why=self.turn.hints[0])
         self._finish()
 

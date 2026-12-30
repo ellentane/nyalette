@@ -134,13 +134,19 @@ def set_private(doc, on):
     if not place or (place in files) == on:
         return ""
     try:
-        FILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        new = FILES.with_suffix(f".{os.getpid()}")
-        new.write_text(json.dumps(sorted(files ^ {place}), ensure_ascii=False, indent=1))
-        new.replace(FILES)
+        _write(FILES, sorted(files ^ {place}))
     except OSError as e:
         return NOT_NOTED.format(why=e.strerror or e)
     return ""
+
+
+def _write(file, what):
+    """all of it or nothing, and nobody else can read it"""
+    file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    new = file.with_suffix(f".{os.getpid()}")
+    new.touch(mode=0o600)
+    new.write_text(json.dumps(what, ensure_ascii=False, indent=1) + "\n")
+    new.replace(file)
 
 
 def _place(doc):
@@ -190,8 +196,15 @@ class Log:
 
 
 # ---- settings
-# no model means the one that Kriter was tested with, and no address for pictures the provider that codex uses
-TESTED = {"model": "", "effort": "medium", "pictures": "", "pictures_key": ""}
+TESTED = {
+    "thinks_with": "",  # see assistants.py
+    "model": "",  # of codex; without one it is the one that Kriter was tested with
+    "claude_model": "",  # the same for claude
+    "effort": "medium",
+    "pictures": "",  # the address of an image model; without one it is the provider that codex uses
+    "pictures_key": "",
+}
+NOT_CHANGED = "Kriter can't change its settings in {file}. {why}"
 
 
 def settings(file=SETTINGS):
@@ -204,3 +217,13 @@ def settings(file=SETTINGS):
     except (OSError, ValueError, AttributeError) as e:
         print(f"Kriter can't read {file}: {e}", file=sys.stderr)
     return dict(TESTED)
+
+
+def change(name, value, file=SETTINGS):
+    """one of them; the others stay as you have written them. Returns what went wrong, if anything did"""
+    try:
+        yours = json.loads(Path(file).read_text()) if Path(file).exists() else {}
+        _write(Path(file), {**yours, name: value})
+    except (OSError, ValueError, TypeError) as e:
+        return NOT_CHANGED.format(file=file, why=getattr(e, "strerror", None) or e)
+    return ""

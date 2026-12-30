@@ -18,15 +18,18 @@ class Script:
         self.asked = []  # (question, picture)
         self.begun = 0
         self.used = {"model": "a script", "effort": "", "tokens": {}}
-        self.settings = {}
+        self.setting, self.settings = "model", {"model_provider": "none"}
+        self.over = 0
 
-    def begin(self, rules, model="", effort=""):
+    def begin(self, rules, shape=None, model="", effort=""):
         self.begun += 1
-        self.rules, self.wanted = rules, (model, effort)
+        self.rules, self.shape, self.wanted = rules, shape, (model, effort)
 
-    def ask(self, text, picture=None, schema=None, words=None):
+    def done(self):
+        self.over += 1
+
+    def ask(self, text, picture=None, words=None):
         self.asked.append((text, picture))
-        self.shape = schema
         answer = self.answers(text) if callable(self.answers) else self.answers.pop(0)
         for i in range(0, len(answer), 24):
             words(answer[: i + 24])

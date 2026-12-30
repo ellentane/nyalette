@@ -3,7 +3,6 @@
 
 import base64
 import json
-import shutil
 import signal
 import subprocess
 import sys
@@ -16,6 +15,7 @@ import pytest
 
 import kriter_worker.codex as codex
 from fake_model import QUOTA, FakeModel
+from kriter_worker import assistant
 from kriter_worker.ask import png
 from kriter_worker.codex import Codex, Line
 from kriter_worker.talk import Sorry, Stopped
@@ -80,9 +80,9 @@ def words_of(request):
 def test_only_the_question_leaves(start, tmp_path):
     c, model = start()
     picture = png(np.random.default_rng(1).integers(0, 255, (1176, 1568, 3), np.uint8))
-    c.begin("You are Kriter.")
     schema = {"type": "object", "additionalProperties": False, "properties": {}, "required": []}
-    assert c.ask("They ask: what is it?", picture, schema) == ANSWER
+    c.begin("You are Kriter.", schema)
+    assert c.ask("They ask: what is it?", picture) == ANSWER
     [request] = model.asked
     texts, pictures = words_of(request)
     assert texts[0] == ("developer", "You are Kriter.")
@@ -101,7 +101,7 @@ def test_only_the_question_leaves(start, tmp_path):
 
 def test_your_model_and_effort(start):
     c, model = start()
-    c.begin("rules", "gpt-6.3-astra", "low")
+    c.begin("rules", model="gpt-6.3-astra", effort="low")
     c.ask("question")
     assert (model.asked[0]["model"], model.asked[0]["reasoning"]["effort"]) == ("gpt-6.3-astra", "low")
     assert (c.used["model"], c.used["effort"]) == ("gpt-6.3-astra", "low")
@@ -173,12 +173,16 @@ def test_stop_cuts_the_model_off(start):
     assert c.ask("again") == ANSWER
 
 
+# from a proxy that shares out several accounts. codex would try for a quarter of a minute
+NO_ACCOUNT = "No available accounts. Service is operating in degraded mode"
+NONE_PAID = 503, {"error": {"code": "no_accounts", "message": NO_ACCOUNT}}
 PROBLEMS = {
     "signed out": ((401, {"error": {"message": "Incorrect API key"}}), "codex login"),
     "no quota": ((429, QUOTA), "quota"),
     "too many at once": ((429, {"error": {"type": "rate_limit_exceeded"}}), "in a minute"),
     "overloaded": ((503, {"error": {"code": "server_is_overloaded"}}), "in a minute"),
     "unknown model": ((400, {"error": {"code": "model_not_found", "message": "no"}}), "gpt-6.2-sol"),
+    "no account": (NONE_PAID, f"problem: {NO_ACCOUNT}"),
     "offline": (None, "Fake"),
 }
 
@@ -215,7 +219,7 @@ def test_it_dies(start):
 
 
 def test_too_long(start, monkeypatch):
-    monkeypatch.setattr(codex, "LIMIT", 1)
+    monkeypatch.setattr(assistant, "LIMIT", 1)
     c, model = start(pause=0.5)
     c.begin("rules")
     with pytest.raises(Sorry, match="too long"):
@@ -343,9 +347,3 @@ def test_a_codex_without_plugins(start, tmp_path, monkeypatch):
     c.begin("rules")
     assert c.ask("question") == ANSWER
     assert (tmp_path / "said").read_text() == "app-server --disable plugins\napp-server\n"
-
-
-def test_it_is_found_without_your_path(monkeypatch):
-    found = shutil.which("codex")
-    monkeypatch.setenv("PATH", "/usr/bin")
-    assert codex.program() or "/.local/bin/" not in str(found)

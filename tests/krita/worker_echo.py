@@ -2,6 +2,7 @@
 """A worker for the tests of the line between Krita and its worker. It needs no model."""
 
 import os
+import sys
 import time
 
 import numpy as np
@@ -38,4 +39,8 @@ def die(krita, message):
     os._exit(3)
 
 
-Krita().serve({"paint": paint, "noise": noise, "think": think, "wrong": wrong, "die": die})
+def start(krita, message):
+    krita.tell("done", args=sys.argv[1:], path=os.environ["PATH"].split(":"))
+
+
+Krita().serve({"start": start, "paint": paint, "noise": noise, "think": think, "wrong": wrong, "die": die})
