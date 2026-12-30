@@ -53,6 +53,16 @@ def differ(a, b):
     return (a != b) & ((a >> 24 > 0) | (b >> 24 > 0))
 
 
+def visible(pixels):
+    """the same for a whole picture. Krita may leave other colours in the holes after every redrawing"""
+    a = np.frombuffer(bytes(pixels), "<u4")
+    return sha(np.where(a >> 24 > 0, a, 0).tobytes())
+
+
+def whole(doc):
+    return state(doc) | {"picture": visible(doc.pixelData(0, 0, doc.width(), doc.height()))}
+
+
 def settings(doc):
     return {
         i: [n.name(), n.opacity(), n.visible(), n.locked(), n.blendingMode()] for i, n in layers(doc).items()
@@ -204,7 +214,7 @@ def run():
                 yield quiet()
             victims = None  # as long as Python holds a layer, its pixels stay
         shown = yield from timed("show", copies.show())
-        picture = sha(shown.after.pixelData(0, 0, doc.width(), doc.height()))
+        picture = visible(shown.after.pixelData(0, 0, doc.width(), doc.height()))
         yield from shown.close()
         late = r.random() < 0.4
         if late:  # you are still painting when Keep is pressed
@@ -212,21 +222,21 @@ def run():
             count["strokes"] += 1
         report = yield from timed("keep", copies.keep(f"Kriter: edit {i}"))
         yield quiet()
-        kept, after = state(doc), everything(doc)
+        kept, after = whole(doc), everything(doc)
         if not late and kept["picture"] != picture:
             problems.append(f"{i}: the preview was wrong")
         press("edit_undo")
         yield quiet()
-        undone, before = state(doc), everything(doc)
+        undone, before = whole(doc), everything(doc)
         problems += [f"{i}: {x}" for x in wrong(start, work, report, before, after)]
         press("edit_redo")
         yield quiet()
-        if d := differences(kept, state(doc)):
+        if d := differences(kept, whole(doc)):
             problems.append(f"{i}: redo differs: {d[:5]}")
         if i % 3:
             press("edit_undo")
             yield quiet()
-            if d := differences(undone, state(doc)):
+            if d := differences(undone, whole(doc)):
                 problems.append(f"{i}: the second undo differs: {d[:5]}")
         else:
             count["kept"] += 1
