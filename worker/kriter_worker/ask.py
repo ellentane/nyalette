@@ -263,6 +263,9 @@ class Partner:
                 said.append(f"Some of the {what} may be on {yours(names)}. {LEFT_OUT[len(names) > 1]}")
             else:
                 said.append(f"Some of the {what} may still be there.")
+        if unlocked := [x.name for x in tools.d.layers if x.id in tools.unlocked]:
+            them = "it" if len(unlocked) == 1 else "them"
+            said.append(f"I unlocked {yours(unlocked)} to change {them}.")
         if hid := [x.name for x in tools.d.layers if x.id in tools.hid and not x.visible]:
             them, are = ("it", "It is") if len(hid) == 1 else ("them", "They are")
             said.append(f"I hid {yours(hid)}, because the painting replaces {them}. {are} still there.")

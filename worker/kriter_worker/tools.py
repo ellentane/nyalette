@@ -363,6 +363,7 @@ class Tools:
         self.left = []  # the names of those that can still be seen
         self.apart = {}  # {name of an object: the names of layers that may hold a part and can't be changed}
         self.hid = []  # the ids of their layers that a painting has replaced
+        self.unlocked = []  # and of those that were locked
         side = max(drawing.w, drawing.h) // 2
         self.room = drawing.all.grown(side)  # what lands beside the picture isn't lost, up to this distance
         self.seen = None, None
@@ -1041,6 +1042,8 @@ class Tools:
             between(settings["opacity"], 0, 1, "opacity")
             settings["opacity"] = round(settings["opacity"] * 255)
         if settings:
+            if x.locked and settings.get("locked") is False and not x.fresh:
+                self.unlocked.append(x.id)
             self.d.set(x, **settings)
         if where:
             self.d.move(x, where, of)

@@ -15,6 +15,7 @@ from kriter_worker.ask import LEFT_OUT, Partner, about, message_so_far, question
 from kriter_worker.drawing import Drawing
 from kriter_worker.pictures import Pictures
 from kriter_worker.talk import Sorry
+from kriter_worker.tools import GUIDE
 from script import Script, plan
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -198,6 +199,20 @@ def test_everything_is_on_such_a_layer(eye):
     why = "'Bee' is not a paint layer with 8-bit colours and can't be changed"
     with pytest.raises(Sorry, match=why):
         ask(eye, bee, bee, krita=FakeKrita(d))
+
+
+def test_layers_that_were_unlocked_are_named(eye):
+    """you had a reason to lock them"""
+    unlock, lock = (("layer", {"layer": "Paper", "locked": x}) for x in (False, True))
+    red = {"layer": "Paper", "points": [[0, 0], [1, 0], [1, 1]], "colour": "#c03020", "opacity": 1}
+    for steps in ((unlock, ("paint", red)), (unlock, ("paint", red), lock)):
+        krita = ask(eye, plan("Done.", *steps, scope="anywhere"))
+        assert krita.said[-1]["notes"] == ["I unlocked your layer Paper to change it."]
+    krita = ask(eye, plan("Done.", unlock))
+    assert krita.said[-1]["notes"] == [], "nothing else happened, so they have asked for it"
+    mine = "perspective", {"points": [[0.5, 0.5]]}
+    krita = ask(eye, plan("Done.", mine, ("layer", {"layer": GUIDE, "locked": False}), scope="anywhere"))
+    assert krita.said[-1]["notes"] == []
 
 
 def test_a_change_that_nobody_sees(eye):
