@@ -1,7 +1,7 @@
 {
  "sam2.1-small": {
   "about": "Outlines an object in a box. By Meta, as ONNX files by onnx-community. Apache-2.0",
-  "address": "https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX",
+  "address": "https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX/resolve",
   "version": "e0218acf80c8609ba2c7e53ef9666927653193fa",
   "files": {
    "onnx/prompt_encoder_mask_decoder.onnx": {
@@ -24,7 +24,7 @@
  },
  "lama": {
   "about": "Paints what could be behind an object. By Samsung AI, as an ONNX file by OpenCV. Apache-2.0",
-  "address": "https://huggingface.co/opencv/inpainting_lama",
+  "address": "https://huggingface.co/opencv/inpainting_lama/resolve",
   "version": "aee6d22f0a13e5e35af1c9a1c3afd62841fc6f3f",
   "files": {
    "inpainting_lama_2025jan.onnx": {
@@ -35,7 +35,7 @@
  },
  "depth-anything-v2-small": {
   "about": "Tells how far away the things in a picture are. By Depth Anything, as ONNX files by onnx-community. Apache-2.0",
-  "address": "https://huggingface.co/onnx-community/depth-anything-v2-small",
+  "address": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve",
   "version": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
   "files": {
    "onnx/model_fp16.onnx": {

@@ -28,7 +28,7 @@ def wanted():
     found = {}
     for name, about in json.loads(LIST.read_text()).items():
         found[name] = {
-            Path(f).name: {**x, "url": f"{about['address']}/resolve/{about['version']}/{f}"}
+            Path(f).name: {**x, "url": f"{about['address']}/{about['version']}/{f}"}
             for f, x in about["files"].items()
         }
     return found
