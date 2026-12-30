@@ -263,6 +263,8 @@ class NewColour:
         if not len(light):
             raise ValueError("there is too little of it to give it a colour")
         some = seen > 0.04
+        if some.mean() < 0.25:
+            some &= light > 0.5  # the soft edges of ink don't make it something coloured
         # in something pale, like a face, less is a colour already than in something bright
         self.full = min(0.17, 0.8 * np.median(seen[some])) if some.any() else 0.17
 

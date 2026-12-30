@@ -8,6 +8,7 @@ import pytest
 from start import FLOWER, THERE, start, untouched
 
 import scene
+from kriter_worker.pixels import NewColour
 
 PETALS = [0.23, 0.15, 0.56, 0.72]
 
@@ -206,6 +207,17 @@ def test_something_black_gets_a_colour(eye):
     krita, t = start(eye, d)
     t.run("recolour", {"what": "ball", "box": box, "colour": "#a02020"})
     assert np.abs(np.median(krita.work["Ball"].rgba[inside], 0)[:3] - (0xA0, 0x20, 0x20)).max() < 12
+
+
+@pytest.mark.parametrize("ink", [(30, 30, 30), (34, 32, 40), (30, 34, 46), (48, 40, 36)])
+def test_ink_with_soft_edges_gets_a_colour(ink):
+    """in a scan its edges are a mixture of ink and paper, and black is often a bit blue or brown"""
+    much = np.r_[np.linspace(0.5, 1, 250), np.ones(750)][:, None]
+    rgb = (np.array(ink) * much + 255 * (1 - much)).round().astype(np.uint8)
+    scan = np.dstack([rgb[None], np.full((1, 1000), 255, np.uint8)])
+    all_of_it = np.ones((1, 1000), np.float32)
+    new = NewColour([(scan, all_of_it)], np.array([192, 48, 48], np.float32)).on(scan, all_of_it)
+    assert (np.abs(new[0, 300:, :3].astype(int) - (192, 48, 48)) < 6).all()
 
 
 def test_only_the_bee_in_a_painting(eye):
