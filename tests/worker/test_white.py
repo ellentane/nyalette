@@ -332,3 +332,63 @@ def test_what_has_no_lines_is_taken_as_a_whole(eye):
     krita, t = start(eye, d)
     t.run("remove", {"what": "the spot", "box": [0.4, 0.38, 0.6, 0.62], "see_through": True})
     assert krita.work["Scan"].rgba[400, 500, :3].min() > 215
+
+
+def straight(*corners):
+    """so many points along the sides that the curve through them keeps the corners"""
+    return np.concatenate([np.linspace(a, b, 40, endpoint=False) for a, b in itertools.pairwise(corners)])
+
+
+ROOF = [(290, 370), (500, 210), (710, 370), (290, 370)]
+WALLS = [(330, 370), (330, 600), (670, 600), (670, 370), (330, 370)]
+
+
+@pytest.fixture
+def behind_a_ball():
+    """a house with a red roof and white walls, and a yellow ball in front of it, once on one layer and once
+    without the house"""
+    d = scene.Drawing(1000, 800)
+    d.layer("Paper").rgba[:] = 255
+    house, ball = d.layer("House"), d.layer("Ball")
+    scene.fill(house, straight(*ROOF), (205, 90, 70))
+    for part in (ROOF, WALLS):
+        scene.stroke(house, straight(*part), 5, closed=True)
+    scene.fill(ball, scene.ring(590, 520, 62, 62), (240, 200, 60))
+    scene.stroke(ball, scene.ring(590, 520, 62, 62), 5, closed=True)
+    whole = on_one_layer(d)
+    house.visible = False
+    return whole, scene.flat(d)[..., :3].astype(int), ball.rgba[..., 3] > 0
+
+
+def test_a_ball_in_front_of_a_house_stays(eye, behind_a_ball):
+    d, bare, ball = behind_a_ball
+    krita, t = start(eye, d)
+    there = {"box": [0.288, 0.26, 0.712, 0.755], "without": [[0.527, 0.57, 0.654, 0.73]]}
+    t.run("remove", {"what": "the house"} | there)
+    off = np.abs(krita.work["Scan"].rgba[..., :3].astype(int) - bare).max(-1)
+    assert off[~wider(~ball, 2)].max() == 0, "the ball is as it was"
+    assert (off[~wider(ball, 14)] > 30).sum() < 60, "the walls are gone as well as the roof"
+    assert (off[wider(ball, 14) & ~wider(ball, 2)] > 30).sum() < 60, "and nothing of the ball is smeared"
+
+
+@pytest.mark.parametrize("see_through", [False, True])
+def test_what_is_joined_with_the_lines_stays_whole(eye, see_through):
+    """a car in lines, with a ball in front of its wheel: they are outlined as one"""
+    d = scene.Drawing(1000, 800)
+    d.layer("Paper").rgba[:] = 255
+    d["Paper"].rgba[..., :3] = (214, 228, 240)
+    car, ball = d.layer("Car"), d.layer("Ball")
+    body = [(296, 448), (296, 400), (360, 384), (408, 332), (536, 332), (584, 384), (664, 400), (664, 448)]
+    scene.stroke(car, straight(*body, body[0]), 5, closed=True)
+    for x in (372, 588):
+        for size in (34, 13):
+            scene.fill(car, scene.ring(x, 448, size, size), (235, 225, 205))
+            scene.stroke(car, scene.ring(x, 448, size, size), 5, closed=True)
+    scene.fill(ball, scene.ring(561, 439, 52, 52), (240, 200, 60))
+    scene.stroke(ball, scene.ring(561, 439, 52, 52), 5, closed=True)
+    krita, t = start(eye, on_one_layer(d))
+    there = {"box": [0.291, 0.407, 0.671, 0.612], "without": [[0.506, 0.48, 0.617, 0.618]]}
+    t.run("remove", {"what": "the car", "see_through": see_through} | there)
+    now, was = (k["Scan"].rgba[..., :3] for k in (krita.work, krita.start))
+    assert (now == was)[~wider(ball.rgba[..., 3] == 0, 3)].all()
+    assert see_through or now[345:372, 415:500].min() > 200, "the car is gone"

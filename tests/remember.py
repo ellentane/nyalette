@@ -55,5 +55,5 @@ class Eye:
         return remembered(find.Eye, self.real.outlines, rgb, np.asarray(box, float))
 
 
-def fill(rgb, hole):
-    return remembered(filling, filling.fill, rgb, hole)
+def fill(rgb, hole, front=None):
+    return remembered(filling, filling.fill, rgb, hole, *(() if front is None else (front,)))

@@ -403,12 +403,11 @@ class Tools:
 
     def outline(self, box, layer=None):
         """The shape of the thing in the box, in the finished picture or on a layer alone. If it isn't
-        coloured, the model often outlines nothing but its lines, or leaves out those inside of it. The second
-        result is these lines, if it has"""
+        coloured, the model often outlines nothing but its lines, or leaves out those inside of it"""
         rgb, shape, outlines = self.shape(box, layer)
-        if not find.uncoloured(rgb, shape):
-            return find.reaching(rgb, outlines, self.within(box)), None
-        return shape, outlines[0] if outlines[0].sum() < 0.6 * shape.sum() else None
+        if find.uncoloured(rgb, shape):
+            return shape
+        return find.reaching(rgb, outlines, self.within(box))
 
     def shape(self, box, layer=None):
         """what the model looks at, the shape with everything inside, and all that the model suggests"""
@@ -420,18 +419,19 @@ class Tools:
         h, w = self.d.shape
         return np.clip(self.box(box), 0, [w - 1, h - 1] * 2)
 
-    def others_inside(self, boxes, lines):
-        """Things that lie inside an object and aren't a part of it, as pairs of box and shape. lines: those
-        of the object, if it isn't coloured. They may lie on top of these things"""
-        shapes = [find.near(self.box(b), self.d.shape) & find.filled_in(self.outline(b)[0]) for b in boxes]
-        if lines is not None:
-            number, count = ndi.label(lines, find.EIGHT)
-            all = np.bincount(number.ravel(), minlength=count + 1)
-            inside = np.bincount(number[np.any(shapes, 0)], minlength=count + 1)
-            its = inside < all / 2  # the model may have outlined specks of the other things as well
-            its[0] = False
-            shapes = [x & ~its[number] for x in shapes]
-        return list(zip(boxes, shapes, strict=True))
+    def whole(self, box):
+        """a thing with all that is inside of it, as far as its box reaches"""
+        return find.near(self.box(box), self.d.shape) & find.filled_in(self.outline(box))
+
+    def behind(self, lines, others):
+        """Things that you see through an object, as pairs of box and shape, without its lines, which lie on
+        top of them. Lines along the whole edge of one are its own, and it stays whole"""
+        number, count = ndi.label(lines, find.EIGHT)
+        all = np.bincount(number.ravel(), minlength=count + 1)
+        inside = np.bincount(number[np.any([it for _, it in others], 0)], minlength=count + 1)
+        its = inside < all / 2  # it may have outlined specks of the other things as well
+        its[0] = False
+        return [(b, it if find.along(it, its[number]) > 0.5 else it & ~its[number]) for b, it in others]
 
     def find(self, box, layer=None, what="", without=None, see_through=False) -> Found:
         """what belongs to the object in the box, on every visible layer or on one. what: its name, if the
@@ -441,21 +441,25 @@ class Tools:
         visible = [x for x in layers if x.visible]
         if layer and not visible:
             raise ValueError(f"{layer!r} is hidden; show it first")
-        outline, lines = self.outline(box)
+        others = [(b, it) for b in without or () if (it := self.whole(b)).any()]
+        anywhere = np.any([it for _, it in others], 0) if others else None
+        outline = self.outline(box)
         found, entire = Found(outline, {}, set()), {}
         if see_through:
-            rgb, shape, _ = self.shape(box)
-            if (own := rims.own_lines(rgb, shape)) is not None:
-                outline, lines, found.outline, found.lines = shape, own, own, True
-        others = self.others_inside(without, lines) if without else []
-        anywhere = np.any([shape for _, shape in others], 0) if others else None
+            rgb, shape, outlines = self.shape(box)
+            own = rims.own_lines(rgb, shape)
+            if own is not None:
+                outline, found.outline, found.lines = shape, own, True
+            if others and (own is not None or outlines[0].sum() < 0.6 * shape.sum()):
+                others = self.behind(outlines[0] if own is None else own, others)
+                anywhere = np.any([it for _, it in others], 0)
         if others:
             found.outline = found.outline & ~anywhere
         if not found.outline.any():
             raise ValueError("without names all of it")
         for x in visible:
             pixels = self.d.shown(x)
-            if there := [shape for inside, shape in others if self.shows(x, inside, shape)]:
+            if there := [it for b, it in others if self.shows(x, b, it)]:
                 found.stays[x] = np.any(there, 0)
             shape = found.spare(x, outline)
             painted = find.painted_into(pixels, shape)
@@ -555,7 +559,7 @@ class Tools:
     def shows(self, layer, box, outline):
         """can you see the object on this layer alone?"""
         edge = find.has_edge(self.d.shown(layer), outline)
-        return find.alike(outline, self.outline(box, layer)[0]) > 0.7 if edge is None else edge
+        return find.alike(outline, self.outline(box, layer)) > 0.7 if edge is None else edge
 
     def body(self, box):
         """everything inside the outer edge of an object. That is known exactly if its lines are closed, be it
@@ -612,15 +616,18 @@ class Tools:
         if layer in found.painted:
             dot = max(mask.shape) / find.DOTS  # an outline isn't more exact than that
             hole = find.wider(mask, max(2, round(dot / 2)) if found.lines else round(dot))
-            self.paint_over(layer, found.spare(layer, hole))
+            front = None if found.lines else found.stays.get(layer)  # what you see through is behind it
+            if front is not None:
+                front = find.wider(front, round(dot))
+            self.paint_over(layer, found.spare(layer, hole), front)
             return
         for part in self.where(found, layer).parts():
             rgba = self.d.crop(layer, part)
             rgba[self.weight(found, layer, part) > 0] = 0
             self.d.put(layer, part, rgba)
 
-    def paint_over(self, layer, hole):
-        new = fill(on_white(self.d.small(layer)), hole)
+    def paint_over(self, layer, hole, front=None):
+        new = fill(on_white(self.d.small(layer)), hole, front)
         for part in self.d.full(Rect.of(hole).grown(3)).parts():
             there = self.smooth(hole, part)[..., None]
             self.lay(layer, part, np.dstack([stretch(new, self.d.k, part) * there, there]))

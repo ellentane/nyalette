@@ -26,15 +26,17 @@ def surroundings(hole):
     return np.s_[y : y + side, x : x + side]
 
 
-def fill(rgb, hole):
-    """the same picture with something new in the hole. Takes some seconds"""
+def fill(rgb, hole, front=None):
+    """The same picture with something new in the hole. Takes some seconds. front: what lies in front of it
+    and stays. The model doesn't get to see that, or else it goes on with it"""
     at = surroundings(hole)
     part = hole[at]
 
     def fitted(pixels, how):
         return np.asarray(Image.fromarray(pixels).resize((SIDE, SIDE), how), np.float32) / 255
 
-    mask = fitted(part.astype(np.uint8) * 255, Image.Resampling.BILINEAR) > 0
+    unseen = part if front is None else part | front[at]
+    mask = fitted(unseen.astype(np.uint8) * 255, Image.Resampling.BILINEAR) > 0
     seen = fitted(rgb[at], Image.Resampling.LANCZOS) * ~mask[..., None]
     lama = models.start("lama", "inpainting_lama_2025jan.onnx")  # not kept, it is large and seldom needed
     [[new]] = lama.run(
