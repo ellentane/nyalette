@@ -293,13 +293,14 @@ class NewColour:
         bright = ((light - self.white + 0.15) / 0.15).clip(0, 1)
         return coloured, (1 - coloured) * bright, (1 - coloured) * (1 - bright)
 
-    def on(self, rgba, weight):
-        """a part of it in the new colour"""
-        light, vivid, seen = shades(rgba)
+    def on(self, rgba, weight, own=None):
+        """a part of it in the new colour. own: how it looks without what is behind it"""
+        own = rgba if own is None else own
+        light, vivid, seen = shades(own)
         share = (weight * self.kinds(light, seen)[self.kind])[..., None]
         vivid = np.full_like(vivid, self.strong) if self.kind else vivid * self.strong / self.as_vivid
         light = light * self.top / self.as_light
         vivid = vivid.clip(0, 1) / np.maximum(light, 1)  # what would be lighter than light gets whiter
         colour = 255 * light.clip(0, 1)[..., None] * (1 - vivid[..., None] * (1 - self.pure))
-        mixed = rgba[..., :3] * (1 - share) + colour * share
-        return np.dstack([mixed.round().astype(np.uint8), rgba[..., 3]])
+        mixed = rgba[..., :3] + (colour - own[..., :3]) * share
+        return np.dstack([mixed.round().clip(0, 255).astype(np.uint8), rgba[..., 3]])

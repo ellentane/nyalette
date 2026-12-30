@@ -59,7 +59,8 @@ def test_out_of_a_painting(eye, times):
     t.run("remove", {"what": "bee", "box": THERE})
     old, new, right = (d.layers[0].rgba for d in (before, krita.work, truth))
     bee = apart(old, right) > 0
-    near = find.wider(bee[::times, ::times], 10).repeat(times, 0).repeat(times, 1)
+    # an outline is right to one dot of the model, here six pixels, and the hole is one wider
+    near = find.wider(bee[::times, ::times], 12).repeat(times, 0).repeat(times, 1)
     assert (old == new)[~near].all()
     assert (new[..., 3] == 255).all()
     off = apart(new, right)[bee]

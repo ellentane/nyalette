@@ -14,6 +14,7 @@ from scipy import ndimage as ndi
 
 from . import checks, find, pen, rims, things
 from .drawing import Drawing, Layer, Rect
+from .edges import Edge, exact
 from .fill import fill
 from .pixels import (
     LEAST,
@@ -334,7 +335,8 @@ class Found:
 
     outline: np.ndarray
     masks: dict[Layer, np.ndarray]
-    painted: set[Layer]  # here the object is a part of a painted surface, so its edge has to be soft
+    painted: set[Layer]  # here the object is a part of a painted surface
+    edges: dict[Layer, Edge] = field(default_factory=dict)  # and where exactly it ends there
     # {layer: (place, mask)} if more of the object is drawn beyond the edge of the picture. The mask holds all
     # of it, and the place may be negative
     beyond: dict[Layer, tuple[Rect, np.ndarray]] = field(default_factory=dict)
@@ -343,7 +345,7 @@ class Found:
 
     def rect(self, layer):
         r = Rect.of(self.masks[layer])
-        return r.grown(3) if layer in self.painted else r
+        return r.grown(1 if layer in self.edges else 3) if layer in self.painted else r
 
     def spare(self, layer, mask):
         """without what isn't touched"""
@@ -488,6 +490,10 @@ class Tools:
                 alphas = self.d.small(x)[..., 3], self.d.shown(x)[..., 3]
                 found.masks[x] = find.with_hidden(found.masks[x], *alphas)
         self.go_beyond(found)
+        for x in () if found.lines else found.painted:
+            found.edges[x] = edge = exact(self.d.small(x), found.masks[x])
+            found.masks[x] = np.zeros_like(found.masks[x])
+            found.masks[x][edge.at] = edge.share > 0
         if what and not layer and (others := self.others(found)):
             self.apart[short(what)] = others
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
@@ -599,6 +605,13 @@ class Tools:
             ys, xs = np.arange(rect.y0, rect.y1) // self.d.k, np.arange(rect.x0, rect.x1) // self.d.k
             return mask[(ys - place.y0)[:, None], (xs - place.x0)[None, :]].astype(np.float32)
         return self.d.enlarge(found.masks[layer], rect).astype(np.float32)
+
+    def its(self, found, layer, rgba, rect):
+        """rgba: the pixels of a part of its place. Returns how they look without what is behind the object,
+        and how much of each belongs to it, 0 to 1"""
+        if layer in found.edges:
+            return found.edges[layer].look(rgba, rect, self.d.k)
+        return rgba, self.weight(found, layer, rect)
 
     def smooth(self, mask, rect):
         """a mask of the smaller version for a part of the full size, with a soft edge"""
@@ -739,9 +752,9 @@ class Tools:
         opacity, clip = self.d.look(layer)[0], self.d.clip(layer)
 
         def piece(rect):
-            weight = self.weight(found, layer, rect) * np.float32(opacity)
-            weight = weight if clip is None else weight * self.d.enlarge(clip, rect)
-            return light(self.d.crop(layer, rect), weight)
+            its, weight = self.its(found, layer, self.d.crop(layer, rect), rect)
+            weight = weight * np.float32(opacity)
+            return light(its, weight if clip is None else weight * self.d.enlarge(clip, rect))
 
         return piece
 
@@ -813,8 +826,10 @@ class Tools:
         where they were. found: only what belongs to it"""
 
         def piece(part):
-            weight = self.weight(found, layer, part) if found else 1
-            return light(rgba[part.moved(-rect.x0, -rect.y0).cut], weight)
+            its, weight = rgba[part.moved(-rect.x0, -rect.y0).cut], 1
+            if found:
+                its, weight = self.its(found, layer, its, part)
+            return light(its, weight)
 
         return piece
 
@@ -826,15 +841,16 @@ class Tools:
         step = max(1, math.ceil(math.sqrt(sum(rect.area for rect in places.values()) / ENOUGH)))
         parts, some = {}, np.s_[::step, ::step]
         for x, place in places.items():
-            looks = [(self.d.crop(x, r)[some], self.weight(found, x, r)[some]) for r in place.parts()]
-            parts[x] = [np.vstack(v) for v in zip(*looks, strict=True)]
+            looks = [self.its(found, x, self.d.crop(x, r), r) for r in place.parts()]
+            parts[x] = [np.vstack([v[some] for v in both]) for both in zip(*looks, strict=True)]
         new = NewColour(parts.values(), rgb)
         changed = [x for x, (rgba, weight) in parts.items() if (new.on(rgba, weight) != rgba).any()]
         self.free(changed)
         for x in changed:
             for part in places[x].parts():
                 old = self.d.crop(x, part)
-                pixels = new.on(old, self.weight(found, x, part))
+                own, weight = self.its(found, x, old, part)
+                pixels = new.on(old, weight, own)
                 where = (pixels != old).any(-1)
                 if where.any():
                     self.d.put(x, part, pixels)
