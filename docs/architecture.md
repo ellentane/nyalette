@@ -1,0 +1,87 @@
+# Architecture
+
+Kriter has four parts, and each has one job.
+
+| Part | Where it runs | Its job |
+|---|---|---|
+| **panel** (`kriter/`, Python) | in Krita | talks with you, and knows what state every drawing is in |
+| **helper** (`helper/`, C++) | in Krita | what Krita's Python can't do: hidden copies, one undo step, strokes with pressure, the preview |
+| **worker** (`worker/`, Python) | a program of its own | finds things, fills holes, mixes colours, paints |
+| **Codex** or **Claude Code** | a program of its own | the way to the model |
+
+The line between them is drawn by what happens when something breaks. All that is large, slow or likely to fail is outside of Krita. If the worker crashes, the panel says so, your drawing is as it was, and the next message starts a new worker.
+
+## The way of a request
+
+*Can u take out the boat with the stripy sail?*
+
+1. **You press Enter.** The helper makes two hidden copies of the drawing, `start` and `work`. Krita keeps pixels in squares of 64 × 64, and copies share every square that nobody has changed, so this takes a few milliseconds even on a large page. A safety copy is saved in the background.
+2. **The worker looks.** It gets a flat picture of the copy and the list of layers. While the model thinks, SAM 2.1 already looks at the picture as well, which takes a few seconds on a processor.
+3. **The model plans, once.** It answers with a message, a promise and a list of steps. The promise says whether only one object may change. A step names a tool and what it should do: *remove, the big boat, in this box, its reflection is in that one*.
+4. **The worker finds the pixels.** The box is only a hint. SAM outlines what is in it, exact to about five pixels. Then the drawing itself decides: a stroke that is mostly inside belongs to the boat, one that only passes by doesn't. In painted pictures the colours spread from what is surely inside and surely outside until they meet, and that is the edge.
+5. **It changes the copy.** The worker can't reach Krita. It sends orders like *put these pixels there* or *draw this line with that brush*, and the panel carries them out on `work`. The helper shows the difference over your canvas while it grows.
+6. **It checks the promise.** Every pixel outside of the boat has to be the number that it was. If not, `work` is reset, the model hears what was wrong, and gets one more try.
+7. **You decide.** On Keep, the helper compares `start` with `work` and hands over what differs, square by square and then pixel by pixel, as one undo step. Your own strokes from the meantime stay. On Discard, the copies are deleted.
+
+If you type something while a result is there, it begins again at step 3, with the changed copy.
+
+## Finding a thing
+
+This is where most of the work went, because nobody notices when it works and everybody when it doesn't. In `find.py`, `edges.py`, `pen.py` and `rims.py`:
+
+- **Lines are taken whole.** The ink of a sketch is split into strokes where lines cross, and each stroke is asked how much of it is inside.
+- **A line that was interrupted goes on** in its own width and colour, exactly from where it ends on both sides.
+- **What a layer above hides** of a painted thing goes along, too.
+- **Masts, antennas and stems** are thinner than what SAM sees. A thin piece belongs to the thing if it touches it, ends within the box and sticks out of it.
+- **Shadows and reflections** end softly. How far they go is measured from how fast they fade.
+- **What you see through a thing**, like the eyes behind glasses, stays.
+- **Light, mist and the grain of paper** that lie over the whole picture stay whole, and a copy goes below them. They have no edge where the thing has one.
+
+Holes in a painted layer are filled by LaMa, on that layer only. If the thing had a layer of its own, there is no hole.
+
+## The preview
+
+It isn't a window over Krita. The helper adds a decoration to the canvas, the same way Krita shows its grid and its guides. So it turns and zooms with the canvas, lies under the outline of your brush, and has the colours that your screen profile and soft proofing give everything else. Where you paint, it gives way at once.
+
+## The helper and its rules
+
+Krita has no stable interface for C++. The helper is compiled on your computer, against the headers of exactly your version, and remembers the build number of the library that it was made for. If that number is another one, it isn't loaded.
+
+Its functions are plain C (`kr_…`), Python calls them with `ctypes`, and each returns at once. What takes longer runs in the background, and the panel asks now and then whether it is done. That way Krita never waits.
+
+While the helper changes something, a small file says so. If Krita ends before the file is gone, the helper stays off at the next start. Without it Kriter can still add one new layer on top, with Krita's own Python functions only (`ontop.py`).
+
+## The models on your computer
+
+| Model | Size | For |
+|---|---|---|
+| [SAM 2.1 small](https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX) | 184 MB | outlining what is in a box |
+| [LaMa](https://huggingface.co/opencv/inpainting_lama) | 93 MB | going on with what surrounds a hole |
+| [Depth Anything V2 small](https://huggingface.co/onnx-community/depth-anything-v2-small) | 50 MB | telling near from far, for paintings |
+
+All three run on the processor with onnxruntime. Their versions and checksums are fixed in `worker/kriter_worker/models.json`.
+
+## Codex and Claude Code
+
+Kriter has no sign-in of its own and never sees yours. It starts the program that you have installed, as it is, and talks with it in lines of JSON. The model can only look at the picture and answer. The answer has to fit a schema, and Kriter checks it again anyway.
+
+| | How it runs | What stays out |
+|---|---|---|
+| **Codex** (`codex.py`) | `codex app-server` starts when you begin to type and stays open, which saves five to eight seconds with every question after the first | shell, web search, MCP servers, hooks, plugins, apps, skills |
+| **Claude Code** (`claude.py`) | `claude -p` starts with every question, because it takes the rules and the schema only then. That needs half a second. | all of its tools, MCP servers, hooks, plugins, skills, agents, `CLAUDE.md`, output styles |
+
+Both have the same few functions (`assistant.py`), so a third one would be one more file. If one can't answer because of its account, its quota or the network, the panel offers the other. It never switches by itself, because then another company would get your drawing.
+
+## Where things are
+
+```
+kriter/          the plugin: panel, requests, preview, safety copies
+helper/          the C++ library and the script that builds it
+worker/          kriter_worker: ask, find, fill, recolour, draw, paint
+tests/           throwaway Kritas, a stand-in for the model, a simulated person
+docs/examples/   the drawings from the front page
+install.py       puts it into your Krita, and takes it out again
+try.py           a Krita of its own to try it in
+```
+
+At the top of every file there are a few sentences about what it is for.

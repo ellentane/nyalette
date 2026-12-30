@@ -1,0 +1,132 @@
+# Using Kriter
+
+- [The panel](#the-panel)
+- [What you can ask for](#what-you-can-ask-for)
+- [Paintings](#paintings)
+- [While you wait](#while-you-wait)
+- [The menu](#the-menu)
+- [Codex or Claude](#codex-or-claude)
+- [Settings](#settings)
+- [Updates](#updates)
+- [When something goes wrong](#when-something-goes-wrong)
+- [Taking it out again](#taking-it-out-again)
+
+## The panel
+
+It comes by itself when you open the first drawing after the installation. After that it stays where you put it. If you have closed it, **Settings > Dockers > Kriter** brings it back.
+
+Type what you want and press Enter. Shift and Enter begin a new line, and Escape goes back to the drawing. You can write the way you talk, in any language that the model knows.
+
+| | |
+|---|---|
+| **Keep** | puts the result into your drawing, as one step in the history |
+| **Discard** | throws it away. Your drawing has never been touched. |
+| **Before** | hold it down to see your drawing without the change |
+| **■** | stops Kriter while it works |
+| **Take it back** | the same as Ctrl+Z, as long as the edit is the last thing that happened |
+
+There is no button for corrections. While a result lies over your canvas, just type what should be different ("a bit darker", "the other one") and Kriter changes it.
+
+If you only want to know something, ask. Then the answer is a sentence, and nothing in your drawing changes.
+
+## What you can ask for
+
+Kriter has nine tools. The model picks from them and can combine several in one request.
+
+| Tool | What it does | For example |
+|---|---|---|
+| remove | takes a thing out with its exact ink and paint, its shadow or reflection, and draws interrupted lines on | *take out the boat, but leave the little one* |
+| copy | puts exact copies on a new layer, moved, scaled, turned or mirrored | *hes turning 5!! copy my candle so theres 5 on the cake* |
+| move | moves, scales, turns or mirrors a thing where it is | *put the moon a bit higher and make it bigger* |
+| recolour | gives a thing another colour and keeps its light and shadow | *swap the colors of their hats* |
+| paint | fills an area with soft or sharp edges, for shadows and light | *add a shadow to the ball, the light comes from the sun* |
+| draw | draws strokes with pressure, with Krita's own brushes | *ink my sketch, follow my pencil lines* |
+| speedpaint | paints a realistic picture stroke by stroke | *paint a fox in the snow* |
+| perspective | sets up vanishing points that your brush snaps to | *all the lines should go to the yellow dot* |
+| layer | renames, hides, shows, locks, unlocks or restacks a layer, and changes its opacity | *call this one House and put it on top* |
+
+What helps:
+
+- **Say which one you mean** if there are several, like *the left vase*.
+- **Say what should stay**, like *but keep the shading*. Kriter notices when something else has changed and tries again.
+- **One thing after the other** works better than five wishes in one sentence. The last five questions are remembered, so *now the other one, too* is enough.
+
+## Paintings
+
+A painting takes one to two minutes, and you can watch it come about. It gets a layer of its own. If it is to replace something that you have drawn, that layer is hidden and not deleted.
+
+You can ask for a whole picture, for a single thing in front of what is there, or for your own drawing to look real. In the last case the painting follows your outlines.
+
+Kriter needs an image model for the guide that it paints after. It uses the one that belongs to your Codex provider, also while Claude does the thinking. A plain ChatGPT sign-in has none and Claude has none, and then Kriter tells you so. Give it the address of one that understands OpenAI's `/images/edits`, see [Settings](#settings).
+
+## While you wait
+
+Go on drawing. Kriter works on a copy, so it is never in your way, and where you have painted in the meantime, your strokes win.
+
+It waits for you at two points: until a move, a crop, a transformation or a filter that you have open is finished, and until you are back in the frame of an animation that you were in when you asked. Its panel says so.
+
+## The menu
+
+It is behind the three dots beside the field.
+
+- **Keep this drawing private.** Nothing of it is sent anywhere while this is on, so Kriter can't help with it either. The mark is saved inside `.kra` files and stays when you rename or move them. For a PNG or another file Kriter remembers the place instead, so that one only stays private as long as it stays where it is.
+- **Open a safety copy.** Kriter makes one before it changes anything, unless the last one is less than five minutes old. The newest ten are kept, or fewer if they need more than 2 GB.
+- **Delete the log.** It has your questions and Kriter's answers as text, never a picture. It stays on your computer.
+- **Think with.** Codex or Claude, see below.
+
+## Codex or Claude
+
+Kriter thinks with a program that you have installed and signed in to, [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart). It takes the first that it finds, in this order. **Think with** in the menu changes that at any time.
+
+If the one that you have chosen can't answer, because its quota is used up for example, the panel says so and has a button for the other: **Ask Claude instead**. It puts the same question again, and the next ones as well.
+
+What you ask counts towards your plan there, or is charged to your key. Claude Code also works with an API key, in the variable `ANTHROPIC_API_KEY`. You sign in there and never in Kriter, and the terms of OpenAI or Anthropic apply as with everything else that you do in these programs.
+
+## Settings
+
+They are in `~/.local/share/kriter/settings.json`. You can make that file yourself if it isn't there, and it only needs the lines that you want to change:
+
+```json
+{
+  "thinks_with": "claude",
+  "claude_model": "claude-sonnet-5-6",
+  "effort": "high",
+  "pictures": "https://example.com/v1",
+  "pictures_key": "…"
+}
+```
+
+| | |
+|---|---|
+| `thinks_with` | `codex` or `claude`. The menu writes it here. |
+| `model` | another model for Codex. Kriter was tested with `gpt-6.2-sol`. |
+| `claude_model` | another model for Claude. Kriter was tested with `claude-opus-5-6`. |
+| `effort` | how long the model thinks: `low`, `medium` or `high`. It was tested with `medium`. |
+| `pictures`, `pictures_key` | the address and the key of an image model, for paintings |
+
+## Updates
+
+**A new Kriter:** `git pull`, then `python3 install.py` again. It takes a few seconds, because it only builds and fetches what has changed. What you have now stays in place until the new one is ready.
+
+**A new Krita:** the helper is built for exactly one Krita and is never loaded into another. After an update the panel says that it has to be built again and has a button for it. That takes about a minute, and you can go on drawing. Until then Kriter can only add new layers on top, with copies of what you have drawn or with colour.
+
+## When something goes wrong
+
+| It says | What to do |
+|---|---|
+| I can't find Codex, or Claude Code. | Install [Codex](https://github.com/openai/codex) and run `codex login`, or install [Claude Code](https://code.claude.com/docs/en/quickstart) and run `claude`. |
+| Your quota for … is used up. | Wait, or ask the other one with the button below. What Kriter asks counts like any other question. |
+| Kriter can only work with RGB colours in 8 bits so far | **Image > Convert Image Color Space**, or a copy of the drawing |
+| Last time, Krita ended while Kriter was working in it. | Look at your drawing first; the menu has a safety copy. Then press **Switch it on again**. If it happens twice with the same drawing, please [report it](https://github.com/ellentane/kriter/issues/new/choose). |
+| Some of the … may still be there. | Kriter has seen that something is left of what it should have removed. Type what is still there. |
+| I tried it twice, and it didn't work | Nothing has changed. Say it in other words, or ask for a smaller step. |
+
+What went wrong is in `~/.local/share/kriter/log`. The files there have what you typed in them, so read them before you give them to somebody.
+
+## Taking it out again
+
+```sh
+python3 install.py --remove
+```
+
+This removes the plugin, the helper, the models, the settings and the log. Safety copies of your drawings stay, and it tells you where they are. If you have deleted the folder with Kriter's source in the meantime, there is another copy: `python3 ~/.local/share/kriter/source/install.py --remove`.
