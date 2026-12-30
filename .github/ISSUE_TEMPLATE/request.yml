@@ -1,0 +1,28 @@
+name: A request that went wrong
+description: Kriter did something else than what you asked for, or nothing
+labels: [request]
+body:
+  - type: textarea
+    id: words
+    attributes:
+      label: What did you type?
+      description: The exact words. If you corrected it afterwards, those too.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you want instead?
+      description: A picture of the canvas before and after says the most. You can drop it in here.
+    validations:
+      required: true
+  - type: textarea
+    id: drawing
+    attributes:
+      label: The drawing
+      description: Only if you are fine with everybody seeing it. A small part that shows the same is enough. GitHub takes .kra files when they are in a .zip.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Kriter
+      placeholder: 1.0.0
