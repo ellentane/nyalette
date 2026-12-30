@@ -33,6 +33,7 @@ CRASHED = (
 DOC, ID, NAME = c_void_p, c_char_p, c_char_p
 INTS, NUMBERS = POINTER(c_int), POINTER(c_double)
 FUNCTIONS = {
+    "kr_ready": [],
     "kr_job": [c_int],
     "kr_report": [c_int, c_char_p, c_int],
     "kr_idle": [DOC],
@@ -195,6 +196,7 @@ class Helper:
             print(f"Kriter's helper doesn't load: {e}", file=sys.stderr)
             self.why = UPDATED
             return
+        library.kr_ready()
         self.library = library
         self.file = os.open(self.state / f"busy-{os.getpid()}", os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
 

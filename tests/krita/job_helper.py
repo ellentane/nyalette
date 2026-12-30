@@ -19,6 +19,7 @@ def run():
     if part == "fits":
         h = Helper(FOLDER, STATE)
         log("fits", on=h.on, why=h.why, called=h.on and h.call("kr_settle", None, 0) == 0)
+        log("no drawing yet", tiles=h.call("kr_squares"))
         h.finish()
         try:
             h.start("kr_squares")

@@ -12,6 +12,7 @@
 #include <KisView.h>
 #include <KoCanvasController.h>
 #include <KoToolManager.h>
+#include <KoColorSpaceRegistry.h>
 #include <kis_canvas2.h>
 #include <kis_command_utils.h>
 #include <kis_layer_utils.h>
@@ -119,6 +120,20 @@ int alone(KisImageSP image, std::function<bool(QJsonObject &)> work)
 using namespace kriter;
 
 extern "C" {
+// Called once, before anything else. Whenever a drawing is closed while fewer than a hundred tiles are in use, Krita
+// gives back the memory that all tiles come from. It looks whether one of them is being used, but not whether a new one
+// is just being made. You could be painting in a tiny drawing while Kriter closes a hidden copy of it, so Kriter always
+// keeps a hundred tiles of its own. They take 1.6 MB, and stay until Krita has ended
+void kr_ready()
+{
+    static KisPaintDevice *own = nullptr;
+    if (own) return;
+    own = new KisPaintDevice(KoColorSpaceRegistry::instance()->rgb8());
+    own->ref();
+    const QVector<quint8> something(640 * 640 * 4, 1);
+    own->writeBytes(something.constData(), QRect(0, 0, 640, 640));
+}
+
 // 0 while it runs, 1 when it is done, -1 if it failed or was never started
 int kr_job(int number)
 {

@@ -71,6 +71,7 @@ def test_the_panel_loads(tmp_path):
 def test_the_helper_fits_or_stays_off(tmp_path):
     r = run("helper", tmp_path, env={"PART": "fits"})
     assert r.row("fits") == {"what": "fits", "on": True, "why": "", "called": True}
+    assert r.row("no drawing yet")["tiles"] >= 100, "Krita may give back the memory in the middle of a stroke"
     assert r.row("after the end") == {"what": "after the end", "why": "Krita is about to end", "running": []}
     assert not r.row("another build")["on"]
     assert "Krita was updated" in r.row("another build")["why"]
