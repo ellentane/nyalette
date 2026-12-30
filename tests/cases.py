@@ -6,7 +6,7 @@ import traceback
 
 import numpy as np
 
-from inside import OUT, close, differences, log, look, open_drawing, unexpected
+from inside import OUT, close, differences, log, look, open_drawing, state, unexpected
 from kriter.helper import FOLDER, Helper
 from kriter.partner import kriter
 
@@ -42,8 +42,12 @@ class Case:
             self.problems.append(text)
 
     def same(self, a, b, what):
-        """two states of a drawing"""
+        """two states of a drawing. Its layers can be right although Krita's picture of them is old"""
         found = differences(a, b)
+        if "picture" in found:
+            self.doc.refreshProjection()
+            old = {a["picture"]: "the second", b["picture"]: "the first"}
+            found.append(f"{old.get(state(self.doc)['picture'], 'neither')} was old")
         self.check(not found, f"{what}: {found[:8]}")
 
     def like(self, a, b, what, most=24, share=0.001):
