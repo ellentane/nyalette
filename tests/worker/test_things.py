@@ -205,6 +205,43 @@ def test_a_real_picture_on_empty_paper(flower, real_eye):
     assert not any(t.within and t.within.bare for t in s.things), "what stands on paper isn't a part of it"
 
 
+def balloon():
+    """a small one in the sky, over hills and fields that have much more to see. with where it is"""
+    chance = np.random.default_rng(5)
+    h, w = 600, 900
+    y, x = np.mgrid[:h, :w].astype(np.float32)
+    rgb = np.stack([120 + y / 5, 160 + y / 7, 205 + y / 20], -1)
+
+    def rough(size, much):
+        return much * size * ndi.gaussian_filter(chance.normal(size=(h, w)), size)[..., None]
+
+    for top, high, long, colour in ((300, 30, 130, (92, 112, 120)), (370, 40, 190, (74, 92, 52))):
+        there = y > top + high * np.sin(x / long + top)
+        rgb[there] = (np.float32(colour) + rough(6, 70) + rough(1.5, 50))[there]
+    picture = Image.fromarray(rgb.clip(0, 255).astype(np.uint8))
+    d = ImageDraw.Draw(picture)
+    d.polygon([(596, 188), (664, 188), (638, 232), (622, 232)], fill=(196, 48, 40))
+    d.ellipse((585, 95, 675, 205), fill=(196, 48, 40))
+    d.ellipse((608, 95, 652, 205), fill=(240, 196, 60))
+    d.line([(622, 232), (624, 246)], fill=(40, 34, 30), width=2)
+    d.line([(638, 232), (636, 246)], fill=(40, 34, 30), width=2)
+    d.rectangle((622, 246, 638, 260), fill=(96, 62, 36))
+    return np.asarray(picture), (585 / w, 95 / h, 675 / w, 235 / h)
+
+
+def test_what_a_picture_is_about_may_be_small(real_eye):
+    """and most of what there is to see may be around it"""
+    rgb, box = balloon()
+    s = things.look(rgb, real_eye)
+    there = inside(s.focus, box)
+    assert there.size < 0.025 * s.focus.size
+    assert np.median(there) > 0.4 and np.median(there) > 1.5 * np.quantile(s.focus, 0.95)
+    main, _, _ = things.lines(rgb, s)
+    assert main, "it is no part of the sky, and gets an outline of its own"
+    for line in main:
+        assert (line > np.array(box[:2]) - 0.02).all() and (line < np.array(box[2:]) + 0.02).all()
+
+
 def test_the_sketch_of_a_real_picture(flower):
     rgb, s = flower
     main, parts, rest = things.lines(rgb, s)

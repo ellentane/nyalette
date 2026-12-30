@@ -2,7 +2,7 @@
 """What a picture shows: its things, from the furthest to the nearest, and where people look first.
 
 SAM outlines what is at a number of points, first in the whole picture and then once more, closer, in the part
-that it is about. Depth Anything says how far away everything is.
+that it is about. U2-Net says which part that is, and Depth Anything how far away everything is.
 """
 
 import itertools
@@ -22,6 +22,7 @@ SPOTS, CLOSER = 30, 48  # and where something stands out, for the first look and
 AT_ONCE = 4  # calls of SAM; that takes half as long as one after the other
 SIDE = 640  # the longer side of the map of things
 FAR_SIDE, PATCH = 518, 14  # how large a picture Depth Anything looks at: its shorter side, in whole patches
+LEARNT = 320  # and how large a picture U2-Net knows, whatever its shape
 SMALL, TINY = 0.003, 0.00018  # how much of the picture a thing has to cover, and a part of one
 SLIVER = 0.03  # nor is a thing what is thinner than this
 LOOKED_AT = 0.2  # from here on a place counts as one that people look at,
@@ -64,6 +65,17 @@ def distance(rgb):
     )
     near = near[0][0].astype(np.float32)
     return 1 - (near - near.min()) / max(1e-6, float(np.ptp(near)))
+
+
+def subject(rgb, shape):
+    """what people would call the subject of the picture, from 0 to 1. Sizes and colours don't tell, because
+    a lighthouse is smaller and smoother than the rock that it stands on. U2-Net has learnt it from people"""
+    small = Image.fromarray(rgb).resize((LEARNT, LEARNT), Image.Resampling.LANCZOS)
+    small = np.asarray(small, np.float32)
+    x = ((small / max(1, small.max()) - find.MEAN) / find.SPREAD).transpose(2, 0, 1)[None]
+    found = models.start("u2net", "u2net.onnx").run(None, {"input.1": x.astype(np.float32)})[0][0, 0]
+    found = Image.fromarray(found.clip(0, 1)).resize(shape[::-1], Image.Resampling.BILINEAR)
+    return np.asarray(found) / max(0.2, found.getextrema()[1])  # if it sees nothing special, neither do we
 
 
 def standing_out(rgb, many, where=None):
@@ -241,7 +253,7 @@ def look(guide, eye, check=lambda: None, under=None, alone=False) -> Scene:
         count = standing_on(bare, number, count)
         if all(bare[number == i].mean() > 0.6 for i in range(1, count + 1)):
             raise ValueError("the picture that was made for it shows nothing but empty paper")
-    much = detail(rgb, shape)
+    much, what = detail(rgb, shape), subject(rgb, shape)
     y, x = np.mgrid[: shape[0], : shape[1]]
     middle = np.exp(-(((x / shape[1] - 0.5) / 0.33) ** 2 + ((y / shape[0] - 0.5) / 0.36) ** 2) / 2)
     things = []
@@ -254,6 +266,7 @@ def look(guide, eye, check=lambda: None, under=None, alone=False) -> Scene:
         t.main = float((middle * mask).sum() / middle.sum()) ** 0.5 * (0.25 + 0.75 * free)
         t.main *= 0.4 + 0.6 * float(much[mask].mean())
         t.main *= 1.2 - 0.7 * t.far
+        t.main = (0.2 + t.main) * (0.5 + float(what[mask].mean()))
         if bare is not None and bare[mask].mean() > 0.6:
             t.bare, t.main = True, 0.0  # nobody looks at empty paper
         things.append(t)
@@ -263,6 +276,8 @@ def look(guide, eye, check=lambda: None, under=None, alone=False) -> Scene:
         home, most = things[home.argmax() - 1], home.max()
         if most > 0.7 * around.sum() and home.area > 2 * t.area and not home.bare:
             t.within = home
+            if what[t.mask].mean() > what[home.mask].mean() + 0.3:  # but a balloon is no part of the sky
+                t.within, t.far = None, min(t.far, home.far - 0.01)
     for t in things:
         if t.within:
             t.main, t.far = max(t.main, 1.1 * t.within.main), min(t.far, t.within.far - 0.01)
@@ -272,24 +287,25 @@ def look(guide, eye, check=lambda: None, under=None, alone=False) -> Scene:
         if bare is not None and not t.bare:
             t.main = max(t.main, 0.5)  # but at everything that stands on it
     things.sort(key=lambda t: -(t.far - 0.25 * t.main))
-    focus = attention(things, much)
+    focus = attention(things, much, what)
     parts = closer(rgb, eye, things, focus, check)
     if parts:
         things += parts
-        focus = attention(things, much)
+        focus = attention(things, much, what)
     scene = Scene(things, np.zeros(shape, np.int32), focus, bare, colour)
     for i, t in enumerate(things):
         scene.number[t.mask] = i
     return scene
 
 
-def attention(things, much):
-    """where people look, from 0 to 1. much: how much there is to see everywhere"""
+def attention(things, much, what=1.0):
+    """where people look, from 0 to 1. much: how much there is to see everywhere. what: see subject()"""
     focus = np.zeros(much.shape, np.float32)
     side = focus.size**0.5
     for t in things:
         if not t.part:
             focus[t.mask] = t.main
+    focus *= 0.6 + 0.4 * what  # a tower and its rock may have become one thing
     around = ndi.maximum_filter(focus, round(side / 18))  # whiskers and hair reach out of an outline
     focus = ndi.gaussian_filter(np.maximum(focus, 0.6 * around), side / 60) * (0.35 + 0.65 * much)
     focus *= 0.8 / max(1e-6, float(focus.max()))
@@ -334,7 +350,7 @@ def closer(rgb, eye, things, focus, check):
             much, main = float(mask.mean()), 0.6 + 0.4 * strong
             parts.append(Thing(mask, home.far - 0.02, much, roomy(mask), main, home, leaning(mask), True))
             taken |= mask
-    return parts
+    return parts[::-1]  # the smallest lie on top
 
 
 # ---- a sketch

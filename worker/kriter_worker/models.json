@@ -43,5 +43,16 @@
     "sha256": "2df6223f206b5164e21f664ace61dabeb9bb6a49b8b5a3e00510b4807d0f5b04"
    }
   }
+ },
+ "u2net": {
+  "about": "Tells what people would call the subject of a picture. By Xuebin Qin and others, as an ONNX file by rembg. Apache-2.0",
+  "address": "https://github.com/danielgatis/rembg/releases/download",
+  "version": "v0.0.0",
+  "files": {
+   "u2net.onnx": {
+    "size": 175997641,
+    "sha256": "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491"
+   }
+  }
  }
 }
