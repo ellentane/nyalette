@@ -286,11 +286,25 @@ def close(doc):
 
 
 def press(name):
-    """wait first: while Krita is busy, even if only with thumbnails, it drops an undo without a word"""
+    """as if you had pressed its key. While anything goes on in a drawing, Krita drops an undo without a word.
+    Even when all is quiet it draws the small pictures of the layers now and then, for some milliseconds"""
     action = app.action(name)
+    if name in ("edit_undo", "edit_redo"):
+        settle(app.activeDocument())
     if not action.isEnabled():
         log("pressed in vain", action=name, text=action.text())
     action.trigger()
+
+
+def settle(doc, seconds=1):
+    """waits until nothing goes on in a drawing, and lets nothing new begin meanwhile"""
+    from kriter.partner import kriter
+
+    helper, end = kriter().helper, time.monotonic() + seconds
+    if not helper.on:
+        doc.waitForDone()
+    while helper.on and helper.call("kr_idle", doc) == 0 and time.monotonic() < end:
+        time.sleep(0.002)
 
 
 def canvas():
