@@ -270,8 +270,10 @@ def test_the_whole_way_with_codex(tmp_path, home):
     (tmp_path / "codex").mkdir()
     (tmp_path / "codex/config.toml").write_text(model.settings())
     asks = json.dumps([["copy the bee", "keep"], ["what is it?", ""]])
-    with Relay(home, env={"CODEX_HOME": str(tmp_path / "codex")}):
+    with Relay(home, env={"CODEX_HOME": str(tmp_path / "codex")}) as relay:
         r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env=ENV | {"REQUESTS": asks})
+    assert relay.started == [["app-server", "--disable", "plugins"]]
+    assert not list(tmp_path.glob("codex/.tmp/plugins*"))  # it would have looked for them on GitHub
     copy, question = r.row("copy the bee"), r.row("what is it?")
     assert copy["problems"] == question["problems"] == []
     assert copy["state"] == "showing" and copy["layers"][-1] == "Copy of bee"

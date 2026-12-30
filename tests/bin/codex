@@ -2,13 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """codex inside a throwaway Krita, which has no network: hands everything to the real one outside, see relay.py"""
 
+import json
 import os
 import socket
+import sys
 import threading
 from pathlib import Path
 
 line = socket.socket(socket.AF_UNIX)
 line.connect(str(Path.home() / "codex"))
+line.sendall(json.dumps(sys.argv[1:]).encode() + b"\n")
 
 
 def out():

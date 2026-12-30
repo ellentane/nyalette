@@ -3,6 +3,7 @@
 model if codex knows one on this computer. Their other ends in there are bin/codex and bin/with-pictures."""
 
 import contextlib
+import json
 import os
 import socket
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 import sandbox
 
 ENV = {"PATH": f"{sandbox.REPO}/tests/bin:/usr/bin:/bin"}  # for the Krita that uses it
+STARTS = ["app-server"], ["app-server", "--disable", "plugins"]  # nothing else is started for it
 
 
 def image_model(source, env=os.environ):
@@ -45,9 +47,9 @@ class Relay:
     def __init__(self, home, program="codex", env=None, pictures=None):
         """home: the home folder of that Krita. env: more for codex, like a CODEX_HOME for tests. pictures:
         host and port of an image model"""
-        self.command, self.env = [program, "app-server"], os.environ | (env or {})
+        self.program, self.env = program, os.environ | (env or {})
         self.empty = tempfile.TemporaryDirectory(prefix="codex-")
-        self.running, self.pictures = [], pictures
+        self.running, self.started, self.pictures = [], [], pictures
         self.lines = [self._listen(home / "codex", self._codex)]
         if pictures:
             self.lines.append(self._listen(home / "pictures", self._pictures))
@@ -67,8 +69,15 @@ class Relay:
 
     def _codex(self, there):
         with there:
-            p = subprocess.Popen(self.command, stdin=there, stdout=there, cwd=self.empty.name, env=self.env)
-            self.running.append(p)
+            line = b""
+            while not line.endswith(b"\n") and (byte := there.recv(1)):  # what follows is for codex
+                line += byte
+            options = json.loads(line or "[]")
+            if options in STARTS:
+                self.started.append(options)
+                command = [self.program, *options]
+                p = subprocess.Popen(command, stdin=there, stdout=there, cwd=self.empty.name, env=self.env)
+                self.running.append(p)
 
     def _pictures(self, there):
         try:
