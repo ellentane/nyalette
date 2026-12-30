@@ -274,6 +274,8 @@ def test_whoever_stops_asking_has_stopped_it():
 class Pictures:
     """stands in for the image model"""
 
+    whose = "Gemini"
+
     def __init__(self):
         self.asked, self.used = [], {"output_tokens": 1000}
 
@@ -310,9 +312,11 @@ def test_a_painting(tool):
         *ROUGH,
     ]
     assert all(m["done"] for m in lines.values())
+    assert next(iter(lines.values()))["more"] == "Gemini", "they have to see who gets their words"
     assert sum(int(m["more"].split()[0]) for m in list(lines.values())[2:]) == strokes
     [log] = [m for m in krita.said if m["what"] == "log"]
     assert log["picture"] == "a house on a hill" and log["tokens"] == {"output_tokens": 1000}
+    assert log["by"] == "Gemini"
 
 
 def test_the_paper_that_it_is_painted_on(eye, monkeypatch):

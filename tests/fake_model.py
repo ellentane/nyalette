@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Stands in for the models: a server on this computer that answers from a script. codex and claude talk to
-it, each in its own way, and so does whoever wants a picture.
+"""Stands in for the models: a server on this computer that answers from a script. codex, claude and agy talk
+to it, each in its own way, and so does whoever wants a picture.
 
 It keeps every request, so that a test can look at what would have left the computer. It costs nothing.
 """
@@ -22,11 +22,12 @@ QUOTA = {"error": {"type": "usage_limit_reached", "message": "The usage limit ha
 
 class FakeModel:
     """answers: one after the other, or a function of the request. An answer is a text, {"exec": code} for
-    something that codex has to compute first, or (status, body) for an error. pause: seconds between two
-    pieces of a text"""
+    something that codex has to compute first, {"call": tool, "args": {}} for one that agy has to use, or
+    (status, body) for an error. pause: seconds between two pieces of a text"""
 
     def __init__(self, answers, pause=0.0, picture=None):
-        """picture: what a request for one gets, red green blue, or (status, body). It takes `pause` s"""
+        """picture: what a request for one gets, red green blue, or (status, body); without it Gemini sends
+        back what came along. It takes `pause` s"""
         self.answers = answers if callable(answers) else list(answers)  # it takes them out one by one
         self.pause, self.picture = pause, picture
         self.asked = []  # what was sent
@@ -37,7 +38,10 @@ class FakeModel:
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                (fake.make if self.path.endswith("/images/edits") else fake.answer)(self)
+                ways = {"/images/edits": fake.make, "enerateContent": fake.gemini}
+                next((f for end, f in ways.items() if self.path.split("?")[0].endswith(end)), fake.answer)(
+                    self
+                )
 
             def do_GET(self):
                 self.send_error(404)
@@ -62,6 +66,10 @@ base_url = "{self.url}"
     def for_claude(self):
         """what has to be in its environment, so that it asks here"""
         return {"ANTHROPIC_BASE_URL": self.url.removesuffix("/v1"), "ANTHROPIC_API_KEY": "sk-ant-nothing"}
+
+    def for_agy(self):
+        """the same for agy, if "modelProvider": "gemini" stands in its settings"""
+        return {"GEMINI_API_KEY": "nothing", "GOOGLE_GEMINI_BASE_URL": self.url.removesuffix("/v1")}
 
     def answer(self, h):
         body = json.loads(h.rfile.read(int(h.headers["Content-Length"])))
@@ -122,6 +130,48 @@ base_url = "{self.url}"
             )
         except OSError:
             self.cut += 1
+
+    def gemini(self, h):
+        """the way agy hears it: the model that calls the tools, or the one that makes pictures"""
+        body, picture = json.loads(h.rfile.read(int(h.headers["Content-Length"]))), "-image:" in h.path
+        if picture:
+            parts, words = body["contents"][-1]["parts"], []
+            sent = [base64.b64decode(p["inlineData"]["data"]) for p in parts if "inlineData" in p]
+            words = [p["text"] for p in parts if "text" in p]
+            fields = {"prompt": "".join(words), "sent": len(sent), **body.get("generationConfig", {})}
+            canvas = Image.open(io.BytesIO(sent[0])).convert("RGB") if sent else None
+            self.wanted.append((h.path, dict(h.headers), fields, canvas))
+            time.sleep(self.pause)
+            answer, file = self.picture, io.BytesIO()
+            if not isinstance(answer, tuple):
+                made = canvas if answer is None else Image.fromarray(answer).resize(canvas.size)
+                made.save(file, "PNG")
+                data = {"mimeType": "image/png", "data": base64.b64encode(file.getvalue()).decode()}
+                answer = [{"inlineData": data}]
+        else:
+            self.asked.append(body)
+            answer = self.answers(body) if callable(self.answers) else self.answers.pop(0)
+            if isinstance(answer, dict):
+                answer = [{"functionCall": {"name": answer["call"], "args": answer["args"]}}]
+            elif isinstance(answer, str):
+                answer = [{"text": answer}]
+        try:
+            if isinstance(answer, tuple):
+                self.reply(h, *answer)
+                return
+            said = {"content": {"role": "model", "parts": answer}, "finishReason": "STOP", "index": 0}
+            used = {"promptTokenCount": 100, "candidatesTokenCount": 20, "totalTokenCount": 120}
+            said = {"candidates": [said], "usageMetadata": used}
+            if "stream" not in h.path:
+                self.reply(h, 200, said)
+                return
+            h.send_response(200)
+            h.send_header("Content-Type", "text/event-stream")
+            h.end_headers()
+            h.wfile.write(f"data: {json.dumps(said)}\n\n".encode())
+        except OSError:
+            self.cut += 1
+        h.close_connection = True
 
     def events(self, text):
         me = f"answer-{len(self.asked)}"

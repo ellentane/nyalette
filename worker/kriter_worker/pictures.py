@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Pictures from an image model, for a painting to follow.
 
-Any address works that speaks OpenAI's way of changing pictures. What it gets is a description and a picture:
-the drawing, if the painting has to fit it, or else an empty canvas, because the answer has the shape of what
-was sent. No name of a file goes along.
+It is Gemini, see gemini.py, or any address that speaks OpenAI's way of changing pictures. What it gets is a
+description and a picture: the drawing, if the painting has to fit it, or else an empty canvas, which shows
+the shape and the colour of the paper. No name of a file goes along.
 """
 
 import base64
@@ -22,9 +22,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from . import gemini
 from .pixels import on_white
 from .talk import Sorry, Stopped
 
+GEMINI = "gemini"  # instead of an address
 MODEL, QUALITY = "gpt-image-2", "medium"
 PIXELS = 1.5e6  # it makes them no larger than this
 HOLES = 0.01  # of the picture; less than that is no empty paper but a rounded corner
@@ -34,8 +36,9 @@ EMPTY = "The attached picture is an empty canvas. It only shows the shape and th
 LIKE = "Keep what the attached drawing shows: the same things in the same places, with the same outlines."
 
 NOWHERE = (
-    "For a painting I need a guide from an image model, and I don't know where to get one. Put the address "
-    "of one into Kriter's settings.json, as “pictures”."
+    "For a painting I need a picture to follow, and I don't know who could make one. Install Google's "
+    "Antigravity and run “agy” once to sign in, then Gemini does. Or put the address of another image model "
+    "into Kriter's settings.json, as “pictures”."
 )
 OFFLINE = "I can't reach the image model at {url}."
 NO_KEY = "The image model at {url} doesn't let me in. It wants a key."
@@ -46,8 +49,10 @@ PROBLEMS = {401: NO_KEY, 403: NO_KEY, 404: NO_MODEL, 405: NO_MODEL, 429: BUSY}
 
 
 def source(mine, config):
-    """where pictures come from, as an address without /images, and a key: from Kriter's own settings, or else
-    the provider that codex uses, if it has them as well"""
+    """where pictures come from: Gemini, or an address without /images and a key. The address is in Kriter's
+    own settings, or else it is the provider that codex uses, if that has them as well"""
+    if mine.get("pictures_from") == GEMINI:
+        return GEMINI, ""
     if mine.get("pictures"):
         return mine["pictures"], mine.get("pictures_key", "")
     provider = (config.get("model_providers") or {}).get(config.get("model_provider") or "") or {}
@@ -78,7 +83,9 @@ def fitting(w, h):
 class Pictures:
     """one at a time. begin() before every request, and stop() from any thread"""
 
-    def __init__(self):
+    def __init__(self, folder=None):
+        """folder: where Gemini gets a place of its own"""
+        self.gemini = gemini.Gemini(folder) if folder else None
         self.url = self.key = ""
         self.socket, self.used = None, {}
         self.made = {}  # for the same request, in case a later step fails and all are taken back
@@ -87,6 +94,11 @@ class Pictures:
     def begin(self, url, key=""):
         self.stopped = threading.Event()  # an old request that still has to notice Stop keeps its own
         self.url, self.key, self.used, self.made = url.rstrip("/"), key, {}, {}
+
+    @property
+    def whose(self):
+        """for people, who know their own address"""
+        return "Gemini" if self.url == GEMINI else ""
 
     def make(self, words, w, h, like=None, paper=(255, 255, 255)):
         """a picture with the shape of w x h, red green blue, as it looks on paper of this colour. If some of
@@ -100,14 +112,25 @@ class Pictures:
     def _make(self, words, w, h, like, paper):
         if not self.url:
             raise Sorry(NOWHERE)
-        url, key, stopped = self.url, self.key, self.stopped
-        size, file = fitting(w, h), io.BytesIO()
+        size = fitting(w, h)
         canvas = Image.new("RGB", size, paper) if like is None else Image.fromarray(like).resize(size)
-        canvas.save(file, "PNG")
-        want = {"model": MODEL, "quality": QUALITY, "size": f"{size[0]}x{size[1]}"}
-        want["prompt"] = f"{words}\n\n{EMPTY if like is None else LIKE}"
+        words = f"{words}\n\n{EMPTY if like is None else LIKE}"
+        make = self._from_gemini if self.url == GEMINI else self._from_address
+        made = cut(Image.open(io.BytesIO(make(words, canvas, paper))).convert("RGBA"), w, h)
+        picture = on_white(made, paper)
+        holes = (made[..., 3] < 128).mean() > HOLES
+        return np.dstack([picture, made[..., 3]]) if holes else picture
+
+    def _from_gemini(self, words, canvas, paper):
+        shape = gemini.shape(*canvas.size)
+        return self.gemini.make(words, shape, png(sheet(canvas, *shape, paper)), self.stopped)
+
+    def _from_address(self, words, canvas, _):
+        url, key, stopped = self.url, self.key, self.stopped
+        want = {"model": MODEL, "quality": QUALITY, "size": f"{canvas.width}x{canvas.height}"}
+        want["prompt"] = words
         try:
-            status, said = self._ask(url + "/images/edits", key, *form(want, file.getvalue()), stopped)
+            status, said = self._ask(url + "/images/edits", key, *form(want, png(canvas)), stopped)
         except (OSError, http.client.HTTPException, ValueError, AttributeError):
             if stopped.is_set():
                 raise Stopped from None
@@ -120,10 +143,7 @@ class Pictures:
             error = said.get("error") or {}
             text = error.get("message", "") if isinstance(error, dict) else str(error)
             raise Sorry(PROBLEMS.get(status, NO_PICTURE).format(url=url, text=text[:300] or status))
-        made = cut(Image.open(io.BytesIO(base64.b64decode(text))).convert("RGBA"), w, h)
-        picture = on_white(made, paper)
-        holes = (made[..., 3] < 128).mean() > HOLES
-        return np.dstack([picture, made[..., 3]]) if holes else picture
+        return base64.b64decode(text)
 
     def _ask(self, url, key, body, kind, stopped):
         there = urllib.parse.urlsplit(url)
@@ -149,6 +169,23 @@ class Pictures:
         if self.socket:
             with contextlib.suppress(OSError):  # it is closed already
                 self.socket.shutdown(socket.SHUT_RDWR)  # wakes up whoever is waiting for an answer
+        if self.gemini:
+            self.gemini.over.wait(1)  # if Kriter ends now, agy has to end as well
+
+
+def png(picture):
+    file = io.BytesIO()
+    picture.save(file, "PNG")
+    return file.getvalue()
+
+
+def sheet(canvas, a, b, paper):
+    """the canvas in the middle of a sheet with the shape a : b that is just large enough. cut() takes it out
+    again"""
+    w, h = max(canvas.width, round(canvas.height * a / b)), max(canvas.height, round(canvas.width * b / a))
+    out = Image.new("RGB", (w, h), paper)
+    out.paste(canvas, ((w - canvas.width) // 2, (h - canvas.height) // 2))
+    return out
 
 
 def cut(picture, w, h):

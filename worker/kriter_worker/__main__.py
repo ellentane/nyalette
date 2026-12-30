@@ -30,9 +30,10 @@ def ask(krita, message):
 
 
 krita = Krita()
-assistants, eye, pictures = {"codex": Codex(krita.folder / "codex"), "claude": Claude()}, Eye(), Pictures()
-krita.at_end += [x.stop for x in assistants.values()]
-krita.at_stop += [*krita.at_end, pictures.stop]
+assistants, eye = {"codex": Codex(krita.folder / "codex"), "claude": Claude()}, Eye()
+pictures = Pictures(krita.folder / "pictures")
+krita.at_end += [*(x.stop for x in assistants.values()), pictures.stop]
+krita.at_stop += krita.at_end
 thinks = assistants[sys.argv[1] if len(sys.argv) > 1 else "codex"]
 threading.Thread(target=warm_up, args=[thinks.open, eye.open], daemon=True).start()
 krita.serve({"ask": ask})

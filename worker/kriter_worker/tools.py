@@ -1215,10 +1215,18 @@ class Tools:
         there, tell, start = self.below(target), self.d.krita.tell, time.monotonic()
         _, paper = things.paper(there, there, (90, 120))
         paper = (255, 255, 255) if paper is None else tuple(int(v) for v in paper)
-        with self.steps.on("Imagining the picture"):
+        whose = self.pictures.whose
+        with self.steps.on("Imagining the picture", whose):
             words = f"{picture.strip()}\n\n{PAINTABLE} {ALONE if alone else WHOLE}"
             guide = self.pictures.make(words, self.d.w, self.d.h, there if like_drawing else None, paper)
-        tell("log", picture=picture, seconds=round(time.monotonic() - start, 1), tokens=self.pictures.used)
+        took = round(time.monotonic() - start, 1)
+        tell(
+            "log",
+            picture=picture,
+            seconds=took,
+            tokens=self.pictures.used,
+            **({"by": whose} if whose else {}),
+        )
         with self.steps.on("Looking at what is where"):
             scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
         painter, before, now, shown, more = Painter(self.d, target, guide, scene), 0, 0, 0.0, ""
