@@ -286,14 +286,23 @@ def fractions(values, name):
         raise ValueError(f"{name} has to be in fractions of the picture, from 0 to 1, not {values}")
 
 
+FIRST = re.compile(r"(only|just|the|an?|entire|complete|whole) ", re.I)
+MORE = re.compile(r" (of|on|in|with|from|behind|and|at|that) ")
+
+
 def short(what, most=40):
-    """a name for a layer from the model's description of an object"""
-    what = what.split(",")[0].split("(")[0].strip()
+    """a name for an object from the model's description of it"""
+    what = re.split(r"[,(:;]|\. ", what)[0].strip().rstrip(".")
     what = re.sub(r" (on|in|from|of) (the )?(\S+ )?layer\b.*", "", what, flags=re.I)  # you see where it is
-    for start in ("the ", "a ", "an ", "entire ", "complete ", "whole "):
-        if what.lower().startswith(start):
-            what = what[len(start) :]
-    return what if len(what) <= most else what[:most].rsplit(" ", 1)[0]
+    while start := FIRST.match(what):
+        what = what[start.end() :]
+    what = re.sub(r" (only|alone)$", "", what, flags=re.I)
+    if re.match(r"[A-Z][a-z'’-]* [a-z]", what):  # it was the start of a sentence
+        what = what[0].lower() + what[1:]
+    if len(what) > most:  # better without "of the left" than with half of it
+        ends = [m.start() for m in MORE.finditer(what[: most + 1])]
+        what = what[: ends[-1]] if ends else what[:most].rsplit(" ", 1)[0]
+    return what
 
 
 # What a painting can be made after. The rest of the picture stays quiet, as painters leave it
@@ -331,7 +340,8 @@ def doing(name, args):
     """a step in words for the person"""
     known = {k: v for k, v in args.items() if isinstance(v, str)}
     try:
-        return DOING[name].format(**known | {"what": short(known.get("what", "")) or "object"})
+        what = short(known.get("what", ""), 80)  # the panel shows as much of it as fits
+        return DOING[name].format(**known | {"what": what or "object"})
     except KeyError:  # the model has forgotten something or made it up; the step will say so
         return "Trying something"
 

@@ -192,8 +192,19 @@ def test_unknown_tools_are_refused():
         ("the bee on the Bee layer", "bee"),
         ("The apple in the bowl (left)", "apple in the bowl"),
         ("entire flower from layer 'Lines'", "flower"),
-        ("a very long description of a thing that nobody reads", "very long description of a thing that"),
+        ("a very long description of a thing that nobody reads", "very long description of a thing"),
+        ("something without any place where it could end", "something without any place where it"),
         ("the layer", "layer"),
+        (
+            "Only the fabric of the right gnome’s hat, including its shading",
+            "fabric of the right gnome’s hat",
+        ),
+        ("The large sailboat only: its pennant and mast", "large sailboat"),
+        ("Apple ink: fruit outline", "apple ink"),
+        ("Golden-yellow fabric of the left gnome’s floppy hat. Leave the brim", "golden-yellow fabric"),
+        ("Eiffel Tower", "Eiffel Tower"),
+        ("Moon", "Moon"),
+        ("", ""),
     ],
 )
 def test_names_are_short(said, name):
