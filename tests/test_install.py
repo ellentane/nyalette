@@ -166,6 +166,31 @@ def test_an_update_that_fails_changes_nothing(downloaded, trouble):
         assert build.fits(home.data / "helper") is False and not (home.data / "new").exists()
 
 
+def test_two_at_once(downloaded):
+    home = downloaded
+    one = f"{HERE} > one.txt 2>&1"
+    r = home.run(f"{one} & sleep 0.5; {HERE} > two.txt 2>&1; echo $?; wait $!; echo $?", SLOW="2")
+    said = [(home.folder / f"{x}.txt").read_text() for x in ("one", "two")]
+    assert r.stdout == "0\n0\n", said
+    assert "is already" not in said[0] and "is already" in said[1]
+    assert build.fits(home.data / "helper") and not (home.data / "new").exists()
+    assert (home.folder / "cmake.txt").read_text().count("--build") == 1, (
+        "the second one has nothing to build"
+    )
+
+
+def test_removed_while_the_helper_is_built_again(downloaded):
+    """the panel can start that, and it goes on when Krita is closed"""
+    home = downloaded
+    assert home.run(HERE).returncode == 0
+    (home.data / "helper/kriter-helper.json").write_text("{}")
+    data = "/home/test/.local/share/kriter"
+    again = f"{data}/env/bin/python {data}/source/helper/build.py {data}/helper > built.txt 2>&1"
+    r = home.run(f"{again} & sleep 0.5; {THERE} --remove; echo $?; wait $!; echo $?", SLOW="2")
+    assert r.stdout.endswith("Kriter is gone.\n0\n0\n"), r.stdout + r.stderr
+    assert not home.data.exists(), sorted(home.data.rglob("*"))
+
+
 @pytest.mark.parametrize("trouble", ["cmake", "uv"])
 def test_what_goes_wrong_changes_nothing(downloaded, trouble):
     home = downloaded

@@ -3,4 +3,5 @@
 echo "cmake $*" >> "$HOME/cmake.txt"
 [ "$BROKEN" != cmake ] || { echo "kriter.h:1: error: no such thing"; exit 1; }
 [ "$1" = --build ] || exit 0
+sleep "${SLOW:-0}"
 mkdir -p "$2" && cp "$BUILT" "$2/kriter-helper.so"

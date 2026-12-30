@@ -218,20 +218,21 @@ def remove():
 def main():
     words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     words.add_argument("--remove", action="store_true")
-    if words.parse_args().remove:
-        remove()
-        print("Kriter is gone.")
-        if (DATA / "safety").exists():
-            print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
-        return
-    if why := problem():
+    out = words.parse_args().remove
+    if not out and (why := problem()):
         sys.exit(why)
     try:
-        install()
+        with build.alone():
+            remove() if out else install()
     except KeyboardInterrupt:
         sys.exit("\nStopped. Your Krita is as it was.")
     except (OSError, subprocess.CalledProcessError) as e:
         sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
+    if out:
+        print("Kriter is gone.")
+        if (DATA / "safety").exists():
+            print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
+        return
     print("\nKriter is in your Krita. Its panel comes by itself when you open a drawing.")
     if not shutil.which("codex"):
         print(NO_CODEX)

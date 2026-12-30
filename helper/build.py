@@ -9,6 +9,8 @@ fits, nothing happens.
 """
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -38,6 +40,7 @@ PACKAGES = {
         "headers": "usr/include/eigen3",
     },
 }
+WAITING = "Kriter is already being installed, built or removed. I go on when that is done."
 sys.path.insert(0, str(HERE.parent / "kriter"))
 from elf import build_number, checksum  # noqa: E402
 
@@ -64,6 +67,22 @@ def fits(folder):
         return about == about | wanted() | {"sha256": checksum(folder / "kriter-helper.so")}
     except (OSError, ValueError, TypeError):
         return False
+
+
+@contextlib.contextmanager
+def alone():
+    """one after the other: whoever installs, builds or removes Kriter at the same time would be in the way"""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    place = os.open(CACHE, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(place, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(WAITING, flush=True)
+            fcntl.flock(place, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(place)
 
 
 def git(*what):
@@ -136,11 +155,12 @@ def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("out", type=Path)
     out = a.parse_args().out
-    if fits(out):
-        print(f"The helper in {out} still fits.")
-        return
-    os.nice(10)  # somebody may be drawing meanwhile
-    build(out)
+    with alone():
+        if fits(out):
+            print(f"The helper in {out} still fits.")
+            return
+        os.nice(10)  # somebody may be drawing meanwhile
+        build(out)
     print(f"It is in {out}")
 
 
