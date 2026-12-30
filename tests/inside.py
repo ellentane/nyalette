@@ -81,10 +81,18 @@ def end(code):
     os._exit(code)
 
 
+unexpected = []  # errors in a slot, since somebody last looked
+
+
+def in_a_slot(*error):
+    """Krita would show a window for it, and wait for somebody to press OK"""
+    unexpected.append("".join(traceback.format_exception(*error))[-3000:])
+    log(error=unexpected[-1])
+
+
 def start(job):
     global runner
-    # Krita would show a window for an error in a slot, and wait for somebody to press OK
-    sys.excepthook = lambda *a: log(error="".join(traceback.format_exception(*a))[-3000:])
+    sys.excepthook = in_a_slot
     try:
         runner = Runner(runpy.run_path(job)["run"]())
     except BaseException:

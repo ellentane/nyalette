@@ -6,7 +6,7 @@ import traceback
 
 import numpy as np
 
-from inside import OUT, close, differences, log, look, open_drawing
+from inside import OUT, close, differences, log, look, open_drawing, unexpected
 from kriter.helper import FOLDER, Helper
 from kriter.partner import kriter
 
@@ -83,5 +83,7 @@ def run_cases(kind):
             yield from t.end()
         except Exception:
             t.problems.append(traceback.format_exc()[-1500:])
+        t.problems += [x[-1500:] for x in unexpected]
+        unexpected.clear()
         log(name, problems=t.problems, **t.notes)
         yield 50
