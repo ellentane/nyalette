@@ -117,7 +117,7 @@ class Request(QObject):
             return problem
         change = self.state == "showing"
         self._settle()
-        self.kriter.log.add("asked", drawing=self.file, words=words, change=change)
+        self._log("asked", drawing=self.file, words=words, change=change)
         self.kriter.busy = self
         self.turns.append(Turn(words))
         self.edit = [*(self.edit if change else []), self.turn]
@@ -145,10 +145,10 @@ class Request(QObject):
 
     def keep_private(self, on):
         """nothing of this drawing is sent any more, or it may be again"""
+        self.private = on  # before anything about it gets into the log
         if on:
             self.stop()
         store.set_private(self.doc, on)
-        self.private = on
         self.changed.emit()
 
     def new_host(self, folder):
@@ -198,7 +198,7 @@ class Request(QObject):
         elif what == "words":
             turn.words = message["text"]
         elif what == "log":
-            self.kriter.log.add("answered", **{k: v for k, v in message.items() if k not in ("what", "job")})
+            self._log("answered", **{k: v for k, v in message.items() if k not in ("what", "job")})
         elif what in ("done", "sorry", "stopped"):
             self.end = message
         self.changed.emit()
@@ -284,7 +284,11 @@ class Request(QObject):
     def _came_to(self, turn, what, **more):
         """for the model, when you ask the next time, and for the log"""
         turn.became = what
-        self.kriter.log.add("ended", words=turn.you, how=what, **more)
+        self._log("ended", words=turn.you, how=what, **more)
+
+    def _log(self, what, **more):
+        if not self.private:
+            self.kriter.log.add(what, **more)
 
     def _finish(self):
         """nothing new came of it. If you were looking at an edit, you are again"""

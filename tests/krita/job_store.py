@@ -56,6 +56,12 @@ def decide(t, button):
     yield t.idle()
 
 
+def private(t):
+    """the entry in the menu"""
+    t.panel.more.menu().aboutToShow.emit()
+    t.panel.private.trigger()
+
+
 @case
 def before_an_edit(t):
     forget()
@@ -236,6 +242,27 @@ def a_private_drawing(t):
     yield from t.ask("copy the bee")
     yield from decide(t, t.panel.discard)
     yield from close(again)
+
+
+@case
+def nothing_is_written_down_about_a_private_drawing(t):
+    t.kriter.log.delete()
+    yield from t.ready()
+    t.type("think for long")
+    yield 600
+    known = len(rows())
+    private(t)
+    yield 600
+    t.check(len(rows()) == known, f"{rows()[known:]}")
+    private(t)
+    yield from t.ask("copy the bee")
+    known = len(rows())
+    private(t)
+    yield from decide(t, t.panel.keep)
+    yield 300
+    yield from t.undo()
+    yield 600
+    t.check(len(rows()) == known, f"{rows()[known:]}")
 
 
 @case
