@@ -408,8 +408,10 @@ def painted_into(layer, mask):
     ring = wider(mask, 16) & ~wider(mask, 5)
     if not alpha[mask].any():
         return None
+    plain = colour[mask].std(0).max() < 12
+    if not ring.any():  # it fills the whole picture
+        return None if plain else False
     if (alpha[ring] > 245).mean() <= 0.97:
         return False
-    plain = colour[mask].std(0).max() < 12
     same = np.abs(colour[mask].mean(0) - colour[ring].mean(0)).max() < 12
     return None if plain and same else True  # a background that goes on behind the object

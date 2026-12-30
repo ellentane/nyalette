@@ -21,6 +21,19 @@ def test_nothing_is_left(eye):
     assert said == "removed the bee from Bee"
 
 
+def test_nothing_is_there():
+    """the model sees something in every box, but it can be nothing at all"""
+
+    class Blind:
+        def outlines(self, rgb, box):
+            return np.zeros((3, *rgb.shape[:2]), bool)
+
+    krita, t = start(Blind())
+    with pytest.raises(ValueError, match="nothing was found in that box"):
+        t.run("remove", {"what": "the bee", "box": BEE})
+    assert untouched(krita)
+
+
 def test_from_every_layer_it_is_on(eye):
     krita, t = start(eye)
     said = t.run("remove", {"what": "flower", "box": FLOWER})

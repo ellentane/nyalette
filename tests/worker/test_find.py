@@ -230,6 +230,16 @@ def test_where_the_object_is_painted():
     assert find.painted_into(np.zeros_like(paper), outline) is None
 
 
+def test_something_that_fills_the_whole_picture():
+    """there is nothing around it that it could be a part of"""
+    everything, page = np.ones((300, 400), bool), np.full((300, 400, 4), 255, np.uint8)
+    assert find.painted_into(page, everything) is None, "empty paper"
+    page[:150, :, :3] = 90
+    assert find.painted_into(page, everything) is False
+    page[..., 3] = 0
+    assert find.painted_into(page, everything) is None
+
+
 def test_an_edge_along_the_outline():
     d = scene.Drawing(800, 600)
     ball, ground, noise = d.layer("Ball"), d.layer("Ground"), d.layer("Noise")

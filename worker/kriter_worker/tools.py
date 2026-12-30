@@ -445,6 +445,8 @@ class Tools:
         others = [(b, it) for b in without or () if (it := self.whole(b)).any()]
         anywhere = np.any([it for _, it in others], 0) if others else None
         outline = self.outline(box, others=anywhere)
+        if not outline.any():
+            raise ValueError("nothing was found in that box")
         found, entire = Found(outline, {}, set()), {}
         if see_through:
             rgb, shape, outlines = self.shape(box)
