@@ -62,6 +62,26 @@ def test_an_outline_that_stands_on_a_long_line(length):
     assert not found[:, :150][212:].any() and not found[:, 250:][212:].any()
 
 
+@pytest.mark.parametrize("y", [150, 205])
+@pytest.mark.parametrize("sides", [1, 2])
+def test_a_long_line_that_weighs_little(y, sides):
+    """next to something painted a line is hardly anything. But it goes on far beyond the box, so it is
+    something else"""
+    ink = paper()
+    scene.fill(ink, scene.ring(200, 150, 60, 60), (200, 60, 50))
+    feeler = paper()
+    scene.stroke(feeler, [(200, 95), (215, 80), (225, 74)], 4)  # sticks out of the box, but not far
+    ball = np.maximum(alpha(ink), alpha(feeler)) > 0
+    scene.stroke(ink, [(10 if sides == 2 else 200, y), (390, y)], 6, taper=False)
+    line = np.maximum(alpha(ink), alpha(feeler))
+    outline, box = inside(200, 150, 60, 60), (140, 90, 260, 210)
+    assert (line * outline).sum() > 0.8 * line.sum() and find.strokes(line)[1] == 1
+    found, whole = find.strokes_of(line, outline, box)
+    assert found[ball].all()
+    assert not found[:, :135].any() and not found[:, 265:].any()
+    assert not whole.any(), "it is joined to something else"
+
+
 @pytest.mark.parametrize("joined", [False, True])
 def test_the_ground_below_something_wide(joined):
     """it runs along all of its lower edge, and still it isn't a part of it"""

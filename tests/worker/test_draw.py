@@ -112,6 +112,25 @@ def test_mending_a_line(eye):
     assert (t.area | (lines == krita.start["Lines"].rgba).all(-1)).all()
 
 
+def test_a_painted_thing_on_the_layer_of_the_line(eye):
+    """the line weighs little beside it, and is something else all the same"""
+    d, _ = interrupted()
+    for x in d.layers:
+        if x.name == "Lines":
+            colour = d["Colour"].rgba
+            x.rgba[:] = np.where(x.rgba[..., 3:] > 0, x.rgba, colour)
+            colour[:] = 0
+    krita, t = start(eye, d)
+    line = {**LINE, "strokes": ["380,666,9 500,671,9 620,674,9"], "colour": "#222028"}
+    said = t.run("remove", {"what": "the ball", "box": [0.395, 0.445, 0.605, 0.72], "mend": line})
+    assert said == "removed the ball from Lines; drew 1 strokes on 'Lines'"
+    lines, old = krita.work["Lines"].rgba, krita.start["Lines"].rgba
+    away = np.r_[0:620, 980:1600]
+    assert (lines == old)[:, away].all()
+    assert ((lines[..., 3] > 0).any(0))[160:1440].all(), "there is still a gap"
+    assert not lines[500:760].any(), "something of the ball is left"
+
+
 def test_a_later_step_stays_in_the_hole_as_well(eye):
     """if it goes on with a line that ends there"""
     krita, t = start(eye, interrupted()[0])

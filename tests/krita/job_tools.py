@@ -93,7 +93,15 @@ def another_colour(t):
 
 @case
 def lines(t):
-    """real strokes on a new layer, others only in the hole that the bee has left, and one undo for all"""
+    """real strokes on a new layer, others only in the hole that the bee has left in a line, and one undo for
+    all"""
+    box(t.layer("Bee"), "#203040", 960, 332, 480, 9)
+    t.doc.refreshProjection()
+
+    def row():
+        return np.frombuffer(bytes(t.layer("Bee").pixelData(960, 336, 480, 1)), np.uint8).reshape(480, 4)
+
+    line = row()
     yield from t.ready()
     ink = {"brush": "ink", "size": 0.006, "colour": "#203040"}
     yield from t.have(
@@ -107,7 +115,13 @@ def lines(t):
     t.check(thick[200] < 4 and 8 <= thick[800] <= 11, f"{thick[200]} and {thick[800]} pixels thick")
     t.check((a[..., :3][a[..., 3] == 255] == [0x40, 0x30, 0x20]).all(), "another colour")
     x, y, w, h = t.bounds("Bee")
-    t.check(x > 1090 and x + w < 1270 and y > 330 and h < 14, f"the repair is at {x, y, w, h}")
+    t.check(
+        (x, w) == (960, 480) and y > 326 and h < 16,
+        f"what is left of the bee and the line is at {x, y, w, h}",
+    )
+    away, mended = np.r_[0:100, 320:480], row()
+    t.check((mended[away] == line[away]).all(), "the line has changed away from the bee")
+    t.check((mended[:, 3] > 250).all(), f"the line has gaps, {(mended[:, 3] <= 250).sum()} pixels")
     yield from t.undo()
     t.same(t.before, state(t.doc), "after undo")
 

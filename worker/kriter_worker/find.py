@@ -324,6 +324,24 @@ def goes_beyond(ink, mask, picture):
     return joined[pieces], pieces
 
 
+SLACK = 0.02  # by this share of its longer side a box can be too tight
+
+
+def beyond(box, at):
+    """how far something at some rows and columns goes on beyond a box, as a share of its longer side"""
+    left, top, right, bottom = box
+    ys, xs = at
+    far = max(left - xs.start, xs.stop - right, top - ys.start, ys.stop - bottom)
+    return far / max(right - left, bottom - top)
+
+
+def far_from(box, ink, far=0.2):
+    """what of some ink goes on far beyond a box"""
+    piece, _ = ndi.label(ink, EIGHT)
+    away = [i for i, at in enumerate(ndi.find_objects(piece), 1) if beyond(box, at) > far]
+    return np.isin(piece, away)
+
+
 def strokes_of(
     alpha, mask, box, others=None, cut=None, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5
 ):
@@ -332,7 +350,8 @@ def strokes_of(
     A stroke that is at least `whole` inside the outline is taken whole, and so is a separate piece that lies
     in the box and at least `share` under the outline, like a leaf that was outlined badly. A stroke that only
     grazes the object is left whole. Ink that is joined to other things is cut along the outline, and the
-    soft edge that the cut leaves behind is taken too.
+    soft edge that the cut leaves behind is taken too. The ground that something painted stands on weighs
+    little beside it, but goes on far beyond the box, so it is cut off as well.
 
     others: where other things lie inside the object. Their strokes are left. cut: where they are on this
     layer, so that they are cut out of what they are joined to
@@ -351,17 +370,14 @@ def strokes_of(
     def amount(where=1.0, of=stroke, n=count):
         return np.bincount(of, weight * where, n + 1)
 
-    near = on(wider(mask, 3))
+    body = wider(mask, 1)
+    at_it, near = on(body), on(wider(mask, 3))
     inside = amount(near) / np.maximum(amount(), 1e-6)
     take = inside >= whole
-    left, top, right, bottom = box
-    slack = 0.02 * max(right - left, bottom - top)
     pieces = ndi.find_objects(number)
     for i in np.nonzero(inside >= share)[0]:
         if i and pieces[i - 1]:
-            ys, xs = pieces[i - 1]
-            fits_x = xs.start >= left - slack and xs.stop <= right + slack
-            take[i] |= fits_x and ys.start >= top - slack and ys.stop <= bottom + slack
+            take[i] |= beyond(box, pieces[i - 1]) <= SLACK
 
     foreign, other = np.zeros(count + 1, bool), np.zeros(len(ink), bool)
     if others is not None:
@@ -382,14 +398,16 @@ def strokes_of(
     here = amount(near) / np.maximum(amount(around), 1e-6)
     leave = (inside < whole) & ~take & (reach < graze * size) & (here < local)
     take[0] = leave[0] = False
-    entire.ravel()[ink[take[stroke] & ~other]] = True
+    out.ravel()[ink[take[stroke] & ~at_it]] = True
+    away = on(far_from(box, out))
+    out[:] = False
+    entire.ravel()[ink[(take & (amount(away) == 0))[stroke] & ~other]] = True
     at = part_of(mask, 5)
     for i in np.nonzero(leave & (amount(on(wider(mask, 4))) > 0))[0]:
         # a line that runs along at least `own` of the edge is the object's own, whatever it is joined to
         leave[i] = along(mask[at], number[at] == i) < own
     leave |= foreign
-    chosen = ((on(wider(mask, 1)) & ~leave[stroke]) | take[stroke]) & ~other
-
+    chosen = ((at_it & ~leave[stroke]) | (take[stroke] & ~away)) & ~other
     rest = ~chosen & ~leave[stroke] & ~other
     out.ravel()[ink[rest]] = True
     crumb, crumbs = ndi.label(out, EIGHT)
