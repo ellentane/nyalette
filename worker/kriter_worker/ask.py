@@ -195,7 +195,7 @@ class Partner:
             first = steps.n
             try:
                 self.carry_out(tools, steps, plan)
-                if plan and scope == "object" and all(name != "speedpaint" for name, _ in plan):
+                if plan and scope != "anywhere" and all(name != "speedpaint" for name, _ in plan):
                     self.keep_promise(tools, steps)
                 break
             except Wrong as e:

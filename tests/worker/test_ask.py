@@ -125,6 +125,13 @@ def test_a_broken_promise(eye):
     assert krita.said[-1]["message"] == "I copied the bee."
 
 
+def test_a_promise_in_other_words(eye):
+    """not every provider sees to it that the answer has the right shape"""
+    for scope in ("Object", "", None):
+        krita = ask(eye, plan("Done.", COPY, LINE, scope=scope), plan("I copied the bee.", COPY))
+        assert "You promised scope object" in krita.brain.asked[1][0]
+
+
 def test_a_promise_about_a_change(eye):
     """it is about what you saw before, not about your drawing without the edit"""
     krita = ask(eye, plan("Done.", COPY))
