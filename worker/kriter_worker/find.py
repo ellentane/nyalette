@@ -342,6 +342,21 @@ def far_from(box, ink, far=0.2):
     return np.isin(piece, away)
 
 
+def its_own(box, ink, mask):
+    """What of some ink around an outline belongs to it, although it is joined to other things: what it
+    encloses, and what ends inside of the box and is so thin that the outline can miss it, like whiskers"""
+    piece, _ = ndi.label(ink, EIGHT)
+    closed, thin = ndi.binary_fill_holes(mask), 2.5 * max(mask.shape) / DOTS
+    places, own = ndi.find_objects(piece), []
+    for i in np.unique(piece[wider(mask, 1)]):
+        if i and beyond(box, places[i - 1]) <= SLACK:
+            its, body = (np.pad(x, 1) for x in (piece[places[i - 1]] == i, closed[places[i - 1]]))
+            solid = ndi.binary_fill_holes(its | body) & ~body  # a ball that lies behind it is only an arc
+            if 2 * ndi.distance_transform_edt(solid).max() - 1 < thin:
+                own.append(i)
+    return np.isin(piece, own)
+
+
 def strokes_of(
     alpha, mask, box, others=None, cut=None, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5
 ):
@@ -349,9 +364,9 @@ def strokes_of(
 
     A stroke that is at least `whole` inside the outline is taken whole, and so is a separate piece that lies
     in the box and at least `share` under the outline, like a leaf that was outlined badly. A stroke that only
-    grazes the object is left whole. Ink that is joined to other things is cut along the outline, and the
-    soft edge that the cut leaves behind is taken too. The ground that something painted stands on weighs
-    little beside it, but goes on far beyond the box, so it is cut off as well.
+    grazes the object is left whole. Ink that is joined to other things is cut along the outline, except for
+    what is its_own(), and the soft edge that the cut leaves behind is taken too. The ground that something
+    painted stands on weighs little beside it, but goes on far beyond the box, so it is cut off as well.
 
     others: where other things lie inside the object. Their strokes are left. cut: where they are on this
     layer, so that they are cut out of what they are joined to
@@ -408,6 +423,11 @@ def strokes_of(
         leave[i] = along(mask[at], number[at] == i) < own
     leave |= foreign
     chosen = ((at_it & ~leave[stroke]) | (take[stroke] & ~away)) & ~other
+
+    out.ravel()[ink[~chosen & (~leave & (inside > 0))[stroke] & ~other]] = True
+    chosen |= on(its_own(box, out, body))
+    out[:] = False
+
     rest = ~chosen & ~leave[stroke] & ~other
     out.ravel()[ink[rest]] = True
     crumb, crumbs = ndi.label(out, EIGHT)

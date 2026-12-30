@@ -82,6 +82,32 @@ def test_a_long_line_that_weighs_little(y, sides):
     assert not whole.any(), "it is joined to something else"
 
 
+def test_thin_parts_that_the_outline_misses():
+    """what is joined to other things is cut at the outline. But whiskers are thin and end inside the box, and
+    the keyhole of a lock is inside of the outline, so they are its own. A ball that lies on it isn't"""
+    own, rest = paper(), paper()
+    scene.fill(own, scene.ring(200, 150, 60, 50), (200, 150, 100))
+    for y in (130, 145, 160):
+        scene.stroke(own, [(190, 150), (125, y)], 2)
+        scene.stroke(own, [(210, 150), (275, y)], 2)
+    scene.fill(own, scene.ring(200, 165, 9, 9), (20, 20, 20))
+    scene.stroke(rest, [(0, 210), (200, 210), (400, 210)], 26, taper=False)
+    scene.stroke(rest, [(262, 200), (240, 100), (236, 20)], 2)  # a blade of grass in front of it
+    scene.stroke(rest, [(200, 200), (240, 205), (262, 200)], 6)
+    scene.stroke(rest, scene.ring(149, 113, 11, 11), 2, closed=True)
+    ink = np.maximum(alpha(own), alpha(rest))
+    outline = inside(200, 150, 60, 50) & ~inside(200, 165, 10, 10)
+    found, whole = find.strokes_of(ink, outline, (125, 100, 275, 200))
+    assert found[(alpha(own) > 0) & (alpha(rest) == 0)].mean() > 0.99
+    left = ~found & (ink > 0)
+    assert (
+        left[:90, 200:].any()
+        and left[205:].any()
+        and left[101:112, 137:149][alpha(rest)[101:112, 137:149] > 0].all()
+    )
+    assert not whole.any()
+
+
 @pytest.mark.parametrize("joined", [False, True])
 def test_the_ground_below_something_wide(joined):
     """it runs along all of its lower edge, and still it isn't a part of it"""
