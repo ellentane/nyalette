@@ -259,6 +259,19 @@ def test_a_line_on_one_layer_with_both(eye):
     assert grey.sum() < 250, "there is a rim of the shadow along the line"
 
 
+def test_a_line_in_a_dark_shadow_that_stays(eye, monkeypatch):
+    """all of the shadow was taken for the line, which got as wide as that"""
+    bare = np.full((H, W, 3), (214, 204, 190), np.float32)
+    dark = soft(**WIDE, much=0.75)
+    bare[FOOT - 3 : FOOT + 3] = LINE
+    lined, bare = over(bare, dark), over(np.full_like(bare, (214, 204, 190)), dark)
+    monkeypatch.setattr(tools, "fill", lambda rgb, hole, front=None: np.where(hole[..., None], bare, rgb))
+    krita, t = start(eye, drawing(Painting=with_ball(lined)))
+    t.run("remove", {"what": "the red ball", "box": WHERE, "mend": mended()})
+    changed = np.abs(seen(krita).astype(int) - bare.round()).max(-1)[:, 440:530] > 8
+    assert (changed.sum(0) < 12).all()
+
+
 PAPER = np.full((H, W, 3), 255, np.float32)
 
 

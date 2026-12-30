@@ -159,8 +159,10 @@ def go_on(line, ink, hole, reach):
         return None
     close = ndi.binary_dilation(inside, iterations=NEAR) & ~ndi.binary_dilation(inside)
     met, known = nearest(np.zeros(len(line)), reach), np.zeros(len(line), bool)
+    area = np.isin(met, piece[:, [0, -1]])  # it goes on there, like a dark shadow, so it is no line
     for part in stretches(close & (met > 0)):
-        known[part] = alone(wide[met[part]], np.median(wide[met[part]]))
+        if not area[part].all():
+            known[part] = alone(wide[met[part]], np.median(wide[met[part]][~area[part]]))
     if not known.any():
         return None
     at = np.arange(len(line))
