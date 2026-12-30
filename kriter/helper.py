@@ -2,6 +2,7 @@
 """The C++ library. A mistake in it can take all of Krita down, so it is loaded only into the very Krita it
 was built for, and after a crash it stays off until you switch it on again."""
 
+import contextlib
 import ctypes
 import json
 import os
@@ -221,8 +222,9 @@ class Helper:
 
     def _write(self):
         text = " ".join(self.running).encode()
-        os.pwrite(self.file, text, 0)
-        os.ftruncate(self.file, len(text))
+        with contextlib.suppress(OSError):  # a full disk is no reason to stop in the middle of something
+            os.pwrite(self.file, text, 0)
+            os.ftruncate(self.file, len(text))
 
     def _left_behind(self):
         """what an earlier Krita was in the middle of when it ended"""

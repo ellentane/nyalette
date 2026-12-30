@@ -2,6 +2,7 @@
 """The whole way with the real panel and the real worker: typed, pressed and looked at as a person would.
 Only the model's answers are prepared, see worker_script.py."""
 
+import errno
 import json
 import os
 import random
@@ -598,6 +599,27 @@ def closed_in_the_middle(t):
     yield 300
     t.check(t.panel.isVisible(), "Krita didn't bring the panel back")
     yield from t.ask("copy the bee")
+
+
+@case
+def the_disk_is_full(t):
+    """what Kriter is busy with is written down for the next start. That is no reason to stop in the middle"""
+    yield from t.ready()
+    real, tried = os.pwrite, []
+
+    def full(*_):
+        tried.append(1)
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    os.pwrite = full
+    try:
+        yield from t.ask("copy the bee")
+        t.click(t.panel.keep)
+        yield from t.becomes("idle")
+    finally:
+        os.pwrite = real
+    t.check(tried, "nothing was written, that proves nothing")
+    t.check(t.reads()[-1] == r.KEPT and "Copy of bee" in t.layers(), f"{t.reads()} {t.layers()}")
 
 
 @case
