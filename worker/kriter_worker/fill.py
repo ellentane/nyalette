@@ -13,7 +13,9 @@ from . import models
 from .drawing import Rect
 
 SIDE = 512
-AROUND = 2.0  # it gets to see a square this many times as large as the hole
+# It gets to see a square this many times as large as the hole. With less it doesn't know how a large hole
+# has to look in the middle, with more it has fewer pixels for the details
+AROUND = 2.5
 
 
 def surroundings(hole):
