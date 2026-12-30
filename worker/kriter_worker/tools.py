@@ -847,15 +847,26 @@ class Tools:
         changed = [x for x, (rgba, weight) in parts.items() if (new.on(rgba, weight) != rgba).any()]
         self.free(changed)
         for x in changed:
+            others = self.other_parts(new, found, x)
             for part in places[x].parts():
                 old = self.d.crop(x, part)
                 own, weight = self.its(found, x, old, part)
-                pixels = new.on(old, weight, own)
+                pixels = new.on(old, weight, own, self.d.enlarge(others, part))
                 where = (pixels != old).any(-1)
                 if where.any():
                     self.d.put(x, part, pixels)
                     self.touch(part, where)
         return f"recoloured {what}"
+
+    def other_parts(self, new, found, layer):
+        """where parts of it keep their colour, for each kind of colour a map of the smaller version"""
+        out = np.zeros((*self.d.shape, 3), bool)
+        rect = found.rect(layer).both(Rect(0, 0, *self.d.shape[::-1]))
+        rgba, weight = self.d.small(layer)[rect.cut], found.masks[layer][rect.cut]
+        if layer in found.edges:
+            rgba, weight = found.edges[layer].look(rgba, rect)
+        out[rect.cut] = new.other_parts(rgba, weight)
+        return out
 
     def only_shades(self, found, layer):
         """does this layer just darken or light up what the object has on others? Then the others get the new

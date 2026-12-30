@@ -156,6 +156,142 @@ def test_pale_and_strong_parts_change_together(eye):
     assert cheek[0] == pytest.approx(face[0], abs=0.02) and cheek[1] > face[1]
 
 
+def fading(one, other, line, thick):
+    """a ball that gets another colour little by little and has a white button, the box around it, and where
+    nothing but the ball is"""
+    d = scene.Drawing(800, 600)
+    d.layer("Paper").rgba[:] = 255
+    p = d.layer("Ball")
+    scene.fill(p, scene.ring(400, 300, 120, 120), one)
+    share = ((np.arange(800) - 340) / 140).clip(0, 1)[None, :, None]
+    p.rgba[..., :3] = (np.array(one) * (1 - share) + np.array(other) * share).round() * (p.rgba[..., 3:] > 0)
+    scene.fill(p, scene.ring(350, 300, 18, 18), (255, 255, 255))
+    if line:
+        scene.stroke(p, scene.ring(400, 300, 120, 120), thick, line, closed=True)
+    ys, xs = np.mgrid[:600, :800]
+    only = (np.hypot(xs - 400, ys - 300) < 118 - thick / 2) & (np.hypot(xs - 350, ys - 300) > 20)
+    return d, [0.34, 0.285, 0.66, 0.715], only
+
+
+@pytest.mark.parametrize("times", [1, 4])
+@pytest.mark.parametrize(
+    ("one", "other", "line", "thick", "colour"),
+    [
+        ((60, 110, 170), (150, 150, 150), scene.INK, 8, "#c02828"),
+        ((60, 110, 170), (150, 150, 150), (24, 34, 66), 3, "#c02828"),
+        ((60, 110, 170), (150, 150, 150), (110, 110, 112), 3, "#c02828"),
+        ((190, 140, 60), (15, 14, 12), None, 0, "#3060d0"),
+        ((190, 140, 60), (15, 14, 12), (12, 12, 14), 8, "#3060d0"),
+    ],
+)
+def test_what_fades_away_changes_too(eye, one, other, line, thick, colour, times):
+    """a blue cloth gets grey in the light, and an ochre one black in the shade. Nobody can see an edge there,
+    but there is one around a button, and along a line in ink, in dark blue or in pencil"""
+    d, box, cloth = fading(one, other, line, thick)
+    d = scene.large(d, times)
+    d["Ball"].rgba[1:, 1:] = d["Ball"].rgba[:-1, :-1].copy()  # so the smaller version has mixed pixels
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "ball", "box": box, "colour": colour})
+    old, new = (x["Ball"].rgba.astype(int) for x in (krita.start, krita.work))
+    cloth = cloth.repeat(times, 0).repeat(times, 1)
+    was, now = ((x[cloth][:, 0] - x[cloth][:, 2]) for x in (old, new))
+    assert (was * now <= 0).all() and (now != 0).mean() > 0.6
+    for rgb in ((255, 255, 255), scene.INK) if line == scene.INK else ((255, 255, 255),):
+        at = (old == (*rgb, 255)).all(-1)
+        assert at.sum() > 500 and (new == old)[at].all()
+
+
+def test_what_fades_away_in_a_finished_picture(eye):
+    """in front of an orange wall, the rim of the grey part is mixed with it and has another colour"""
+    d, box, cloth = fading((60, 110, 170), (150, 150, 150), None, 0)
+    d["Paper"].rgba[..., :3] = (230, 120, 40)
+    page = scene.Drawing(800, 600)
+    page.layer("Painting").rgba[:] = scene.flat(d)
+    krita, t = start(eye, page)
+    t.run("recolour", {"what": "ball", "box": box, "colour": "#c02828"})
+    new = krita.work["Painting"].rgba[cloth].astype(int)
+    assert (new[..., 0] >= new[..., 2]).all()
+
+
+def test_what_fades_away_twice(eye):
+    """a blue cloth that gets grey and then black, with short dabs of black where the black begins"""
+    d, box, _ = ball((60, 110, 170), outline=None)
+    p = d["Ball"]
+    cloth = p.rgba[..., 3] > 0
+    for i, colours in enumerate(((60, 150, 12), (110, 150, 12), (170, 150, 14))):
+        p.rgba[..., i] = np.interp(np.arange(800), (320, 390, 470), colours).round() * cloth
+    for y in range(230, 380, 20):
+        p.rgba[y : y + 4, 425:445, :3] = (12, 12, 14)
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "cloth", "box": box, "colour": "#c02828"})
+    new = krita.work["Ball"].rgba[cloth].astype(int)
+    assert (new[..., 0] >= new[..., 2]).all()
+
+
+def test_cracks_in_the_paint_are_no_lines(eye):
+    """in the shade of a painted cloth they are some darker and some less so, and none has a sharp edge"""
+    d, box, _ = ball((190, 140, 60), outline=None)
+    cloth = d["Ball"].rgba[..., 3] > 0
+    ys, xs = np.mgrid[:600, :800]
+    share = ((xs - 340) / 140).clip(0, 1)[..., None]
+    across = (xs + 6 * np.sin(ys / 17)) % 31 - 15.5
+    cracks = np.exp(-((across / 3) ** 2)) * (0.4 + 0.15 * np.sin(ys / 9))
+    shade = np.array((190, 140, 60)) * (1 - share) + np.array((113, 110, 107)) * share
+    d["Ball"].rgba[cloth, :3] = (shade * (1 - cracks[..., None] * share))[cloth]
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "cloth", "box": box, "colour": "#3060d0"})
+    new = krita.work["Ball"].rgba[cloth].astype(int)
+    assert (new[..., 0] >= new[..., 2]).mean() < 0.01
+
+
+@pytest.mark.parametrize(
+    ("body", "part"),
+    [
+        ((250, 240, 200), (255, 255, 255)),
+        ((250, 250, 250), (240, 215, 215)),
+        ((150, 90, 80), (115, 115, 115)),
+    ],
+)
+def test_a_part_that_hardly_stands_out_stays(eye, body, part):
+    """white dots on something creamy, or a pale pink nose on something white"""
+    d, box, inside = ball(body, outline=None)
+    d["Ball"].rgba[inside, :3] = body
+    for x in (340, 400, 460):
+        scene.fill(d["Ball"], scene.ring(x, 300, 18, 18), part)
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "ball", "box": box, "colour": "#203080"})
+    old, new = (x["Ball"].rgba for x in (krita.start, krita.work))
+    at = (old == (*part, 255)).all(-1)
+    assert at.sum() > 2000 and (new == old)[at].all()
+
+
+def test_a_band_that_a_highlight_touches_stays(eye):
+    """there it has no edge, but around most of it there is one"""
+    d, box, inside = ball((200, 40, 40), outline=None)
+    cloth = d["Ball"].rgba[..., 3] > 0
+    ys, xs = np.mgrid[:600, :800]
+    shine = np.exp(-(((xs - 400) / 80) ** 4) - ((ys - 276) / 25) ** 2)[..., None]
+    d["Ball"].rgba[cloth, :3] = ((200, 40, 40) * (1 - shine) + 255 * shine)[cloth]
+    band = abs(ys - 300) < 24
+    d["Ball"].rgba[band & cloth, :3] = 255
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "ball", "box": box, "colour": "#203080"})
+    assert (krita.work["Ball"].rgba[band & inside] == 255).all()
+
+
+@pytest.mark.parametrize("rgb", [(250, 249, 243), (30, 30, 32)])
+def test_grain_says_nothing_about_a_colour(eye, rgb):
+    """a white sail and a black one"""
+    d, box, inside = ball(rgb, outline=None)
+    grain = np.random.default_rng(1).normal(0, 3, (inside.sum(), 3))
+    d["Ball"].rgba[inside, :3] = (grain + np.array(rgb)).clip(0, 255)
+    krita, t = start(eye, d)
+    t.run("recolour", {"what": "sail", "box": box, "colour": "#c03030"})
+    new = krita.work["Ball"].rgba[inside][:, :3].astype(int)
+    red = np.array([0xC0, 0x30, 0x30]) * new[:, :1] / 0xC0  # as light as it is
+    assert np.percentile(np.abs(new - red).max(-1), 99) < 30
+
+
 def test_its_own_colour_changes_nothing(eye):
     d, box, _ = ball((220, 40, 40), outline=None)
     d["Ball"].rgba[d["Ball"].rgba[..., 3] > 0, :3] = (220, 40, 40)
