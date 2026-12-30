@@ -502,6 +502,7 @@ class Tools:
                 mask, whole = find.strokes_of(pixels[..., 3], shape, self.box(box), *here)
                 if mask.any():
                     found.masks[x], entire[x] = mask, whole
+        self.leave_the_light(found, entire)
         if len(found.masks) > 1:
             self.leave_the_rest(found, entire, box)
         if not found.masks:
@@ -550,6 +551,18 @@ class Tools:
         fixed = [x for x in self.d.layers if x.visible and not x.plain and x.type in kinds]
         return [x.name for x in fixed if x.bounds.both(there).area > min(x.bounds.area, there.area) / 2]
 
+    def leave_the_light(self, found, entire):
+        """Leaves out layers of light or mist above the object. They lie on it, but on everything else too.
+        entire: the strokes that are inside as a whole, and light has none"""
+        outline = find.filled_in(found.outline)
+        light = [x for x in found.masks if x not in found.painted and self.see_through(x, outline)]
+        light = [x for x in light if entire[x].sum() < 0.1 * found.masks[x].sum()]
+        light = [x for x in light if find.lies_over(self.d.shown(x), outline)]
+        lowest = min((self.d.layers.index(x) for x in found.masks if x not in light), default=math.inf)
+        for x in light:
+            if self.d.layers.index(x) > lowest:
+                del found.masks[x]
+
     def leave_the_rest(self, found, entire, box):
         """Leaves out what belongs to other things, behind the object or in front of it. Paint without holes,
         and strokes that go on beyond the outline, are the object's only where you see it on that layer alone.
@@ -572,7 +585,7 @@ class Tools:
             return
         lowest = min(map(self.d.layers.index, sure))
         for x in found.masks.keys() - sure:
-            if x in shadows and self.d.layers.index(x) > lowest:
+            if x in shadows and (self.d.layers.index(x) > lowest or self.shows(x, box, outline)):
                 continue
             found.masks[x] = entire[x]
             if not entire[x].any():
@@ -876,15 +889,45 @@ class Tools:
 
     def copy(self, what, box, places, without=None, see_through=False):
         found = self.find(box, what=what, without=without, see_through=see_through)
-        new, middle = self.d.add(f"Copy of {short(what)}"), self.middle(found)
+        middle, there = self.middle(found), []
         for p in places:
-            to, there = middle + self.far(p["by"]), []
-            how = {k: v for k, v in p.items() if k != "by"}
-            for x in found.masks:
-                placing = Placing(self.where(found, x), middle, to, self.room, **how)
-                there.append(self.lay_down(new, placing, self.seen_piece(found, x), self.d.look(x)[1]))
-            self.still_seen(there)
+            to, how = middle + self.far(p["by"]), {k: v for k, v in p.items() if k != "by"}
+            one = [(x, Placing(self.where(found, x), middle, to, self.room, **how)) for x in found.masks]
+            self.still_seen([placing.rect for _, placing in one])
+            there += one
+        seen = [placing.rect.both(self.d.all) for _, placing in there]
+        light = self.light(found, [rect for rect in seen if not rect.empty])
+        new = self.d.add(f"Copy of {short(what)}", *(("below", light) if light else ()))
+        for x, placing in there:
+            self.lay_down(new, placing, self.seen_piece(found, x), self.d.look(x)[1])
         return f"{len(places)} copies of {what} on layer {new.label!r}"
+
+    def light(self, found, places):
+        """The lowest of the topmost layers that lie over the whole picture, like mist, or None. The object is
+        seen through them, and so should its copies be. places: where those go"""
+        outline, lowest = find.filled_in(found.outline), None
+
+        def through(x, rect):
+            (opacity, blend), k = self.d.look(x), self.d.k
+            there = self.d.shown(x)[rect.y0 // k : rect.y1 // k + 1, rect.x0 // k : rect.x1 // k + 1, 3]
+            return blend != "normal" or opacity * there.mean() < 200
+
+        def over(x):
+            if x.type == "KisGroupLayer":
+                parts = [y for y in self.d.with_all(x) if y.depth == x.depth + 1 and y.visible]
+                parts = [y for y in parts if not y.type.endswith("Mask")]
+                return bool(parts) and all(map(over, parts))
+            if not x.plain:
+                return x.type == "KisAdjustmentLayer"
+            if x in found.masks or not find.lies_over(self.d.shown(x), outline):
+                return False
+            return all(through(x, rect) for rect in places)
+
+        for x in reversed([x for x in self.d.layers if x.depth == 1 and x.visible]):
+            if not over(x):
+                break
+            lowest = x
+        return lowest
 
     def seen_piece(self, found, layer):
         """what can be seen of the object on a layer: a function that gives the light of a part of it"""

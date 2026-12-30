@@ -7,6 +7,7 @@ numbers of pixels here are for the smaller version of a drawing, with at most 3,
 """
 
 import itertools
+import math
 import threading
 
 import numpy as np
@@ -194,9 +195,9 @@ def along(mask, line, reach=4):
     return wider(line[at], reach)[rim(mask[at])].mean()
 
 
-def has_edge(pixels, outline):
-    """Is there an edge along an outline on this layer alone? True or False if that is certain. None if it has
-    edges beside the outline too, like a painting full of detail, or if there is no room beside it"""
+def along_edges(pixels, outline):
+    """how much of an outline has an edge beside it on this layer alone, 0 to 1, and how much of it would have
+    one if it lay elsewhere: a list of up to eight places around it"""
     reach = max(2, round(max(outline.shape) / DOTS / 2))
     ys, xs = np.nonzero(rim(outline))
     h, w = np.ptp(ys) + 1, np.ptp(xs) + 1
@@ -209,12 +210,17 @@ def has_edge(pixels, outline):
         inside = (y >= 0) & (y < p.shape[0]) & (x >= 0) & (x < p.shape[1])
         return there[y[inside], x[inside]].mean() if inside.mean() > 0.7 else None
 
-    here = share(0, 0)
-    if here < 0.3:
-        return False
     steps = [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
     beside = [share(int(1.1 * x * w), int(1.1 * y * h)) for x, y in steps]
-    beside = [x for x in beside if x is not None]
+    return share(0, 0), [x for x in beside if x is not None]
+
+
+def has_edge(pixels, outline):
+    """Is there an edge along an outline on this layer alone? True or False if that is certain. None if it has
+    edges beside the outline too, like a painting full of detail, or if there is no room beside it"""
+    here, beside = along_edges(pixels, outline)
+    if here < 0.3:
+        return False
     return True if len(beside) > 2 and here > max(0.5, max(beside) + 0.3) else None
 
 
@@ -237,6 +243,21 @@ def goes_on(alpha, outline, its):
     dot = max(2, round(max(outline.shape) / DOTS))
     beside = wider(outline, 3 * dot) & ~wider(outline, dot)
     return ((alpha > 0) & ~its)[beside].mean() > 0.3 * (alpha[outline] > 0).mean()
+
+
+def lies_over(pixels, outline):
+    """Does a layer lie over a thing like mist, a tint or the grain of paper? Those cover it and everything
+    around it without gaps, far beyond where careless shading would end. And they know nothing of its outline:
+    there are as many edges along it as elsewhere, mostly none"""
+    alpha, size = pixels[..., 3].astype(np.float32), max(8, round(math.sqrt(outline.sum())))
+    ring = wider(outline, size // 2) & ~wider(outline, size // 4)
+    if ring.sum() < outline.sum() / 4:  # the thing fills the picture
+        return False
+    enough = ndi.uniform_filter(alpha, 5) > 0.3 * alpha[outline].mean()
+    if min(enough[outline].mean(), enough[ring].mean()) < 0.95:
+        return False
+    here, beside = along_edges(pixels, outline)
+    return abs(here - np.mean(beside or [0])) < 0.15
 
 
 def with_hidden(mask, alpha, shown):
