@@ -9,6 +9,7 @@ from scipy import ndimage as ndi
 STEP = 4  # pixels from one point of a smooth line to the next
 BESIDE = 500  # thousandths of the picture that a line may reach beyond its edges
 SHARE = 0.5  # of a line has to run along something dark, or it isn't meant to follow it
+INK = [0.09, 0.34, 0.71, 0.93, 0.95], [0.2, 0.4, 0.6, 0.8, 1]  # width of Krita's ink by pressure, measured
 
 
 def read(text, w, h):

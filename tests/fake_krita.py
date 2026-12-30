@@ -14,6 +14,7 @@ from PIL import Image
 
 import scene
 from kriter_worker.drawing import KINDS, smaller
+from kriter_worker.pen import INK
 from kriter_worker.talk import Refused
 
 
@@ -116,7 +117,7 @@ class FakeKrita:
             way = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
             close = np.linspace(0, way[-1], int(way[-1]) + 2)  # one dot every pixel
             for x, y, pressure, _ in np.stack([np.interp(close, way, v) for v in line.T], 1):
-                r = size * pressure / 2
+                r = size * (np.interp(pressure, *INK[::-1]) if brush == "ink" else pressure) / 2
                 x0, y0 = (max(0, int(v - r - 1)) for v in (x, y))
                 part = mask[y0 : max(0, int(y + r + 2)), x0 : max(0, int(x + r + 2))]
                 ys, xs = np.ogrid[: part.shape[0], : part.shape[1]]
