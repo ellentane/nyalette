@@ -38,8 +38,8 @@ def run():
     if part == "crash":
         h = Helper(FOLDER, STATE)
         log("before", on=h.on)
-        h.library.kr_settle = lambda *_: os._exit(139)
-        h.call("kr_settle", None, 0)
+        h.library.kr_shown = lambda *_: os._exit(139)
+        h.call("kr_shown", None)
     if part == "after":
         h = Helper(FOLDER, STATE)
         log("next start", on=h.on, why=h.why)

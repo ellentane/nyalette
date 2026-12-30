@@ -69,26 +69,6 @@ FUNCTIONS = {
     "kr_veil": [DOC, c_int],
     "kr_hide": [DOC],
 }
-# harmless, and asked many times a second
-QUESTIONS = {
-    "kr_job",
-    "kr_report",
-    "kr_idle",
-    "kr_lock",
-    "kr_unlock",
-    "kr_fits",
-    "kr_here",
-    "kr_squares",
-    "kr_plain",
-    "kr_brush",
-    "kr_guided",
-    "kr_top",
-    "kr_step",
-    "kr_active",
-    "kr_saved",
-    "kr_updates",
-    "kr_shown",
-}
 
 
 def krita_library() -> Path | None:
@@ -150,11 +130,10 @@ class Helper:
         self._load()
 
     def call(self, name, *args):
-        """one function of the library. Its name stays on the disk until it has returned"""
+        """one function of the library. Its name stays on the disk until it has returned. That takes a few
+        millionths of a second"""
         f = getattr(self.library, name)
         args = [self._plain(a) for a in args]
-        if name in QUESTIONS:
-            return f(*args)
         self._note(name)
         try:
             return f(*args)
@@ -182,7 +161,7 @@ class Helper:
         """is something in the background still at work on this drawing?"""
         return any(j.done() is None for j in list(self.jobs) if any(d is doc for d in j.docs))
 
-    def finish(self, seconds=5):
+    def finish(self, seconds=30):
         """Krita is about to end. Waits for what still runs, or the next start would take it for a crash"""
         self.over, end = True, time.monotonic() + seconds
         while any(j.done() is None for j in list(self.jobs)) and time.monotonic() < end:
