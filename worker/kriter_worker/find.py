@@ -335,10 +335,19 @@ def beyond(box, at):
     return far / max(right - left, bottom - top)
 
 
+def leaves(box, at, shape):
+    """does something at some rows and columns reach an edge of the picture that isn't an edge of the box?"""
+    (left, top, right, bottom), (ys, xs), (h, w) = box, at, shape
+    slack = SLACK * max(right - left, bottom - top)
+    room, ends = (left, top, w - right, h - bottom), (xs.start, ys.start, w - xs.stop, h - ys.stop)
+    return any(r > slack and end <= 1 for r, end in zip(room, ends, strict=True))
+
+
 def far_from(box, ink, far=0.2):
-    """what of some ink goes on far beyond a box"""
+    """what of some ink goes on far beyond a box, or from there out of the picture"""
     piece, _ = ndi.label(ink, EIGHT)
-    away = [i for i, at in enumerate(ndi.find_objects(piece), 1) if beyond(box, at) > far]
+    places = enumerate(ndi.find_objects(piece), 1)
+    away = [i for i, at in places if beyond(box, at) > far or leaves(box, at, ink.shape)]
     return np.isin(piece, away)
 
 
@@ -366,7 +375,8 @@ def strokes_of(
     in the box and at least `share` under the outline, like a leaf that was outlined badly. A stroke that only
     grazes the object is left whole. Ink that is joined to other things is cut along the outline, except for
     what is its_own(), and the soft edge that the cut leaves behind is taken too. The ground that something
-    painted stands on weighs little beside it, but goes on far beyond the box, so it is cut off as well.
+    painted stands on weighs little beside it. But it goes on far beyond the box, or from there out of the
+    picture, so it is cut off as well.
 
     others: where other things lie inside the object. Their strokes are left. cut: where they are on this
     layer, so that they are cut out of what they are joined to

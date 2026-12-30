@@ -82,6 +82,28 @@ def test_a_long_line_that_weighs_little(y, sides):
     assert not whole.any(), "it is joined to something else"
 
 
+@pytest.mark.parametrize("ends", [(0, 400), (0, 200), (200, 400)])
+def test_the_ground_of_the_whole_page(ends):
+    """below something large it doesn't go on far beyond the box, but it leaves the picture there"""
+    ink, ball = paper(), paper()
+    for layer in (ink, ball):
+        scene.fill(layer, scene.ring(200, 140, 170, 120), (200, 60, 50))
+    scene.stroke(ink, [(ends[0], 256), (ends[1], 256)], 6, taper=False)
+    found, _ = find.strokes_of(alpha(ink), inside(200, 140, 170, 120), (30, 20, 370, 260))
+    assert found[alpha(ball) > 0].all()
+    assert not found[:, :25].any() and not found[:, 375:].any()
+
+
+@pytest.mark.parametrize("tight", [0, 2])
+def test_a_whisker_that_reaches_the_edge_of_the_picture(tight):
+    """its box ends there too, or nearly, so it doesn't go on to somewhere else like the ground"""
+    ink = paper()
+    scene.fill(ink, scene.ring(70, 150, 55, 50), (200, 150, 100))
+    scene.stroke(ink, [(30, 150), (0, 140)], 3, taper=False)
+    found, whole = find.strokes_of(alpha(ink), inside(70, 150, 55, 50), (tight, 100, 125, 200))
+    assert (found == (alpha(ink) > 0)).all() and whole.any()
+
+
 def test_thin_parts_that_the_outline_misses():
     """what is joined to other things is cut at the outline. But whiskers are thin and end inside the box, and
     the keyhole of a lock is inside of the outline, so they are its own. A ball that lies on it isn't"""
