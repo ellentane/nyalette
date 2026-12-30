@@ -211,6 +211,16 @@ def test_it_says_what_is_missing(home):
     assert home.files() == before
 
 
+@pytest.mark.parametrize(("there", "says"), [(True, install.GEMINI), (False, install.NO_PICTURES)])
+def test_it_says_who_gets_your_words(monkeypatch, capsys, there, says):
+    for name in ("problem", "install", "nobody_thinks"):
+        monkeypatch.setattr(install, name, lambda: "")
+    monkeypatch.setattr(install, "gemini", lambda: there)
+    monkeypatch.setattr("sys.argv", ["install.py"])
+    install.main()
+    assert says in capsys.readouterr().out
+
+
 def test_an_installed_kriter_works(downloaded, tmp_path):
     home = downloaded
     assert home.run(HERE).returncode == 0

@@ -44,6 +44,15 @@ NOBODY = (
     "Kriter thinks with Codex or Claude Code, and I can't find either of them. Install one and sign in: run "
     "`codex login`, or `claude`."
 )
+GEMINI = (
+    "When you ask for a painting, Gemini makes a reference picture for it, through your Antigravity. It gets "
+    "a description, and also your drawing if the painting is to follow it. The menu in the panel can change "
+    "that."
+)
+NO_PICTURES = (
+    "For paintings Kriter needs somebody who makes a reference picture. Install Google's Antigravity and run "
+    "`agy` once to sign in, then Gemini does. docs/using.md tells what else is possible."
+)
 
 
 def problem(more=None):
@@ -60,6 +69,11 @@ def problem(more=None):
 def assistants():
     """who can think for it"""
     return [x for x in ("codex", "claude") if shutil.which(x)]
+
+
+def gemini():
+    """can it make the pictures that paintings follow?"""
+    return bool(shutil.which("agy"))
 
 
 def nobody_thinks():
@@ -254,6 +268,7 @@ def main():
     print("\nKriter is in your Krita. Its panel comes by itself when you open a drawing.")
     if why := nobody_thinks():
         print(why)
+    print(GEMINI if gemini() else NO_PICTURES)
     print(f"To take it out again:  python3 {DATA / 'source/install.py'} --remove")
 
 

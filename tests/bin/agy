@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""agy inside a throwaway Krita, which has no network. It hands what Kriter wants to the real one outside, see
+relay.py, and puts the picture where the real one would have put it"""
+
+import base64
+import json
+import socket
+import sys
+import uuid
+from pathlib import Path
+
+if sys.argv[1:2] == ["conversations"]:
+    sys.exit()  # the real one has done it already
+here, number = Path.cwd(), str(uuid.uuid4())
+print(json.dumps({"event": "init", "conversation_id": number}), flush=True)
+canvas = (here / "canvas.png").read_bytes()
+asked = {"options": sys.argv[1:], "folder": str(here), "size": len(canvas)}
+asked["wanted"] = json.loads((here / "wanted.json").read_text())
+line = socket.socket(socket.AF_UNIX)
+line.connect(str(Path.home() / "agy"))
+line.sendall(json.dumps(asked).encode() + b"\n" + canvas)
+said = json.loads(b"".join(iter(lambda: line.recv(1 << 16), b"")) or '{"why": "nothing"}')
+if "picture" in said:
+    folder = Path.home() / ".gemini/antigravity-cli/brain" / number
+    folder.mkdir(parents=True)
+    (folder / "picture.jpg").write_bytes(base64.b64decode(said["picture"]))
+    made = {"conversationId": number, "artifactDirectoryPath": str(folder), "error": ""}
+    (here / "new.json").write_text(json.dumps(made))
+    (here / "new.json").rename(here / "made.json")
+else:
+    print(json.dumps({"event": "result", "result": {"status": "ERROR", "error": said["why"]}}), flush=True)

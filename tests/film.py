@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+import install
 import sandbox
 from fake_model import FakeModel
 from relay import Relay, on_this_computer
@@ -126,9 +127,10 @@ def record(film, out, *, live, answer, picture, timeout):
             (home / "model").mkdir()
             (home / "model/config.toml").write_text(model.settings())
         there = {"CODEX_HOME": str(home / "model")} if model else {}
-        pictures = on_this_computer(source({}, codex_settings(os.environ | there))[0])
+        gemini = live and install.gemini()
+        pictures = None if gemini else on_this_computer(source({}, codex_settings(os.environ | there))[0])
         env |= {"PICTURES": str(pictures[1])} if pictures else {}
-        with Relay(home, env=there, pictures=pictures):
+        with Relay(home, env=there, pictures=pictures, gemini=gemini):
             job, drawing = sandbox.REPO / "tests/krita/job_film.py", EXAMPLES / film["drawing"]
             how = {"timeout": timeout, "env": env, "screen": screen, "keep_home": home}
             r = sandbox.krita(job, out, drawing=drawing, **how)

@@ -316,6 +316,36 @@ def test_the_whole_way_with_claude(tmp_path, home):
     assert [x["model"] for x in log if x["what"] == "answered"] == ["claude-opus-5-6"] * 2
 
 
+@pytest.mark.skipif(not (shutil.which("agy") and shutil.which("claude")), reason="agy or claude is missing")
+def test_the_whole_way_to_a_painting(tmp_path, home, monkeypatch):
+    """claude thinks and Gemini makes the picture, both for real except for the models behind them"""
+    house = {"picture": "a house on a hill", "layer": "House", "alone": False, "finish": "rough"}
+    claude = FakeModel([plan("I painted it.", ("speedpaint", house))], pause=0.02)
+    call = {"call": "generate_image", "args": {"Prompt": "x", "ImageName": "x"}}
+    gemini = FakeModel(lambda _: call, picture=scene.house()[0])
+    settings = home / ".local/share/kriter/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"thinks_with": "claude"}))
+    yours = tmp_path / "yours"
+    (yours / ".gemini/antigravity-cli").mkdir(parents=True)
+    (yours / ".gemini/antigravity-cli/settings.json").write_text(json.dumps({"modelProvider": "gemini"}))
+    hidden = {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent", "https_proxy": "http://127.0.0.1:9"}
+    for name, value in (gemini.for_agy() | hidden | {"HOME": str(yours)}).items():
+        monkeypatch.setenv(name, value)
+    asks = json.dumps([["paint a house on a hill", "keep"]])
+    with Relay(home, env=claude.for_claude() | {"https_proxy": ""}, gemini=True) as relay:
+        r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env={"REQUESTS": asks})
+    row = r.row("paint a house on a hill")
+    assert row["problems"] == [] and row["state"] == "showing" and row["layers"][-1] == "House", row
+    assert row["seen"] > 0.5, "it should cover the drawing"
+    assert [x[0] for x in relay.started] == ["claude", "agy"]
+    [(_, _, fields, canvas)] = gemini.wanted
+    assert fields["prompt"].startswith("a house on a hill\n") and fields["sent"] == 1
+    assert np.asarray(canvas).min() == 255, "nobody asked it to follow the drawing"
+    log = [json.loads(x) for x in (settings.parent / "log/requests.jsonl").read_text().splitlines()]
+    assert [x["by"] for x in log if "picture" in x] == ["Gemini"]
+
+
 STAGES = "idle", "thinking", "saving", "working", "showing", "keeping", "in the edit"
 
 
@@ -351,6 +381,7 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     (tmp_path / "codex/config.toml").write_text(model.settings())
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.syspath_prepend(sandbox.REPO)
+    monkeypatch.setattr(install, "gemini", lambda: False)  # or it would ask the real one, with your sign-in
     trial = importlib.import_module("try")
     for module, name in ((trial, "YOURS"), (install, "SHARE"), (install, "KRITARC")):
         monkeypatch.setattr(module, name, tmp_path / "of somebody without a krita")

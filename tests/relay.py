@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What a throwaway Krita needs from out here, where the network and your sign-in are: codex and claude, and
-an image model if there is one on this computer. Their other ends in there are bin/assistant and
+for paintings agy or an image model on this computer. Their other ends in there are bin/assistant, bin/agy and
 bin/with-pictures."""
 
+import base64
 import contextlib
 import json
 import os
@@ -12,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import urllib.parse
+from pathlib import Path
 
 import sandbox
 
@@ -52,13 +54,27 @@ def for_claude(options):
         return False
 
 
+def for_agy(asked):
+    """the words, the shape and the model, if it is how Kriter starts it. Beside the canvas nothing is free"""
+    from kriter_worker import gemini
+
+    try:
+        want, model = asked["wanted"]["overwrite"], gemini.MODEL if "--model" in asked["options"] else ""
+        shape = tuple(int(x) for x in want["AspectRatio"].split(":"))
+        if asked["options"] == gemini.options(Path(asked["folder"]), model) and shape in gemini.SHAPES:
+            return str(want["Prompt"]), shape, model
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
 class Relay:
-    def __init__(self, home, env=None, pictures=None):
+    def __init__(self, home, env=None, pictures=None, gemini=False):
         """home: the home folder of that Krita. env: more for the assistants, like a CODEX_HOME for tests.
-        pictures: host and port of an image model"""
+        pictures: host and port of an image model. gemini: whether it may be asked, with your sign-in"""
         self.env = os.environ | (env or {})
         self.empty = tempfile.TemporaryDirectory(prefix="codex-")
-        self.running, self.started, self.pictures = [], [], pictures
+        self.running, self.started, self.pictures, self.making = [], [], pictures, []
         self.lines, there = [], home / ".local/bin"
         there.mkdir(parents=True, exist_ok=True)
         for name, start in (("codex", self._codex), ("claude", self._claude)):
@@ -68,6 +84,10 @@ class Relay:
                 self.lines.append(self._listen(home / name, self._first(start)))
         if pictures:
             self.lines.append(self._listen(home / "pictures", self._pictures))
+        if gemini:
+            (there / "agy").unlink(missing_ok=True)
+            (there / "agy").symlink_to(sandbox.REPO / "tests/bin/agy")
+            self.lines.append(self._listen(home / "agy", self._first(self._agy)))
 
     def _listen(self, file, answer):
         line = socket.socket(socket.AF_UNIX)
@@ -128,6 +148,35 @@ class Relay:
         for f in (hear, say):
             threading.Thread(target=f, daemon=True).start()
 
+    def _agy(self, there, asked):
+        from kriter_worker.gemini import Gemini
+
+        if not (wanted := for_agy(asked)):
+            return
+        words, shape, model = wanted
+        with there.makefile("rb") as f:
+            canvas = f.read(asked["size"])
+        line, gone = there.dup(), threading.Event()
+
+        def wait():
+            """when nobody in there listens any more"""
+            with contextlib.suppress(OSError):
+                line.recv(1)
+            gone.set()
+
+        def make():
+            with line, tempfile.TemporaryDirectory(prefix="agy-") as folder, contextlib.suppress(Exception):
+                gemini = Gemini(Path(folder) / "pictures")
+                picture, why = gemini.ask(words, shape, canvas, gone, model)
+                said = {"picture": base64.b64encode(picture).decode()} if picture else {"why": why}
+                line.sendall(json.dumps(said).encode())
+                line.shutdown(socket.SHUT_RDWR)
+
+        self.started.append(["agy", *asked["options"]])
+        self.making.append(threading.Thread(target=make, daemon=True))
+        self.making[-1].start()
+        threading.Thread(target=wait, daemon=True).start()
+
     def _pictures(self, there):
         try:
             model = socket.create_connection(self.pictures, 10)
@@ -147,6 +196,8 @@ class Relay:
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
+        for t in self.making:
+            t.join(3)  # or agy goes on, and what was asked for stays in the list of your conversations
         self.empty.cleanup()
 
     def __enter__(self):

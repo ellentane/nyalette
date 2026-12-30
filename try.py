@@ -8,8 +8,9 @@
 
 This opens a Krita of its own, with copies of your brushes and settings. It has no network and sees neither
 your files nor a Krita that is already open. Only codex or claude runs outside of it, with your sign-in. It
-gets what you ask for and a picture of the drawing. When you ask for a painting, the image model that comes
-with your codex gets a description of it, and also the drawing if the painting is to follow it.
+gets what you ask for and a picture of the drawing. When you ask for a painting, Gemini gets a description of
+it through agy, the program of Google's Antigravity, and also the drawing if the painting is to follow it.
+Without agy it is the image model that comes with your codex, if that has one.
 
 What you save there is still in the folder that it names at the end.
 
@@ -152,7 +153,8 @@ def session(drawing, out, thinks="", driver=None):
     (home / "out").symlink_to(out)
     try:
         furnish(home, bool(driver))
-        url, key = source({}, codex_settings())
+        gemini = install.gemini()
+        url, key = ("", "") if gemini else source({}, codex_settings())
         pictures = relay.on_this_computer(url)
         yours = {"thinks_with": thinks} | ({"pictures": url, "pictures_key": key} if pictures else {})
         (home / ".local/share/kriter/settings.json").write_text(json.dumps(yours))
@@ -162,7 +164,7 @@ def session(drawing, out, thinks="", driver=None):
         if pictures:
             krita = [str(HERE / "tests/bin/with-pictures"), str(pictures[1]), *krita]
         krita = [*sandbox.command(home, out, env, desktop(), also), *krita]
-        with relay.Relay(home, pictures=pictures), open(out / "krita.log", "wb") as log:
+        with relay.Relay(home, pictures=pictures, gemini=gemini), open(out / "krita.log", "wb") as log:
             ended = subprocess.run(krita, stdout=log, stderr=log).returncode
     except KeyboardInterrupt:  # Ctrl+C in the terminal ends Krita as well
         pass
