@@ -168,6 +168,8 @@ def test_large_areas_need_little_memory(eye):
         ({"layer": "Vectors"}, "'Vectors' is not a paint layer"),
         ({"layer": "Hidden"}, "'Hidden' is hidden"),
         ({"points": [[1.2, 0], [1.4, 0], [1.3, 0.4]]}, "outside the picture"),
+        ({"points": [[0.5, 0.5]] * 3}, "all lie on one line"),
+        ({"points": [[0.2, 0.3], [0.5, 0.5], [0.8, 0.7]]}, "all lie on one line"),
         ({"opacity": 0}, "opacity has to be"),
         ({"opacity": 60}, "opacity has to be"),
         ({"softness": -1}, "softness has to be"),

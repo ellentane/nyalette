@@ -856,7 +856,10 @@ class Tools:
         rgb = colour_of(colour)
         if len(points) < 3:
             raise ValueError("an area needs at least 3 points")
-        points = rounded(np.array(points, float) * [self.d.w, self.d.h])
+        points = np.array(points, float) * [self.d.w, self.d.h]
+        if np.linalg.matrix_rank(points - points[0], tol=1) < 2:
+            raise ValueError("the points of this area all lie on one line")
+        points = rounded(points)
         blur = softness * self.d.w
         rect = Rect.around_points(points, 3 * blur).both(self.d.all)
         if rect.empty:
