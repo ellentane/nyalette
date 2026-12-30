@@ -138,7 +138,8 @@ def switched(rows, on):
     elif "[python]" in kept:
         at = kept.index("[python]")
         if not any(kept[at + 1 : at + 2]):  # there is no other plugin
-            del kept[max(0, at - 1) : at + 1]
+            blank = at > 0 and not kept[at - 1]
+            del kept[at - blank : at + 1]
     return kept
 
 
@@ -149,7 +150,10 @@ def switch(on):
     if now != was:
         file.parent.mkdir(parents=True, exist_ok=True)
         new = file.with_name("kritarc.kriter")
-        new.write_bytes("\n".join(now).encode(errors="surrogateescape"))
+        with open(new, "wb") as f:
+            f.write("\n".join(now).encode(errors="surrogateescape"))
+            f.flush()
+            os.fsync(f.fileno())  # or a power cut now could leave you without any settings
         if file.exists():
             shutil.copymode(file, new)
         new.replace(file)

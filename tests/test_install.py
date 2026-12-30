@@ -183,6 +183,7 @@ def test_an_installed_kriter_works(downloaded, tmp_path):
         ("", "[python]\nenable_kriter=true\n", ""),
         ("[a]\nx=1\n", "[a]\nx=1\n\n[python]\nenable_kriter=true\n", "[a]\nx=1\n"),
         ("[a]\nx=1", "[a]\nx=1\n\n[python]\nenable_kriter=true\n", "[a]\nx=1"),
+        ("[a]\nx=1\n[python]\n", "[a]\nx=1\n[python]\nenable_kriter=true\n", "[a]\nx=1\n"),
         (
             "[python]\nenable_a=true\n\n[z]\nenable_kriter=no\n",
             "[python]\nenable_kriter=true\nenable_a=true\n\n[z]\nenable_kriter=no\n",
