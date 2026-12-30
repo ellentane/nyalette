@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The models that run on this computer, on the processor. Every file has a fixed version and checksum."""
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -56,33 +58,49 @@ def right(file, about):
         return hashlib.file_digest(f, "sha256").hexdigest() == about["sha256"]
 
 
+@contextlib.contextmanager
+def alone(folder):
+    """while one is in here, all others wait, in this process and in every other"""
+    place = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(place, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(place)
+
+
 def fetch(older=None):
     """gets whatever isn't there yet, or isn't as it should be: from the folder of an older Kriter, or else
-    from the network"""
-    for model, files in wanted().items():
-        here, missing = folder() / model, {}
-        here.mkdir(parents=True, exist_ok=True)
-        for name, about in files.items():
-            if right(here / name, about):
-                continue
-            if older and right(older / model / name, about):
-                (here / name).unlink(missing_ok=True)
-                (here / name).hardlink_to(older / model / name)
-            else:
-                missing[name] = about
-        if missing:
-            print(f"Fetching {model}, {sum(x['size'] for x in missing.values()) / 1e6:.0f} MB", flush=True)
-        for name, about in missing.items():
-            to = here / name
-            part, sha = to.with_name(name + ".part"), hashlib.sha256()
-            with urllib.request.urlopen(about["url"], timeout=60) as coming, open(part, "wb") as f:
-                while block := coming.read(1 << 20):
-                    sha.update(block)
-                    f.write(block)
-            if sha.hexdigest() != about["sha256"]:
-                part.unlink()
-                raise OSError(f"{about['url']} is not the file that it should be")
-            part.rename(to)
+    from the network. When several ask for it at a time, one fetches for all"""
+    folder().mkdir(parents=True, exist_ok=True)
+    with alone(folder()):
+        for model, files in wanted().items():
+            fetch_one(model, files, folder() / model, older and older / model)
+
+
+def fetch_one(model, files, here, older):
+    here.mkdir(exist_ok=True)
+    missing = {}
+    for name, about in files.items():
+        if right(here / name, about):
+            continue
+        if older and right(older / name, about):
+            (here / name).unlink(missing_ok=True)
+            (here / name).hardlink_to(older / name)
+        else:
+            missing[name] = about
+    if missing:
+        print(f"Fetching {model}, {sum(x['size'] for x in missing.values()) / 1e6:.0f} MB", flush=True)
+    for name, about in missing.items():
+        part, sha = here / f"{name}.part", hashlib.sha256()
+        with urllib.request.urlopen(about["url"], timeout=60) as coming, open(part, "wb") as f:
+            while block := coming.read(1 << 20):
+                sha.update(block)
+                f.write(block)
+        if sha.hexdigest() != about["sha256"]:
+            part.unlink()
+            raise OSError(f"{about['url']} is not the file that it should be")
+        part.rename(here / name)
 
 
 if __name__ == "__main__":

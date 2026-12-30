@@ -3,6 +3,7 @@
 
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -40,6 +41,14 @@ def test_only_what_is_missing_is_fetched(there, capsys):
     models.path("brush", "c").write_bytes(b"half of it")
     models.fetch()
     assert capsys.readouterr().out == "Fetching brush, 5 MB\n"
+    assert models.path("brush", "c").read_bytes() == b"c" * 5_000_000
+
+
+def test_when_several_ask_at_a_time_one_fetches_for_all(there, capsys):
+    with ThreadPoolExecutor(8) as pool:
+        for asked in [pool.submit(models.fetch) for _ in range(8)]:
+            asked.result()
+    assert capsys.readouterr().out == "Fetching eye, 2 MB\nFetching brush, 5 MB\n"
     assert models.path("brush", "c").read_bytes() == b"c" * 5_000_000
 
 
