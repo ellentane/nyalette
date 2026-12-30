@@ -4,6 +4,8 @@
 from itertools import pairwise
 
 import numpy as np
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QComboBox, QGroupBox, QLineEdit, QTableView, QWidget
 
 from cases import Case, case, run_cases, seen
 from inside import (
@@ -56,6 +58,10 @@ class Over(Case):
         self.shown = yield from self.copies.show()
         self.check((yield from self.preview.show(self.shown)), "it should have been shown")
         yield 150
+
+    def again(self):
+        yield from self.shown.close()
+        yield from self.show()
 
     def keep(self):
         yield from self.copies.keep("Kriter: a test")
@@ -125,6 +131,111 @@ def the_same_as_kept(t):
     save("shown.png", seen["whole"])
 
 
+def dock(name):
+    return next(d for d in app.dockers() if d.objectName() == name)
+
+
+def as_printed(on):
+    """and what can't be printed is marked"""
+    for name in "softProof", "gamutCheck":
+        if app.action(name).isChecked() != on:
+            app.action(name).trigger()
+
+
+def only_red(on):
+    rows = dock("ChannelDocker").findChild(QTableView).model()
+    for i in range(2):
+        rows.setData(rows.index(i, 0), 0 if on else 2, Qt.ItemDataRole.CheckStateRole)
+
+
+COLOURS = """ocio_profile_version: 1
+strictparsing: true
+luma: [0.2126, 0.7152, 0.0722]
+roles: {default: screen, reference: linear, scene_linear: linear}
+displays:
+  Screen:
+    - !<View> {name: Plain, colorspace: screen}
+colorspaces:
+  - !<ColorSpace>
+    name: screen
+    bitdepth: 8ui
+    isdata: false
+    to_reference: !<ExponentTransform> {value: [2.2, 2.2, 2.2, 1]}
+  - !<ColorSpace>
+    name: linear
+    bitdepth: 32f
+    isdata: false
+"""
+
+
+def lut(on, **values):
+    """the docker for people who work with colours of their own"""
+    panel = dock("LutDocker")
+    panel.findChild(QGroupBox, "m_chkUseOcio").setChecked(on)
+    for name, value in values.items():
+        panel.findChild(QWidget, name).setProperty("value", value)
+    if not opengl():  # this one only looks at the docker when some setting changes
+        app.action("enable_sap").trigger()
+        app.action("enable_sap").trigger()
+
+
+def brighter(on):
+    (OUT / "colours.ocio").write_text(COLOURS)
+    panel = dock("LutDocker")
+    lut(on)
+    panel.findChild(QLineEdit, "m_txtConfigurationPath").setText(str(OUT / "colours.ocio"))
+    panel.findChild(QComboBox, "m_colorManagement").setCurrentIndex(1 if on else 0)
+    lut(on, m_exposureDoubleWidget=0.8 if on else 0.0)
+
+
+def green_as_grey(on):
+    lut(on)
+    dock("LutDocker").findChild(QComboBox, "m_cmbComponents").setCurrentIndex(3 if on else 1)
+
+
+@case
+def as_on_your_screen(t):
+    """what your canvas makes of the colours, the preview makes of them as well"""
+    ways = {"only red": only_red, "brighter": brighter, "green as grey": green_as_grey}
+    if opengl():  # the other one can't do this
+        ways["as printed"] = as_printed
+    for name in "ChannelDocker", "LutDocker":
+        dock(name).show()
+    yield 500
+    yield from t.begin(an_edit)
+    t.view.canvas().setZoomLevel(1.0)
+    yield 400
+    plain, shown = look(), {}
+    for name, switch in ways.items():
+        switch(True)
+        yield 800
+        t.check(t.preview.old, f"{name}: the preview doesn't notice it")
+        yield from t.again()
+        shown[name] = look()
+        save(f"{name}.png", shown[name])
+        switch(False)
+        yield 800
+    yield from t.again()
+    t.like(look(), plain, "as it was", most=0)
+    brighter(True)
+    yield 800
+    yield from t.again()
+    t.check(not t.preview.old, "it should be up to date")
+    lut(True, m_exposureDoubleWidget=0.7)
+    yield 400
+    t.check(t.preview.old, "the preview doesn't notice a little less light")
+    brighter(False)
+    yield 800
+    yield from t.keep()
+    for name, switch in ways.items():
+        switch(True)
+        yield 800
+        t.like(shown[name], look(), name, most=2)
+        switch(False)
+        yield 800
+        t.check(seen(plain[: len(shown[name])], shown[name][: len(plain)]) > 0.001, f"{name} does nothing")
+
+
 @case
 def it_grows(t):
     """you can watch it, and in the end it looks as if it had been shown all at once"""
@@ -143,6 +254,26 @@ def it_grows(t):
     yield from t.show()
     yield from old.close()
     t.like(grown, look(), "grown and all at once", most=0, share=0)
+
+
+@case
+def it_grows_while_you_change_the_colours(t):
+    """nothing stays in the colours from before"""
+    dock("ChannelDocker").show()
+    yield 300
+    yield from t.begin(lambda doc: None)
+    t.view.canvas().setZoomLevel(0.5)
+    yield 250
+    yield from t.grow(100, 100, 200, 150)
+    only_red(True)
+    yield 600
+    yield from t.grow(700, 500, 220, 300)
+    grown, old = look(), t.shown
+    yield from t.show()
+    yield from old.close()
+    t.like(grown, look(), "grown and all at once", most=0, share=0)
+    only_red(False)
+    yield 600
 
 
 @case
