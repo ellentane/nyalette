@@ -466,7 +466,9 @@ class Tools:
         """what belongs to the object in the box, on every visible layer or on one. what: its name, if the
         person has to know about parts that can't be changed. without: boxes of other things inside of it.
         see_through: only its own lines belong to it"""
-        layers = self.d.within(self.d.named(layer)) if layer else [x for x in self.d.layers if x.plain]
+        guides = "guide" in what.lower()  # else they are in front of everything, but belong to nothing
+        plain = [x for x in self.d.layers if x.plain and (guides or x.name != GUIDE)]
+        layers = self.d.within(self.d.named(layer)) if layer else plain
         visible = [x for x in layers if x.visible]
         if layer and not visible:
             raise ValueError(f"{layer!r} is hidden; show it first")
@@ -917,8 +919,8 @@ class Tools:
                 parts = [y for y in self.d.with_all(x) if y.depth == x.depth + 1 and y.visible]
                 parts = [y for y in parts if not y.type.endswith("Mask")]
                 return bool(parts) and all(map(over, parts))
-            if not x.plain:
-                return x.type == "KisAdjustmentLayer"
+            if x.name == GUIDE or not x.plain:
+                return x.name == GUIDE or x.type == "KisAdjustmentLayer"
             if x in found.masks or not find.lies_over(self.d.shown(x), outline):
                 return False
             return all(through(x, rect) for rect in places)

@@ -69,6 +69,31 @@ def test_what_lies_over_the_picture_belongs_to_nothing_in_it(eye, kind, tool):
     assert off.sum() < 60
 
 
+@pytest.mark.parametrize("points", [[[0.5, 0.4]], [[-0.4, 0.3], [1.5, 0.3]], [[0.73, 0.24]], [[0.5, 40]]])
+@pytest.mark.parametrize("tool", TOOLS)
+def test_a_perspective_guide_is_in_nobodys_way(eye, tool, points):
+    """it is locked, and its lines run across everything"""
+    args = {"what": "the bee", "box": BEE, **TOOLS[tool]}
+    plain, t = start(eye)
+    t.run(tool, copy.deepcopy(args))
+    krita, t = start(eye)
+    t.run("perspective", {"points": points})
+    guide = krita.work["Perspective guide"].rgba.copy()
+    krita, t = start(eye, krita.work)
+    t.run(tool, copy.deepcopy(args))
+    assert (krita.work["Perspective guide"].rgba == guide).all()
+    krita.work["Perspective guide"].visible = False
+    assert (np.abs(scene.flat(krita.work).astype(int) - scene.flat(plain.work)).max(2) > 12).sum() < 60
+
+
+def test_a_guide_that_you_name_is_meant(eye):
+    """and not everything that lies below it"""
+    _, t = start(eye)
+    t.run("perspective", {"points": [[0.5, 0.4]]})
+    with pytest.raises(ValueError, match="'Perspective guide' is locked"):
+        t.run("remove", {"what": "the guide lines", "box": [0, 0, 1, 1]})
+
+
 def test_a_copy_lies_under_a_whole_group_of_light(eye):
     d = scene.read(scene.make("flower"))
     d.layers += [over("evening"), over("paper")]
