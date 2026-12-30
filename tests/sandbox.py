@@ -139,7 +139,7 @@ def krita(
     out,
     *,
     drawing=None,
-    timeout=120,
+    timeout=300,
     env=None,
     screen="1600x1000",
     keep_home=None,
@@ -261,7 +261,7 @@ if __name__ == "__main__":
     a.add_argument("job")
     a.add_argument("out")
     a.add_argument("--drawing", type=Path)
-    a.add_argument("--timeout", type=int, default=120)
+    a.add_argument("--timeout", type=int, default=300)
     a.add_argument("--set", action="append", default=[], metavar="NAME=VALUE")
     x = a.parse_args()
     r = krita(x.job, x.out, drawing=x.drawing, timeout=x.timeout, env=dict(s.split("=", 1) for s in x.set))

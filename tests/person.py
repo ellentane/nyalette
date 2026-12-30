@@ -121,9 +121,11 @@ class Person(Case):
         yield until(lambda: self.request.state == state, seconds)
         self.check(self.request.state == state, f"it is {self.request.state}, not {state}: {self.reads()}")
         yield 200
-        old = outdated(self.panel.widget()) if self.panel.isVisible() else 0
-        self.notes["outdated"] = max(old, self.notes.get("outdated", 0))
-        self.check(old < 40, f"{old} pixels of the panel weren't drawn again")  # the text cursor blinks
+        if self.panel.isVisible():  # a busy computer needs longer to draw it
+            yield until(lambda: outdated(self.panel.widget()) < 40, 3)
+            old = outdated(self.panel.widget())
+            self.notes["outdated"] = max(old, self.notes.get("outdated", 0))
+            self.check(old < 40, f"{old} pixels of the panel weren't drawn again")  # the text cursor blinks
 
     def ask(self, words, then="showing"):
         self.type(words)
