@@ -155,6 +155,30 @@ def only_a_new_layer(t):
 
 
 @case
+def above_the_only_layer(t):
+    """Krita takes the pixels of an only layer for the whole picture, until there is a second one"""
+    yield from t.only("Paper")
+    yield from t.begin()
+    new = t.copies.work.createNode("Above", "paintlayer")
+    t.copies.work.rootNode().addChildNode(new, t.mine("Paper"))
+    square(new, 900, 200, 400, 300, 0xC02040C0)
+    yield from t.keep()
+    t.check([n.name() for n in kids(t.doc.rootNode())] == ["Paper", "Above"], "wrong layers")
+
+
+@case
+def the_only_layer_fades(t):
+    """Krita still has a picture from the time when there were others, and they must not come back"""
+    for name in ("Paper", "Colour", "Bee"):
+        t.node(name).remove()
+    yield t.quiet()
+    yield from t.begin()
+    t.mine("Lines").setOpacity(100)
+    yield from t.keep()
+    t.check(t.node("Lines").opacity() == 100, "it didn't fade")
+
+
+@case
 def your_active_layer_is_moved(t):
     t.doc.setActiveNode(t.node("Bee"))
     yield 100

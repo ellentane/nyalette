@@ -214,11 +214,11 @@ int kr_set(void *copy, const char *id, const char *name, int opacity, int visibl
     const QString called = name ? QString::fromUtf8(name) : n->name();
     return alone(i, [=](QJsonObject &) mutable {
         n->setName(called);
-        if (opacity >= 0) once(new KisNodeOpacityCommand(n, quint8(qMin(opacity, 255))));
+        if (opacity >= 0) once(setting(n, new KisNodeOpacityCommand(n, quint8(qMin(opacity, 255)))));
         KisBaseNode::PropertyList p = n->sectionModelProperties();
         if (visible >= 0) KisLayerPropertiesIcons::setNodeProperty(&p, KisLayerPropertiesIcons::visible, bool(visible));
         if (locked >= 0) KisLayerPropertiesIcons::setNodeProperty(&p, KisLayerPropertiesIcons::locked, bool(locked));
-        once(new KisNodePropertyListCommand(n, p));
+        once(setting(n, new KisNodePropertyListCommand(n, p)));
         return true;
     });
 }

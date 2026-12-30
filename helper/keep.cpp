@@ -24,6 +24,7 @@
 #include <kis_command_utils.h>
 #include <kis_image_signal_router.h>
 #include <kis_datamanager.h>
+#include <kis_group_layer.h>
 #include <kis_layer_properties_icons.h>
 #include <kis_layer_utils.h>
 #include <kis_stroke_strategy_undo_command_based.h>
@@ -69,6 +70,14 @@ static QSet<QUuid> movedLayers(Children before, Children after)
     return moved;
 }
 
+// Krita takes the pixels of an only layer for the picture of the whole group. When that ends, all that the group has
+// of its own is an empty picture, or an old one with layers that you have deleted since.
+static bool borrows(KisNodeSP parent)
+{
+    const auto *group = qobject_cast<const KisGroupLayer *>(parent.data());
+    return group && !group->projectionIsValid();
+}
+
 // Krita's own command redraws the whole picture for every new layer. This one redraws what is on it.
 class AddLayer : public KUndo2Command
 {
@@ -81,8 +90,9 @@ public:
     {
         KisImageSP image = m_image.toStrongRef();
         if (!image) return;
+        const bool all = borrows(m_parent);
         image->addNode(m_layer, m_parent, m_above, KisNodeAdditionFlag::DontActivateNode);
-        m_layer->setDirty(m_layer->extent());
+        m_layer->setDirty(all ? image->bounds() : m_layer->extent());
     }
     void undo() override
     {
@@ -102,6 +112,32 @@ private:
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above)
 {
     return new AddLayer(image, layer, parent, above);
+}
+
+// Krita's own commands redraw what is on the layer. This also redraws the rest, whenever that is needed.
+class Setting : public KUndo2Command
+{
+public:
+    Setting(KisNodeSP node, KUndo2Command *command) : m_node(node), m_command(command) {}
+    void redo() override { carry(&KUndo2Command::redo); }
+    void undo() override { carry(&KUndo2Command::undo); }
+
+private:
+    void carry(void (KUndo2Command::*out)())
+    {
+        const bool before = borrows(m_node->parent());
+        (m_command.get()->*out)();
+        KisImageSP image = m_node->image().toStrongRef();
+        if (image && before && !borrows(m_node->parent())) m_node->setDirty(image->bounds());
+    }
+
+    KisNodeSP m_node;
+    std::unique_ptr<KUndo2Command> m_command;
+};
+
+KUndo2Command *setting(KisNodeSP node, KUndo2Command *command)
+{
+    return new Setting(node, command);
 }
 
 class Keep : public KisCommandUtils::AggregateCommand
@@ -252,7 +288,7 @@ private:
         const auto carry = [&](bool mine, bool same, bool untouched, const std::function<KUndo2Command *()> &make) {
             if (!mine || same) return;
             if (untouched) {
-                addCommand(make());
+                addCommand(setting(t, make()));
                 any = true;
             } else
                 yours = true;

@@ -64,6 +64,9 @@ int alone(KisImageSP image, std::function<bool(QJsonObject &report)> work);
 // Puts a new layer into the picture without jumping to it. No `above` means the very bottom.
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above);
 
+// Carries out Krita's command for a setting of a layer, and sees to it that the picture is right afterwards.
+KUndo2Command *setting(KisNodeSP node, KUndo2Command *command);
+
 // Puts the guides that work has and start hasn't into the target, at once. What it returns, if there are any,
 // belongs into the undo step of the edit.
 KUndo2Command *addGuides(void *target, void *start, void *work, int &count);

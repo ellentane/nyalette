@@ -167,6 +167,65 @@ def layers_in_groups(t):
     t.check(now == want, f"{now}")
 
 
+def redrawn(t):
+    """Krita put only the changed parts of the picture together again. Were these all of them?"""
+    whole = [0, 0, t.doc.width(), t.doc.height()]
+    a = yield from t.read("", whole)
+    t.copies.work.refreshProjection()
+    t.copies.work.waitForDone()
+    b = yield from t.read("", whole)
+    t.check((a == b).all(), f"{(a != b).any(-1).mean():.0%} of the picture were old")
+
+
+# As long as something is alone in a drawing or in a group, Krita takes its pixels for the picture of it all
+@case
+def beside_the_only_layer(t):
+    yield from t.only("Paper")
+    yield from t.begin()
+    new = (yield from t.host.carry("add", name="New", above=t.id("Paper")))["id"]
+    yield from redrawn(t)
+    yield from t.write(new, [100, 100, 50, 50], np.full((50, 50, 4), 99, np.uint8))
+    yield from redrawn(t)
+
+
+@case
+def beside_the_only_layer_of_a_group(t):
+    group = t.doc.createGroupLayer("Group")
+    t.doc.rootNode().addChildNode(group, t.doc.nodeByName("Paper"))
+    only = t.doc.nodeByName("Colour").duplicate()
+    only.setName("Only")
+    group.addChildNode(only, None)
+    t.doc.nodeByName("Colour").remove()
+    t.doc.refreshProjection()
+    yield 300
+    yield from t.begin()
+    yield from t.host.carry("add", name="New", above=t.id("Only"))
+    whole = [0, 0, t.doc.width(), t.doc.height()]
+    yield from t.write(t.id("Paper"), whole, np.full((whole[3], whole[2], 4), 255, np.uint8))
+    yield from redrawn(t)
+
+
+@case
+def an_only_layer_that_fades(t):
+    """the group still has its picture from the time when there were others"""
+    for name in ("Paper", "Colour", "Bee"):
+        t.doc.nodeByName(name).remove()
+    yield 300
+    yield from t.begin()
+    yield from t.host.carry("set", id=t.id("Lines"), opacity=100)
+    yield from redrawn(t)
+
+
+@case
+def an_only_layer_that_is_hidden(t):
+    for name in ("Paper", "Colour", "Bee"):
+        t.doc.nodeByName(name).remove()
+    yield 300
+    yield from t.begin()
+    yield from t.host.carry("set", id=t.id("Lines"), visible=False)
+    yield from redrawn(t)
+
+
 @case
 def taking_back(t):
     yield from t.begin()

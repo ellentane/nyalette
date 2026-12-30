@@ -6,7 +6,8 @@ import traceback
 
 import numpy as np
 
-from inside import OUT, close, differences, log, look, open_drawing, state, unexpected
+from inside import OUT, close, differences, kids, log, look, open_drawing, state, unexpected
+from krita import InfoObject
 from kriter.helper import FOLDER, Helper
 from kriter.partner import kriter
 
@@ -59,6 +60,17 @@ class Case:
             y, x = np.nonzero(d > most)
             self.notes[what].append(f"in {x.min()}..{x.max()}, {y.min()}..{y.max()}")
         self.check(far <= share, f"{what}: {far:.2%} of the canvas differ, by up to {d.max()}")
+
+    def only(self, name):
+        """opens the drawing again with nothing but this layer, like a photo"""
+        for n in kids(self.doc.rootNode()):
+            if n.name() != name:
+                n.remove()
+        file = OUT / f"only-{self.name}.ora"
+        self.check(self.doc.exportImage(str(file), InfoObject()), "it wasn't saved, so the test is wrong")
+        yield from close(self.doc)
+        self.doc, self.view = open_drawing(file)
+        yield 300
 
     def end(self):
         yield from close(self.doc)
