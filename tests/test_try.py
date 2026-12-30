@@ -35,6 +35,28 @@ def files(folder):
     return {str(f.relative_to(folder)): f.read_bytes().decode(errors="replace") for f in found}
 
 
+def test_the_first_time_it_gets_what_it_needs(trial, monkeypatch, tmp_path):
+    """in there is no network, and a Kriter without its models can't find anything in a drawing"""
+    done, fitting = [], [False, True]
+    monkeypatch.setattr(sandbox, "HELPER", tmp_path / "helper")
+    monkeypatch.setattr(sandbox, "MODELS", tmp_path / "models")
+    monkeypatch.setattr(trial.build, "fits", lambda folder: fitting.pop(0))
+    monkeypatch.setattr(trial.build, "build", lambda folder: done.append(folder.name))
+    monkeypatch.setattr(trial.models, "fetch", lambda: done.append(trial.models.folder().name))
+    monkeypatch.setenv("KRITER_MODELS", "somewhere else")
+    trial.prepare()
+    assert done == ["helper", "models"]
+    trial.prepare()
+    assert done == ["helper", "models", "models"], "the models are only looked at again"
+
+
+def test_it_needs_one_program_more(monkeypatch):
+    """the one that closes its Krita off from everything else"""
+    monkeypatch.setattr(install.shutil, "which", lambda name: name not in ("uv", "bwrap"))
+    assert install.problem().endswith("sudo pacman -S --needed uv")
+    assert install.problem({"bwrap": "bubblewrap"}).endswith("sudo pacman -S --needed uv bubblewrap")
+
+
 @pytest.mark.parametrize("linked", ["", "pykrita", "sessions", "brushes"])
 def test_it_only_reads_your_folders(trial, tmp_path, linked):
     """many people keep them elsewhere and only have links in their home folder"""

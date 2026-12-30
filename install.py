@@ -43,13 +43,13 @@ NO_PROGRAMS = (
 NO_CODEX = "Kriter thinks with Codex, and I can't find it. Install it and run `codex login`."
 
 
-def problem():
-    """why it can't be installed here"""
+def problem(more=None):
+    """why it can't be installed here. more: programs that are needed as well, and their packages"""
     if os.getuid() == 0:
         return NO_ROOT
     if not build.KRITA.exists() or not build.UI.exists():
         return NO_KRITA
-    if packages := [package for program, package in PROGRAMS.items() if not shutil.which(program)]:
+    if packages := [package for name, package in (PROGRAMS | (more or {})).items() if not shutil.which(name)]:
         return NO_PROGRAMS.format(" ".join(packages))
     return ""
 
@@ -69,6 +69,14 @@ def delete(what):
         what.unlink(missing_ok=True)
 
 
+def python(project, env, *how):
+    """a Python of its own for this folder, with nothing of another one that may be in use here. Returns the
+    variables that go with it"""
+    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME")} | env
+    subprocess.run(["uv", "sync", "--frozen", "--no-dev", *how], cwd=project, env=env, check=True)
+    return env
+
+
 def prepare(new):
     """everything that takes long or can go wrong. What you have now stays as it is, and models that were
     fetched the last time, before something went wrong, don't have to come again"""
@@ -84,10 +92,8 @@ def prepare(new):
         build.build(new / "helper")
 
     print("Setting up Kriter's own Python", flush=True)
-    env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME")}
-    env |= {"UV_PROJECT_ENVIRONMENT": str(new / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
-    env |= {"UV_PYTHON_PREFERENCE": "only-managed"}
-    subprocess.run(["uv", "sync", "--frozen", "--no-dev"], cwd=new / "source", env=env, check=True)
+    env = {"UV_PROJECT_ENVIRONMENT": str(new / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
+    env = python(new / "source", env | {"UV_PYTHON_PREFERENCE": "only-managed"})
 
     env |= {"PYTHONPATH": str(new / "worker"), "PYTHONDONTWRITEBYTECODE": "1"}
     env |= {"KRITER_MODELS": str(new / "models")}

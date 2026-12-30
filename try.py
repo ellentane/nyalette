@@ -11,6 +11,9 @@ gets what you ask for and a picture of the drawing. When you ask for a painting,
 with your codex gets a description of it, and also the drawing if the painting is to follow it.
 
 What you save there is still in the folder that it names at the end.
+
+The first time it gets what it needs, about 700 MB, and builds a small library for your Krita. That takes
+about a minute. None of it is installed. It lies in this folder, in ~/.cache/kriter and in the cache of uv.
 """
 
 import argparse
@@ -28,17 +31,25 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PYTHON = HERE / ".venv/bin/python"
-if Path(sys.prefix) != HERE / ".venv":
-    if not PYTHON.exists():
-        sys.exit(f"First run `uv sync` in {HERE}.")
-    os.execv(PYTHON, [str(PYTHON), *sys.argv])
 sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker"), str(HERE / "helper")]
+import install  # noqa: E402  it needs nothing but the Python that is there anyway
+
+if Path(sys.prefix) != HERE / ".venv":
+    if why := install.problem({"bwrap": "bubblewrap"}) or ("" if shutil.which("codex") else install.NO_CODEX):
+        sys.exit(why)
+    if not PYTHON.exists():
+        print("Setting up Kriter's own Python", flush=True)
+    try:  # inexact: whoever works on Kriter has more in there
+        install.python(HERE, {}, "--inexact", *["--quiet"] * PYTHON.exists())
+    except subprocess.CalledProcessError as e:
+        sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
+    os.execv(PYTHON, [str(PYTHON), *sys.argv])
 
 import build  # noqa: E402
-import install  # noqa: E402
 import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
+from kriter_worker import models  # noqa: E402
 from kriter_worker.pictures import source  # noqa: E402
 
 YOURS = Path.home()
@@ -46,6 +57,15 @@ KEPT = YOURS / ".cache/kriter/try"
 # so that it looks like the Krita you know
 LIKE_YOURS = "LANG", "LC_NUMERIC", "LC_TIME", "QT_QPA_PLATFORMTHEME", "XDG_CURRENT_DESKTOP", "QT_SCALE_FACTOR"
 LOOKS = ".config/kdeglobals", ".config/fontconfig", ".local/share/fonts", ".local/share/color-schemes"
+
+
+def prepare():
+    """what the first trial needs, and what doesn't fit any more after an update"""
+    os.environ["KRITER_MODELS"] = str(sandbox.MODELS)
+    with build.alone():
+        if not build.fits(sandbox.HELPER):
+            build.build(sandbox.HELPER)
+        models.fetch()
 
 
 def settings():
@@ -63,10 +83,10 @@ def furnish(home, driver):
     """a home folder in which Kriter is installed"""
     yours, share = install.plugins().parent, home / ".local/share/krita"
     share.mkdir(parents=True)
-    all_of_it = (yours if yours.exists() else sandbox.template()).iterdir()
-    needed = [x for x in all_of_it if x.name not in ("pykrita", "sessions") and x.exists()]
-    # -H: some of it may be links, and then this has to be a copy of what is behind them
-    subprocess.run(["cp", "-rH", "--reflink=auto", *needed, share], check=True)
+    all_of_it = yours.iterdir() if yours.exists() else ()  # somebody who has never opened Krita
+    if needed := [x for x in all_of_it if x.name not in ("pykrita", "sessions") and x.exists()]:
+        # -H: some of it may be links, and then this has to be a copy of what is behind them
+        subprocess.run(["cp", "-rH", "--reflink=auto", *needed, share], check=True)
     (home / ".config").mkdir()
     more = "enable_kriter_test=true\n" if driver else ""
     (home / ".config/kritarc").write_bytes((settings() + more).encode(errors="surrogateescape"))
@@ -155,8 +175,12 @@ def main():
         sys.exit(f"There is no drawing {drawing}.")
     if not desktop().exists():
         sys.exit("This needs a Wayland desktop to show a window on.")
-    if not build.fits(sandbox.HELPER):
-        sys.exit(f"First build the helper: python3 {HERE}/helper/build.py {sandbox.HELPER}")
+    try:
+        prepare()
+    except KeyboardInterrupt:
+        sys.exit("\nStopped.")
+    except (OSError, subprocess.CalledProcessError) as e:
+        sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
     signal.signal(signal.SIGHUP, signal.SIG_IGN)  # Krita stays open if you close this terminal
     tidy_up()
     print("Opening a Krita of its own, which takes a few seconds. Close it when you are done.", flush=True)
