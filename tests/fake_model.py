@@ -27,7 +27,8 @@ class FakeModel:
 
     def __init__(self, answers, pause=0.0, picture=None):
         """picture: what a request for one gets, red green blue, or (status, body). It takes `pause` s"""
-        self.answers, self.pause, self.picture = answers, pause, picture
+        self.answers = answers if callable(answers) else list(answers)  # it takes them out one by one
+        self.pause, self.picture = pause, picture
         self.asked = []  # what was sent
         self.wanted = []  # the requests for pictures: (address, headers, fields, the picture that came along)
         self.cut = 0  # how often the other side hung up in the middle of an answer

@@ -40,7 +40,10 @@ NO_KRITA = (
 NO_PROGRAMS = (
     "Something that Kriter is built with is missing. Install it first:\n\n    sudo pacman -S --needed {}"
 )
-NO_CODEX = "Kriter thinks with Codex, and I can't find it. Install it and run `codex login`."
+NOBODY = (
+    "Kriter thinks with Codex or Claude Code, and I can't find either of them. Install one and sign in: run "
+    "`codex login`, or `claude`."
+)
 
 
 def problem(more=None):
@@ -52,6 +55,15 @@ def problem(more=None):
     if packages := [package for name, package in (PROGRAMS | (more or {})).items() if not shutil.which(name)]:
         return NO_PROGRAMS.format(" ".join(packages))
     return ""
+
+
+def assistants():
+    """who can think for it"""
+    return [x for x in ("codex", "claude") if shutil.which(x)]
+
+
+def nobody_thinks():
+    return "" if assistants() else NOBODY
 
 
 # ---- getting everything ready, beside a Kriter that may be there already
@@ -240,8 +252,8 @@ def main():
             print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
         return
     print("\nKriter is in your Krita. Its panel comes by itself when you open a drawing.")
-    if not shutil.which("codex"):
-        print(NO_CODEX)
+    if why := nobody_thinks():
+        print(why)
     print(f"To take it out again:  python3 {DATA / 'source/install.py'} --remove")
 
 

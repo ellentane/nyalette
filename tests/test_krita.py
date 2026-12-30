@@ -24,7 +24,7 @@ import sandbox
 import scene
 from desktop import Desktop, missing
 from fake_model import FakeModel
-from relay import ENV, Relay
+from relay import Relay
 from script import plan
 
 JOBS = Path(__file__).parent / "krita"
@@ -245,6 +245,8 @@ def test_without_the_helper(case, name):
 def test_the_line_to_the_worker(tmp_path):
     r = run("link", tmp_path, drawing=scene.make("flower"))
     assert r.row("noise")["said"] == [{"what": "done"}]
+    [start] = r.row("start")["said"]
+    assert start["args"] == ["codex"] and "/home/test/.local/bin" in start["path"], start
     paint = r.row("paint")
     assert paint["said"] == [{"what": "done", "picture": [197, 197, 197, 255]}]
     assert paint["names"][-1] == "From outside"
@@ -262,17 +264,19 @@ def test_the_line_to_the_worker(tmp_path):
     assert r.row("yours")["differences"] == []
 
 
+BEE = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
+COPY_AND_LOOK = [plan("I copied the bee.", ("copy", BEE)), plan("It is a flower with a bee.")]
+
+
 @pytest.mark.skipif(not shutil.which("codex"), reason="this computer has no codex")
 def test_the_whole_way_with_codex(tmp_path, home):
-    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
-    answers = [plan("I copied the bee.", ("copy", bee)), plan("It is a flower with a bee.")]
-    model = FakeModel(answers, pause=0.02)
+    model = FakeModel(COPY_AND_LOOK, pause=0.02)
     (tmp_path / "codex").mkdir()
     (tmp_path / "codex/config.toml").write_text(model.settings())
     asks = json.dumps([["copy the bee", "keep"], ["what is it?", ""]])
     with Relay(home, env={"CODEX_HOME": str(tmp_path / "codex")}) as relay:
-        r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env=ENV | {"REQUESTS": asks})
-    assert relay.started == [["app-server", "--disable", "plugins"]]
+        r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env={"REQUESTS": asks})
+    assert relay.started == [["codex", "app-server", "--disable", "plugins"]]
     assert not list(tmp_path.glob("codex/.tmp/plugins*"))  # it would have looked for them on GitHub
     copy, question = r.row("copy the bee"), r.row("what is it?")
     assert copy["problems"] == question["problems"] == []
@@ -286,6 +290,30 @@ def test_the_whole_way_with_codex(tmp_path, home):
     assert picture.size == (1568, 1176)
     drawing = Image.fromarray(scene.flat(scene.read(scene.make("flower")))[..., :3]).resize(picture.size)
     assert np.abs(np.asarray(picture, int) - np.asarray(drawing, int)).mean() < 0.5
+
+
+@pytest.mark.skipif(not shutil.which("claude"), reason="this computer has no claude")
+def test_the_whole_way_with_claude(tmp_path, home):
+    model = FakeModel(COPY_AND_LOOK, pause=0.02)
+    settings = home / ".local/share/kriter/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"thinks_with": "claude"}))
+    asks = json.dumps([["copy the bee", "keep"], ["what is it?", ""]])
+    (tmp_path / "yours").mkdir()
+    with Relay(home, env=model.for_claude() | {"HOME": str(tmp_path / "yours")}) as relay:
+        r = run("whole", tmp_path, drawing=scene.make("flower"), keep_home=home, env={"REQUESTS": asks})
+        ended = [p.poll() is not None for p in relay.running]
+    copy, question = r.row("copy the bee"), r.row("what is it?")
+    assert copy["problems"] == question["problems"] == []
+    assert copy["state"] == "showing" and copy["layers"][-1] == "Copy of bee"
+    assert question["state"] == "idle" and "It is a flower with a bee." in question["reads"]
+    assert [x[0] for x in relay.started] == ["claude", "claude"], "each question has one of its own"
+    assert ended == [True, True], "it stays when the question is over"
+    [first, second] = [json.dumps(x["messages"]) for x in model.asked]
+    assert "They ask: copy the bee" in first and '"media_type": "image/png"' in first
+    assert "They asked: copy the bee" in second
+    log = [json.loads(x) for x in (settings.parent / "log/requests.jsonl").read_text().splitlines()]
+    assert [x["model"] for x in log if x["what"] == "answered"] == ["claude-opus-5-6"] * 2
 
 
 STAGES = "idle", "thinking", "saving", "working", "showing", "keeping", "in the edit"
@@ -316,9 +344,8 @@ def test_on_a_desktop_with_a_mouse(tmp_path):
 
 @pytest.mark.skipif(bool(missing()), reason=f"this computer has no {' and no '.join(missing())}")
 def test_trying_it_without_installing(tmp_path, monkeypatch):
-    bee = {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325], "places": [{"by": [0.1, 0.5]}]}
     house = {"picture": "a house on a hill", "layer": "House", "alone": False, "finish": "rough"}
-    answers = [plan("I copied the bee.", ("copy", bee)), plan("I painted it.", ("speedpaint", house))]
+    answers = [plan("I copied the bee.", ("copy", BEE)), plan("I painted it.", ("speedpaint", house))]
     model, out = FakeModel(answers, pause=0.02, picture=scene.house()[0]), tmp_path / "out"
     (tmp_path / "codex").mkdir()
     (tmp_path / "codex/config.toml").write_text(model.settings())
@@ -332,7 +359,7 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     with Desktop() as desktop, desktop.serving(out):
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(desktop.runtime))
         monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
-        ended = trial.session(scene.make("flower"), out, job)
+        ended = trial.session(scene.make("flower"), out, driver=job)
     rows = {r["what"]: r for r in map(json.loads, (out / "log.jsonl").read_text().splitlines())}
     assert ended == 0 and not any(r.get("error") for r in rows.values()), rows
     assert rows["start"]["seen"] and rows["start"]["helper"] == "", rows["start"]

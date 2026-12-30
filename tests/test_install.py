@@ -18,7 +18,7 @@ import sandbox
 import scene
 from fake_model import FakeModel
 from kriter_worker import models
-from relay import ENV, Relay
+from relay import Relay
 from script import plan
 from test_build import pack
 
@@ -226,7 +226,7 @@ def test_an_installed_kriter_works(downloaded, tmp_path):
             drawing=scene.make("flower"),
             keep_home=home.folder,
             installed=True,
-            env=ENV | {"REQUESTS": asks, "WORKER": "installed"},
+            env={"REQUESTS": asks, "WORKER": "installed"},
         )
     assert r.ok, f"{r.why}\n{r.tail()}"
     [start], [copy] = [[x for x in r.rows if x["what"] == what] for what in ("start", "copy the bee")]

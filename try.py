@@ -4,9 +4,10 @@
 
     python3 try.py                      with a small drawing that is made for this
     python3 try.py ~/Pictures/cat.kra   with a copy of yours
+    python3 try.py --with claude        if you have both codex and claude. Without this it is codex
 
 This opens a Krita of its own, with copies of your brushes and settings. It has no network and sees neither
-your files nor a Krita that is already open. Only codex runs outside of it, the same as in your terminal. It
+your files nor a Krita that is already open. Only codex or claude runs outside of it, with your sign-in. It
 gets what you ask for and a picture of the drawing. When you ask for a painting, the image model that comes
 with your codex gets a description of it, and also the drawing if the painting is to follow it.
 
@@ -20,6 +21,7 @@ import argparse
 import contextlib
 import fcntl
 import itertools
+import json
 import os
 import shutil
 import signal
@@ -35,7 +37,7 @@ sys.path[:0] = [str(HERE / "tests"), str(HERE / "worker"), str(HERE / "helper")]
 import install  # noqa: E402  it needs nothing but the Python that is there anyway
 
 if Path(sys.prefix) != HERE / ".venv":
-    if why := install.problem({"bwrap": "bubblewrap"}) or ("" if shutil.which("codex") else install.NO_CODEX):
+    if why := install.problem({"bwrap": "bubblewrap"}) or install.nobody_thinks():
         sys.exit(why)
     if not PYTHON.exists():
         print("Setting up Kriter's own Python", flush=True)
@@ -50,7 +52,7 @@ import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
 from kriter_worker import models  # noqa: E402
-from kriter_worker.pictures import source  # noqa: E402
+from kriter_worker.pictures import codex_settings, source  # noqa: E402
 
 YOURS = Path.home()
 KEPT = YOURS / ".cache/kriter/try"
@@ -135,9 +137,10 @@ def tidy_up():
             tidy(out.parent, out.readlink(), crashed=True)
 
 
-def session(drawing, out, driver=None):
+def session(drawing, out, thinks="", driver=None):
     """one Krita, from its start until somebody closes it. out: a new folder for what will be left of it.
-    driver: settings for a test that sits inside. Returns how Krita ended"""
+    thinks: codex or claude, or else the first that is there. driver: settings for a test that sits inside.
+    Returns how Krita ended"""
     out.mkdir(parents=True, mode=0o700)
     mine = out / drawing.name
     shutil.copyfile(drawing, mine)
@@ -149,10 +152,14 @@ def session(drawing, out, driver=None):
     (home / "out").symlink_to(out)
     try:
         furnish(home, bool(driver))
-        env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | relay.ENV | (driver or {})
+        url, key = source({}, codex_settings())
+        pictures = relay.on_this_computer(url)
+        yours = {"thinks_with": thinks} | ({"pictures": url, "pictures_key": key} if pictures else {})
+        (home / ".local/share/kriter/settings.json").write_text(json.dumps(yours))
+        env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | (driver or {})
         also = [(YOURS / x, f"/home/test/{x}") for x in LOOKS if (YOURS / x).exists()]
         krita = ["/usr/bin/krita", "--nosplash", f"/home/out/{mine.name}"]
-        if pictures := relay.image_model(source):
+        if pictures:
             krita = [str(HERE / "tests/bin/with-pictures"), str(pictures[1]), *krita]
         krita = [*sandbox.command(home, out, env, desktop(), also), *krita]
         with relay.Relay(home, pictures=pictures), open(out / "krita.log", "wb") as log:
@@ -170,7 +177,8 @@ def session(drawing, out, driver=None):
 def main():
     words = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     words.add_argument("drawing", nargs="?", type=Path, help="a drawing of yours; it is copied")
-    drawing = words.parse_args().drawing
+    words.add_argument("--with", dest="thinks", choices=install.assistants(), default="", help="who thinks")
+    drawing, thinks = (yours := words.parse_args()).drawing, yours.thinks
     if drawing and not drawing.is_file():
         sys.exit(f"There is no drawing {drawing}.")
     if not desktop().exists():
@@ -185,7 +193,7 @@ def main():
     tidy_up()
     print("Opening a Krita of its own, which takes a few seconds. Close it when you are done.", flush=True)
     out = KEPT / f"{datetime.now():%Y-%m-%d %H.%M.%S}"
-    ended = session(drawing.resolve() if drawing else scene.make("flower"), out)
+    ended = session(drawing.resolve() if drawing else scene.make("flower"), out, thinks)
     with contextlib.suppress(OSError):  # there may be no terminal any more
         print(
             "Closed." if ended == 0 else f"Krita ended with {ended}. That is a mistake in Kriter, not yours."

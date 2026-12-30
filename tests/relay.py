@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What a throwaway Krita needs from out here, where the network and your sign-in are: codex, and an image
-model if codex knows one on this computer. Their other ends in there are bin/codex and bin/with-pictures."""
+"""What a throwaway Krita needs from out here, where the network and your sign-in are: codex and claude, and
+an image model if there is one on this computer. Their other ends in there are bin/assistant and
+bin/with-pictures."""
 
 import contextlib
 import json
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
 import threading
-import tomllib
 import urllib.parse
-from pathlib import Path
 
 import sandbox
 
-ENV = {"PATH": f"{sandbox.REPO}/tests/bin:/usr/bin:/bin"}  # for the Krita that uses it
-STARTS = ["app-server"], ["app-server", "--disable", "plugins"]  # nothing else is started for it
+STARTS = ["app-server"], ["app-server", "--disable", "plugins"]  # nothing else is started for codex
 
 
-def image_model(source, env=os.environ):
-    """where the pictures for a painting come from, as (host, port), if that is on this computer. source: the
-    worker's own way to find out"""
-    file = Path(env.get("CODEX_HOME") or Path.home() / ".codex") / "config.toml"
-    url = urllib.parse.urlsplit(source({}, tomllib.loads(file.read_text()))[0] if file.exists() else "")
+def on_this_computer(address):
+    """host and port, or nothing if it is somewhere else"""
+    url = urllib.parse.urlsplit(address)
     here = url.scheme == "http" and url.hostname in ("127.0.0.1", "localhost", "::1")
     return (url.hostname, url.port or 80) if here else None
 
@@ -43,14 +40,32 @@ def join(a, b):
         threading.Thread(target=pass_on, args=ends, daemon=True).start()
 
 
+def for_claude(options):
+    """is it how Kriter starts it? Only the rules, the shape of answers, the model and the effort are free"""
+    from kriter_worker import claude  # not above, because bin/with-pictures has only the Python of the system
+
+    free = "--system-prompt", "--json-schema", "--model", "--effort"
+    try:
+        rules, shape, model, effort = (options[options.index(x) + 1] for x in free)
+        return options == claude.options(rules, json.loads(shape), model, effort)
+    except (ValueError, IndexError):
+        return False
+
+
 class Relay:
-    def __init__(self, home, program="codex", env=None, pictures=None):
-        """home: the home folder of that Krita. env: more for codex, like a CODEX_HOME for tests. pictures:
-        host and port of an image model"""
-        self.program, self.env = program, os.environ | (env or {})
+    def __init__(self, home, env=None, pictures=None):
+        """home: the home folder of that Krita. env: more for the assistants, like a CODEX_HOME for tests.
+        pictures: host and port of an image model"""
+        self.env = os.environ | (env or {})
         self.empty = tempfile.TemporaryDirectory(prefix="codex-")
         self.running, self.started, self.pictures = [], [], pictures
-        self.lines = [self._listen(home / "codex", self._codex)]
+        self.lines, there = [], home / ".local/bin"
+        there.mkdir(parents=True, exist_ok=True)
+        for name, start in (("codex", self._codex), ("claude", self._claude)):
+            if shutil.which(name):  # in there it is only found if there is one out here
+                (there / name).unlink(missing_ok=True)
+                (there / name).symlink_to(sandbox.REPO / "tests/bin/assistant")
+                self.lines.append(self._listen(home / name, self._first(start)))
         if pictures:
             self.lines.append(self._listen(home / "pictures", self._pictures))
 
@@ -67,17 +82,51 @@ class Relay:
         threading.Thread(target=serve, daemon=True).start()
         return line
 
-    def _codex(self, there):
-        with there:
+    def _first(self, start):
+        """the first line says how it is started. What follows is for the assistant"""
+
+        def answer(there):
             line = b""
-            while not line.endswith(b"\n") and (byte := there.recv(1)):  # what follows is for codex
+            while not line.endswith(b"\n") and (byte := there.recv(1)):
                 line += byte
-            options = json.loads(line or "[]")
-            if options in STARTS:
-                self.started.append(options)
-                command = [self.program, *options]
-                p = subprocess.Popen(command, stdin=there, stdout=there, cwd=self.empty.name, env=self.env)
-                self.running.append(p)
+            with there:
+                start(there, json.loads(line or "[]"))
+
+        return answer
+
+    def _run(self, *command, **how):
+        self.started.append(list(command))
+        self.running.append(subprocess.Popen(command, **how))
+        return self.running[-1]
+
+    def _codex(self, there, options):
+        if options in STARTS:
+            self._run("codex", *options, stdin=there, stdout=there, cwd=self.empty.name, env=self.env)
+
+    def _claude(self, there, options):
+        from kriter_worker import claude
+
+        if not for_claude(options):
+            return
+        # pipes of its own: it switches its ends to not waiting, and at the shared one we have to wait
+        how = {"stdin": subprocess.PIPE, "stdout": subprocess.PIPE, "cwd": claude.FOLDER, "bufsize": 0}
+        line, p = there.dup(), self._run("claude", *options, env=self.env | claude.QUIET, **how)
+
+        def hear():
+            """when nobody in there listens any more, it would still think its answer through"""
+            with contextlib.suppress(OSError):
+                while data := line.recv(1 << 16):
+                    p.stdin.write(data)
+            p.terminate()
+
+        def say():
+            with line, contextlib.suppress(OSError):
+                while data := p.stdout.read(1 << 16):
+                    line.sendall(data)
+                line.shutdown(socket.SHUT_RDWR)
+
+        for f in (hear, say):
+            threading.Thread(target=f, daemon=True).start()
 
     def _pictures(self, there):
         try:

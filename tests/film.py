@@ -26,10 +26,10 @@ from PIL import Image, ImageDraw, ImageFont
 
 import sandbox
 from fake_model import FakeModel
-from relay import ENV, Relay, image_model
+from relay import Relay, on_this_computer
 
 sys.path.insert(0, str(sandbox.REPO / "worker"))
-from kriter_worker.pictures import source
+from kriter_worker.pictures import codex_settings, source
 
 EXAMPLES = sandbox.REPO / "docs/examples"
 BACK, WORDS, DIM, PINK = (27, 25, 31), (244, 238, 246), (128, 120, 134), (226, 112, 214)
@@ -117,7 +117,7 @@ FILMS = {
 # ---- record
 def record(film, out, *, live, answer, picture, timeout):
     home, model = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE)), None
-    env = ENV | {"ACTS": json.dumps(film["acts"]), "SCREEN": film["screen"], "ACTIVE": film.get("active", "")}
+    env = {"ACTS": json.dumps(film["acts"]), "SCREEN": film["screen"], "ACTIVE": film.get("active", "")}
     env |= {"XCURSOR_THEME": "breeze_cursors", "XCURSOR_SIZE": str(24 * SHARP), "QT_SCALE_FACTOR": str(SHARP)}
     screen = "x".join(str(int(n) * SHARP) for n in film["screen"].split("x")[:2])
     try:
@@ -126,7 +126,7 @@ def record(film, out, *, live, answer, picture, timeout):
             (home / "model").mkdir()
             (home / "model/config.toml").write_text(model.settings())
         there = {"CODEX_HOME": str(home / "model")} if model else {}
-        pictures = image_model(source, os.environ | there)
+        pictures = on_this_computer(source({}, codex_settings(os.environ | there))[0])
         env |= {"PICTURES": str(pictures[1])} if pictures else {}
         with Relay(home, env=there, pictures=pictures):
             job, drawing = sandbox.REPO / "tests/krita/job_film.py", EXAMPLES / film["drawing"]
