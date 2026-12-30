@@ -69,12 +69,12 @@ These are the words as they were typed, and the pictures as they came out. All o
 
 | | |
 |---:|:---|
-| **21 of 22** | requests were right at the first go, asked live in a real Krita with Claude. In the last one the mast of a boat stayed, which is [repaired](docs/story.md#the-boat). A script decides that from the layers of each drawing, not a person and not a model |
-| **0.1 s** | until you see that it has begun, and **20 s** until half of the results are there. You go on drawing meanwhile |
-| **1 × Ctrl+Z** | takes back all of an edit, even a painting with 4,210 strokes |
+| **21&nbsp;of&nbsp;22** | requests were right at the first go, asked live in a real Krita with Claude. In the last one the mast of a boat stayed, which is [repaired](docs/story.md#the-boat). A script decides that from the layers of each drawing, not a person and not a model |
+| **0.1&nbsp;s** | until you see that it has begun, and **20 s** until half of the results are there. You go on drawing meanwhile |
+| **1&nbsp;×&nbsp;Ctrl+Z** | takes back all of an edit, even a painting with 4,210 strokes |
 | **600** | random edits in a row, with somebody painting in between, left no wrong pixel |
-| **0.15 s** | is the longest that the pen had to wait, on an A4 page with 600 dpi. With the processor held at 2.3 GHz it was 0.36 s |
-| **6 cents** | is what a request costs on average with Claude Opus 5.6, at API prices. With Codex it is about 1 cent, and a painting about 10. If you have a plan there, it counts towards your quota instead |
+| **0.15&nbsp;s** | is the longest that the pen had to wait, on an A4 page with 600 dpi. With the processor held at 2.3 GHz it was 0.36 s |
+| **6&nbsp;cents** | is what a request costs on average with Claude Opus 5.6, at API prices. With Codex it is about 1 cent, and a painting about 10. If you have a plan there, it counts towards your quota instead |
 | **1,164** | tests, and 154 of them run in a real Krita |
 
 [Testing](docs/testing.md) tells how each of these was measured, and what they don't prove.
