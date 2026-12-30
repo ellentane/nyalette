@@ -18,7 +18,6 @@ from .edges import Edge, exact
 from .fill import fill
 from .pixels import (
     LEAST,
-    NewColour,
     Placing,
     filled,
     kept_inside,
@@ -31,6 +30,7 @@ from .pixels import (
     stretch,
 )
 from .pixels import colour as colour_of
+from .recolour import NewColour
 from .speedpaint import FINISH, Painter
 from .talk import Steps
 
