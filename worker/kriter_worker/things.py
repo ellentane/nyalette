@@ -239,6 +239,8 @@ def look(guide, eye, check=lambda: None, under=None, alone=False) -> Scene:
     bare, colour = (None, None) if under is None else paper(guide, under, shape, alone)
     if bare is not None:
         count = standing_on(bare, number, count)
+        if all(bare[number == i].mean() > 0.6 for i in range(1, count + 1)):
+            raise ValueError("the picture that was made for it shows nothing but empty paper")
     much = detail(rgb, shape)
     y, x = np.mgrid[: shape[0], : shape[1]]
     middle = np.exp(-(((x / shape[1] - 0.5) / 0.33) ** 2 + ((y / shape[0] - 0.5) / 0.36) ** 2) / 2)

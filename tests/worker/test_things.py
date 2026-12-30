@@ -120,6 +120,13 @@ def test_a_picture_that_says_where_it_is_empty():
         assert np.abs(colour - 255).max() < 2
 
 
+def test_a_picture_of_nothing(real_eye):
+    white = np.full((H, W, 3), 255, np.uint8)
+    for picture, alone in ((white, False), (white, True), (np.dstack([white, white[..., 0] * 0]), False)):
+        with pytest.raises(ValueError, match="nothing but empty paper"):
+            things.look(picture, real_eye, under=white, alone=alone)
+
+
 def test_nothing_is_meant_to_be_around_it():
     guide, number = scene.balloon(paper=(240, 240, 240))
     blue = np.full_like(guide, (90, 120, 160))
