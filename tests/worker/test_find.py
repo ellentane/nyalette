@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy import ndimage as ndi
 
 import scene
 from kriter_worker import find
@@ -92,6 +93,22 @@ def test_the_ground_of_the_whole_page(ends):
     found, _ = find.strokes_of(alpha(ink), inside(200, 140, 170, 120), (30, 20, 370, 260))
     assert found[alpha(ball) > 0].all()
     assert not found[:, :25].any() and not found[:, 375:].any()
+
+
+@pytest.mark.parametrize("wide", [3, 6, 12])
+def test_a_hair_of_the_edge_that_hangs_on_a_line(wide):
+    """the outline is a little too tight. What it misses of the edge isn't a piece of its own, because a line
+    that stays holds it"""
+    ink, ball, line = paper(), paper(), paper()
+    for layer in (ink, ball):
+        scene.stroke(layer, scene.ring(200, 150, 60, 60), 7, closed=True)
+    for layer in (ink, line):
+        scene.stroke(layer, [(10, 170), (150, 170)], wide, taper=False)
+        scene.stroke(layer, [(250, 170), (390, 170)], wide, taper=False)
+    found, _ = find.strokes_of(alpha(ink), inside(200, 150, 61.5, 61.5), (136, 86, 264, 214))
+    beside = ndi.binary_dilation(alpha(line) > 0, iterations=2)
+    assert not ((alpha(ink) > 0) & ~found & ~beside).any(), "there is a hair"
+    assert not found[:, :130].any() and not found[:, 270:].any()
 
 
 @pytest.mark.parametrize("tight", [0, 2])

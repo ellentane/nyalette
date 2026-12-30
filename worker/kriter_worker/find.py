@@ -438,8 +438,9 @@ def strokes_of(
     chosen |= on(its_own(box, out, body))
     out[:] = False
 
-    rest = ~chosen & ~leave[stroke] & ~other
+    rest, at = ~chosen & ~leave[stroke] & ~other, part_of(mask, 8)
     out.ravel()[ink[rest]] = True
+    out[at] &= ~ndi.binary_opening(out[at], EIGHT)  # a hair of its edge may hang on something that stays
     crumb, crumbs = ndi.label(out, EIGHT)
     crumb = on(crumb)
     beside = amount(rest & on(wider(mask, 5)), crumb, crumbs)
