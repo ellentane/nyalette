@@ -15,7 +15,7 @@ from PyQt6 import sip
 
 from krita import Document
 
-from .elf import build_number
+from .elf import build_number, checksum
 
 DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "kriter"
 FOLDER, STATE = DATA / "helper", DATA / "state"
@@ -206,7 +206,10 @@ class Helper:
             self.why = UPDATED
             return
         try:
-            library = ctypes.CDLL(str(self.folder / "kriter-helper.so"))
+            file = self.folder / "kriter-helper.so"
+            if checksum(file) != about.get("sha256"):
+                raise OSError("the file is damaged")
+            library = ctypes.CDLL(str(file))
             for name, arguments in FUNCTIONS.items():
                 getattr(library, name).argtypes = arguments
         except (OSError, AttributeError) as e:  # a function is missing on one of the two sides

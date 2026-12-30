@@ -80,8 +80,20 @@ def test_it_is_built_only_when_it_has_to(cache, tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(build, "build_number", lambda _: "another Krita")
         assert not build.fits(out)
+    (out / "kriter-helper.so").write_text("the lib")
+    assert not build.fits(out), "it is damaged"
     (out / "kriter-helper.so").unlink()
     assert not build.fits(out)
+
+
+def test_krita_is_updated_while_it_is_built(cache, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+    build.build(out)
+    was, numbers = {f.name: f.read_bytes() for f in out.iterdir()}, iter(["one Krita", "the next one"])
+    monkeypatch.setattr(build, "build_number", lambda _: next(numbers))
+    with pytest.raises(OSError, match="Krita was updated"):
+        build.build(out)
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == was
 
 
 def test_only_the_headers_are_fetched_and_only_once(cache, tmp_path, monkeypatch):

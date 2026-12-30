@@ -74,6 +74,19 @@ def it_was_updated_while_it_is_open(t):
 
 
 @case
+def it_is_damaged(t):
+    """a power cut can do that. Its end isn't needed to load it, so Krita wouldn't notice"""
+    folder = OUT / "damaged"
+    folder.mkdir()
+    shutil.copy(FOLDER / "right.json", folder / "kriter-helper.json")
+    whole = (FOLDER / "kriter-helper.so").read_bytes()
+    (folder / "kriter-helper.so").write_bytes(whole[:-1000] + bytes(1000))
+    damaged = Helper(folder, OUT / "state")
+    t.check(not damaged.on and damaged.why == helper.UPDATED, f"it is used: {damaged.why}")
+    yield 1
+
+
+@case
 def what_is_on_offer_stays(t):
     """in every window and drawing it is there as soon as nothing goes on without it"""
     second = app.openWindow()

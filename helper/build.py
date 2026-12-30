@@ -39,7 +39,7 @@ PACKAGES = {
     },
 }
 sys.path.insert(0, str(HERE.parent / "kriter"))
-from elf import build_number  # noqa: E402
+from elf import build_number, checksum  # noqa: E402
 
 
 def krita_version():
@@ -61,9 +61,9 @@ def wanted():
 def fits(folder):
     try:
         about = json.loads((folder / "kriter-helper.json").read_text())
-    except (OSError, ValueError):
+        return about == about | wanted() | {"sha256": checksum(folder / "kriter-helper.so")}
+    except (OSError, ValueError, TypeError):
         return False
-    return about.items() >= wanted().items() and (folder / "kriter-helper.so").exists()
 
 
 def git(*what):
@@ -105,6 +105,7 @@ def at_once():
 def build(out):
     """from scratch every time, so that nothing slips in that was compiled for another Krita"""
     CACHE.mkdir(parents=True, exist_ok=True)
+    made_for = wanted()
     version = krita_version()
     source = fetched(version)
     with tempfile.TemporaryDirectory(prefix="build-", dir=CACHE) as folder:
@@ -118,14 +119,17 @@ def build(out):
         options = [f"-DKRITA_SOURCE={source}", f"-DEXTRA_HEADERS={';'.join(headers)}", "--log-level=WARNING"]
         subprocess.run(["cmake", "-S", HERE, "-B", folder / "build", *ninja, *options], check=True)
         subprocess.run(["cmake", "--build", folder / "build", "--parallel", str(at_once())], check=True)
+        if wanted() != made_for:
+            raise OSError("Krita was updated while the helper was being built for the one before.")
         out.mkdir(parents=True, exist_ok=True)
-        about = out / "kriter-helper.json"
-        about.unlink(missing_ok=True)  # until everything is in its place it doesn't count
-        # a new file instead of an overwritten one: a Krita that is open goes on using the old one
+        # a new file instead of an overwritten one: a Krita that is open goes on using the old one. As long as
+        # only one of the two is in its place, the checksum doesn't fit
         new = out / "kriter-helper.new"
         shutil.copy(folder / "build/kriter-helper.so", new)
+        about = {"krita": version, **made_for, "sha256": checksum(new)}
         new.rename(out / "kriter-helper.so")
-        about.write_text(json.dumps({"krita": version, **wanted()}, indent=1) + "\n")
+        new.write_text(json.dumps(about, indent=1) + "\n")
+        new.rename(out / "kriter-helper.json")
 
 
 def main():
