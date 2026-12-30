@@ -296,3 +296,20 @@ def test_the_layer_alone_shows_something_else(eye):
     changed = (krita.work["Painting"].rgba != krita.start["Painting"].rgba).any(-1)
     assert not changed[:, :350].any() and not changed[:, 700:].any()
     assert (np.abs(krita.work["Painting"].rgba.astype(int) - right).max(-1) > 24)[:380].sum() < 1000
+
+
+def test_a_bubble_in_front_of_it_stays_whole(eye):
+    """the outline of the bubble ended where the balloon behind it began"""
+    d = painted_tree("a soap bubble", tree=False)
+    balloon, bubble = scene.ring(500, 330, 120, 140), scene.ring(600, 440, 90, 90)
+    scene.fill(d["Painting"], balloon, (90, 150, 210))
+    scene.stroke(d["Painting"], balloon, 5, closed=True, taper=False)
+    d["Front"].rgba[:] = 0
+    scene.fill(d["Front"], bubble, (250, 250, 255))
+    d["Front"].rgba[..., 3] //= 3
+    krita, t = start(eye, d)
+    without = [[0.509, 0.466, 0.691, 0.708]]
+    t.run("remove", {"what": "the balloon", "box": [0.377, 0.25, 0.623, 0.631], "without": without})
+    assert same(krita, "Front")
+    room = scene.room().round()
+    assert (np.abs(krita.work["Painting"].rgba[..., :3] - room).max(-1) > 24).sum() < 1000

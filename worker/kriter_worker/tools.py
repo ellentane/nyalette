@@ -466,7 +466,7 @@ class Tools:
             raise ValueError("without names all of it")
         for x in visible:
             pixels = self.d.shown(x)
-            if there := [it for b, it in others if self.shows(x, b, it)]:
+            if there := [self.with_strokes(pixels, b, it) for b, it in others if self.shows(x, b, it)]:
                 found.stays[x] = np.any(there, 0)
             shape = found.spare(x, outline)
             painted = find.painted_into(pixels, shape)
@@ -500,6 +500,13 @@ class Tools:
             self.apart[short(what)] = others
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
+
+    def with_strokes(self, pixels, box, shape):
+        """Something see-through is often outlined only where nothing else is behind it. Its strokes on the
+        layer tell where all of it is"""
+        if find.painted_into(pixels, shape) is not False:  # it takes long to look for strokes in full paint
+            return shape
+        return shape | find.strokes_of(pixels[..., 3], shape, self.box(box))[1]
 
     def with_covered(self, found, layer, box):
         """What is painted goes on under what other layers put in front of it, like a house behind a tree. The
