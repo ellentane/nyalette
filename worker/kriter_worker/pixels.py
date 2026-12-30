@@ -231,6 +231,12 @@ def corners(rect):
     return np.array([(x, y) for x in (rect.x0, rect.x1) for y in (rect.y0, rect.y1)])
 
 
+def number(rgb):
+    """a colour as Krita's brushes get it"""
+    red, green, blue = (int(v) for v in rgb)
+    return red << 16 | green << 8 | blue
+
+
 def colour(text):
     """#rrggbb or #rgb as three numbers from 0 to 255"""
     digits = text.strip().removeprefix("#")

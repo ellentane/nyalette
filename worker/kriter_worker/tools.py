@@ -23,6 +23,7 @@ from .pixels import (
     kept_inside,
     lay,
     light,
+    number,
     on_white,
     rays,
     rounded,
@@ -706,16 +707,51 @@ class Tools:
     def remove(self, what, box, layer=None, mend=None, without=None, see_through=False):
         before, found = self.rgb, self.find(box, layer, what, without, see_through)
         self.free(found.masks)
+        cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
+        mended = max(cut, key=cut.get) if mend and any(cut.values()) else None  # or it is on another layer
+        old = self.leave_line(found, mended, **mend) if mended else None
         self.cut(found, gone=True)
         self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
         self.left = [name for name, was, there in self.taken if checks.still_there(was, self.rgb, there)]
         said = f"removed {what} from {', '.join(x.label for x in found.masks)}"
-        if mend:
-            cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
-            if any(cut.values()):  # or the line lies on a layer of its own, and is whole
-                layer = max(cut, key=cut.get)
-                said += f"; drew {self.draw_on(layer, mending=True, **mend)} strokes on {layer.label!r}"
+        if mended and (n := self.draw_on(mended, mending=old, **mend)):
+            said += f"; drew {n} strokes on {mended.label!r}"
         return said
+
+    def leave_line(self, found, layer, strokes, size, colour, follow=False, **_):
+        """What is still whole of lines that are to be mended isn't taken away with the object. Returns where
+        each of them goes on"""
+        mask, hole, rgb = found.masks[layer].copy(), found.masks[layer] | found.outline, colour_of(colour)
+        lines = [self.go_on(layer, x, rgb, size * self.d.w, hole) for x in self.lines(strokes, follow)]
+        faint = self.d.small(layer)[..., 3] < 200
+        for old in filter(None, lines):
+            for part in pen.stretches(old.there):
+                # its soft edge stays as well, but not that of what touches it there
+                near = self.along(old, part, 2) > 0.5
+                edge = near & faint & ~find.wider(mask & ~near, 1)
+                mask &= ~((self.along(old, part, old.alone[part]) > 0.5) | edge)
+        found.masks[layer] = mask
+        return lines
+
+    def along(self, old, part, more=0):
+        """how much of every pixel of the smaller version a part of a line covers if it is so much wider"""
+        band = pen.band(old.line[part] + [0.5, 0.5, 0], old.wide[part] + more)
+        covered, (h, w) = np.zeros(self.d.shape, np.float32), self.d.shape
+        place = Rect.around_points(band).both(Rect(0, 0, w, h))
+        covered[place.cut] = filled(band - [place.x0, place.y0], place.w, place.h)
+        return covered
+
+    def go_on(self, layer, line, rgb, size, hole):
+        """a line that mends another one on a layer, moved onto it, in pixels of the smaller version"""
+        now, k = self.d.small(layer), self.d.k
+
+        def ink(places):
+            at = [places[..., 1], places[..., 0]]
+            like = [np.abs(ndi.map_coordinates(now[..., i], at, order=0) - rgb[i]) < 60 for i in range(3)]
+            return ndi.map_coordinates(now[..., 3], at, np.float32, order=1) / 255 * np.all(like, 0)
+
+        reach = max(4, size / k, 0.005 * self.d.shape[1])
+        return pen.go_on(np.column_stack([line[:, :2] / k - 0.5, line[:, 2]]), ink, hole, reach)
 
     def mends(self, layer, where, rgb, reach):
         """Is a mark meant to mend what a removal has left on this layer? Then it goes on with something that
@@ -726,7 +762,7 @@ class Tools:
             return True
         now = self.d.small(layer)
         same = (now[..., 3] > 60) & (np.abs(now[..., :3] - rgb).max(-1) < 60)
-        return find.wider(same, reach)[beyond].mean() > 0.5
+        return bool(find.wider(same, reach)[beyond].mean() > 0.5)
 
     def cut_lines(self, found, layer):
         """how many pixels of other lines end at what was taken away from this layer"""
@@ -923,12 +959,11 @@ class Tools:
     def draw_on(
         self, layer, brush, size, colour, strokes, opacity=1, follow=False, inside=False, mending=False
     ):
-        """returns how many strokes it were. Those that mend what a removal has left reach only the hole.
-        inside: only what is painted already"""
+        """Returns how many strokes it were. Those that mend what a removal has left reach only the hole.
+        mending: True, or where each of them goes on. inside: only what is painted already"""
         between(size, 0, 0.2, "size")
         between(opacity, 0.004, 1, "opacity")
         rgb = colour_of(colour)
-        red, green, blue = rgb.astype(int)
         lines, size, before = self.lines(strokes, follow), max(1, size * self.d.w), []
         if layer in self.holes and not mending:
             along, (h, w) = np.zeros(self.d.shape, bool), self.d.shape
@@ -936,12 +971,20 @@ class Tools:
             seen = (x >= 0) & (x < w) & (y >= 0) & (y < h)
             along[y[seen], x[seen]] = True
             mending = self.mends(layer, along, rgb, max(3, round(size / self.d.k)))
-        hole = self.holes[layer] if mending else None
-        if inside or hole is not None:
-            before = [(p, self.d.crop(layer, p)) for p in Rect.around_points(np.vstack(lines), size).parts()]
+        paint, hole = number(rgb), None
+        if mending:
+            if mending is True:
+                mending = [self.go_on(layer, x, rgb, size, self.holes[layer]) for x in lines]
+            lines, size, colours, hole = self.gaps(layer, lines, mending, brush, size, rgb)
+            if not lines:
+                return 0
+            paint = [number(x) for x in colours]
+        if inside or mending:
+            place = Rect.around_points(np.vstack(lines), np.max(size))
+            before = [(p, self.d.crop(layer, p)) for p in place.parts()]
         if inside and not any(old[..., 3].any() for _, old in before):
             raise ValueError(f"there is nothing on {layer.label!r} to stay inside of; paint that first")
-        self.d.draw(layer, brush, size, opacity, red << 16 | green << 8 | blue, lines)
+        self.d.draw(layer, brush, size, opacity, paint, lines)
         for part, old in before:
             new = self.d.crop(layer, part)
             if inside:
@@ -953,6 +996,38 @@ class Tools:
                 new = np.where(here, new, old)
             self.d.put(layer, part, new)
         return len(lines)
+
+    def gaps(self, layer, lines, mended, brush, size, rgb):
+        """What lines have to draw that mend others in the hole of a layer: only what is missing, at the same
+        place, as wide and in the same colour. mended: where each of them goes on, if that is known. Returns
+        them with a size and a colour for each, and where they may paint"""
+        hole, now, k = self.holes[layer], self.d.small(layer), self.d.k
+        filled_up = (now[..., 3][hole] > 200).mean() > 0.5  # it is a painting, and something is there again
+        where, out = np.zeros_like(hole), []
+        for line, old in zip(lines, mended, strict=True):
+            if old is None:
+                out.append((line, size, rgb))
+                where |= hole
+                continue
+            (y, x), its = np.floor(old.line[old.there, 1::-1] + 0.5).astype(int).T, rgb
+            solid = now[y, x][now[y, x, 3] > 250]
+            if len(solid):
+                its = np.median(solid[:, :3], 0)
+            whole = old.line * [k, k, 1] + [k / 2, k / 2, 0]
+            wide = size
+            if brush == "ink":
+                wide = old.wide.max() * k / pen.INK[0][-1]
+                whole[:, 2] = np.interp(old.wide * k / wide, *pen.INK)
+            more = math.ceil(wide / 2 / k / pen.STEP) + 1  # the ends of a stroke are round
+            for part in pen.stretches(~old.there | filled_up):
+                near, longer = (slice(max(0, part.start - n), part.stop + n) for n in (1, more))
+                # beside the gap the old line may have been cut off at a slant
+                missing = self.along(old, longer) - now[..., 3] / 255 > 0.15
+                there = (self.along(old, near, 4) > 0.5) | missing
+                if (there & hole).any():
+                    where |= there & hole
+                    out.append((whole[max(0, part.start - 2 * more) : part.stop + 2 * more], wide, its))
+        return *([x[i] for x in out] for i in range(3)), where
 
     def lines(self, texts, follow):
         """what the model has written as smooth lines in full size"""
