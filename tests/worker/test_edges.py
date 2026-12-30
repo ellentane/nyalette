@@ -67,6 +67,48 @@ def test_a_copy_has_no_rim(eye):
     assert wrong(krita, d) < 5
 
 
+@pytest.mark.parametrize("wide", [3, 8])
+@pytest.mark.parametrize(
+    "points", [[(400, 120), (405, 700)], [(330, 560), (520, 610)], [(400, 500), (401, 500)]]
+)
+def test_something_as_thin_as_a_dot_of_the_outline(eye, points, wide):
+    """a pole, a pen or a speck has no inside about which the outline can be sure"""
+
+    def drawn(by=0, colour=(40, 40, 60)):
+        d = picture(None)
+        d.layers = d.layers[:1]
+        scene.stroke(d.layer("It"), [(x + by, y) for x, y in points], wide, colour=colour, taper=False)
+        return d
+
+    d, (xs, ys) = drawn(), np.transpose(points)
+    del (bare := drawn()).layers[1]
+    box = [(xs.min() - 9) / 1000, (ys.min() - 9) / 800, (xs.max() + 9) / 1000, (ys.max() + 9) / 800]
+    area = (d["It"].rgba[..., 3] > 128).sum()
+    for tool, how, right in (
+        ("remove", {}, bare),
+        ("move", {"by": [0.3, 0]}, drawn(300)),
+        ("recolour", {"colour": "#e0c840"}, drawn(colour=(0xE0, 0xC8, 0x40))),
+    ):
+        krita, t = start(eye, flat(d))
+        t.run(tool, {"what": "it", "box": box, **how})
+        assert wrong(krita, right) < 0.1 * area, tool
+
+
+@pytest.mark.parametrize("size", [40, 400])
+@pytest.mark.parametrize("plain", [True, False])
+def test_a_few_pixels_are_something_too(size, plain):
+    r = np.random.default_rng(size)
+    for _ in range(30):
+        rgba = np.full((size, size, 4), 255, np.uint8)
+        rgba[..., :3] = 180 if plain else r.integers(0, 256, (size, size, 3))
+        (y, x), (h, w) = r.integers(5, size - 9, 2), r.integers(1, 5, 2)
+        mask = np.zeros((size, size), bool)
+        mask[y : y + h, x : x + w] = True
+        edge = exact(rgba, mask)
+        assert (edge.share > 0).any(), "nothing of it is left"
+        assert not edge.share[[0, -1]].any() and not edge.share[:, [0, -1]].any(), "it is cut off"
+
+
 def test_a_large_picture(eye):
     """its edges are looked for in a smaller version"""
     d = scene.large(picture(CREAM), 4)

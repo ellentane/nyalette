@@ -128,7 +128,7 @@ def exact(rgba, mask):
     dot = max(mask.shape) / DOTS
     reach = max(2, math.ceil(1.5 * dot))  # farther away than this the outline is right
     size = math.ceil(6 * dot)  # so far something goes on that isn't just a line
-    at = part_of(mask, reach + size)
+    at = part_of(mask, max(reach + size, 4))  # a soft edge is 3 pixels wide
     rgb, there = rgba[at][..., :3], rgba[at][..., 3] > 0
     its = mask[at] & there
     inside, outside = there & ~wider(there & ~its, reach), there & ~wider(its, reach)
@@ -152,7 +152,9 @@ def exact(rgba, mask):
 
     everywhere = inside.astype(np.float32)
     everywhere[band] = share[row]
-    if (everywhere > 0.5).sum() < its.sum() / 2:  # that can't be what was meant
+    # an outline can be too wide by a dot, which is much for a small thing
+    core = its & ~wider(~its, round(dot))
+    if (everywhere > 0.5).sum() < max(core.sum(), 1) / 2:  # that can't be what was meant
         return Edge(at, ndi.gaussian_filter(its.astype(np.float32), 0.7), rgb, rgb)
     everywhere[made_up(strip, everywhere > 0.5)] = 1
     vague = strip.picture(~clear[0] & ~clear[1]) | less_to_see(

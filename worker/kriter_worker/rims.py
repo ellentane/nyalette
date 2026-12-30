@@ -54,6 +54,9 @@ def own_lines(rgb, shape):
 
 def usual(picture, around, size):
     """the surroundings without the lines in them: what looks like most of the places nearby"""
+    out = np.zeros_like(around)
+    if not around.any():
+        return out
     ys, xs = np.nonzero(around)
     colours, cells = picture[ys, xs], np.stack([ys // size, xs // size], 1)
     names, which = np.unique(cells, axis=0, return_inverse=True)
@@ -65,7 +68,6 @@ def usual(picture, around, size):
         near = [of[b, a] for b in range(y - 1, y + 2) for a in range(x - 1, x + 2) if (b, a) in of]
         middle[i] = np.median(colours[np.concatenate(near)], 0)
     good = np.abs(colours - middle[which]).max(-1) < 1.5 * SAME
-    out = np.zeros_like(around)
     out[ys[good], xs[good]] = True
     return out
 
