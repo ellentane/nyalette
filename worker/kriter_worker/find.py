@@ -98,6 +98,12 @@ def wider(mask, by):
     return out
 
 
+def closed(mask, gap):
+    """with all gaps in it that are at most so wide"""
+    by = -(-gap // 2)
+    return ~wider(~wider(mask, by), by) | mask
+
+
 def fades(rgb, mask, least):
     """How many pixels beyond its outline something ends that has a soft edge, like a shadow. A texture hides
     the last of it, so this goes by how fast it fades where it is strong. least: so many it is in any case"""
@@ -398,11 +404,11 @@ def far_from(box, ink, far=0.2):
     return np.isin(piece, away)
 
 
-def its_own(box, ink, mask):
+def its_own(box, ink, mask, thin):
     """What of some ink around an outline belongs to it, although it is joined to other things: what it
     encloses, and what ends inside of the box and is so thin that the outline can miss it, like whiskers"""
     piece, _ = ndi.label(ink, EIGHT)
-    closed, thin = ndi.binary_fill_holes(mask), 2.5 * max(mask.shape) / DOTS
+    closed = ndi.binary_fill_holes(mask)
     places, own = ndi.find_objects(piece), []
     for i in np.unique(piece[wider(mask, 1)]):
         if i and beyond(box, places[i - 1]) <= SLACK:
@@ -411,6 +417,69 @@ def its_own(box, ink, mask):
             if 2 * ndi.distance_transform_edt(solid).max() - 1 < thin:
                 own.append(i)
     return np.isin(piece, own)
+
+
+def feelers(rgb, mask, box):
+    """The thin parts of a painted thing that its outline has missed, like a mast, an antenna or whiskers.
+    They touch the thing, stick out of it and end inside of its box, and they set themselves off against what
+    is on both sides"""
+    (left, top, right, bottom), (h, w) = box, mask.shape
+    dot, more = max(h, w) / DOTS, 0.2 * max(right - left, bottom - top)
+    step = max(1, int(dot / 4))
+    ys, xs = (
+        np.arange(max(int(a - more), 0), min(int(b + more) + 1, n), step)
+        for a, b, n in ((top, bottom, h), (left, right, w))
+    )
+    its = wider(mask, 2)[np.ix_(ys, xs)]
+    if its.all():
+        return np.zeros_like(mask)
+    # in its place the colours around it, or a gap between a mast and a sail would be thin, too
+    nearest = ndi.distance_transform_edt(its, return_distances=False, return_indices=True)
+    bare = rgb[np.ix_(ys, xs)][tuple(nearest)]
+    size = 2 * round(2 * dot / step) + 1
+    line = np.minimum(narrow(bare, size), np.abs(bare - ground(bare, 3 * size)).max(-1))
+    here = [(a - b[0]) / step for a, b in zip(box, (xs, ys, xs, ys), strict=True)]
+    beside = line[~near(here, line.shape)]
+    usual = np.percentile(beside, 95) if len(beside) else 0  # by a texture, like grass
+    ink = (line > max(25, 1.5 * usual)) & ~its
+    own = its_own(here, sticking_out(ink, its, dot / step), its, size + 0.5)
+    out = np.zeros_like(mask)
+    out[ys[0] : ys[-1] + step, xs[0] : xs[-1] + step] = finer(own, step, (h - ys[0], w - xs[0]))
+    return wider(out, 1) | wider(out, 3) & wider(mask, 2)
+
+
+def sticking_out(ink, mask, least):
+    """The pieces of some ink that belong to a thing by how they lie: they reach further than a rubber band
+    around it, by at least so many pixels, or touch it only where they begin. The lines of a tree in front of
+    a wall do neither: the wall is all along them"""
+    angle = np.linspace(0, 2 * np.pi, 36, endpoint=False)
+    ways = np.array([np.sin(angle), np.cos(angle)])
+    band = (np.argwhere(mask & ~ndi.binary_erosion(mask)) @ ways).max(0)
+    piece, count = ndi.label(ink, EIGHT)
+    there = np.argwhere(ink)
+    good = np.zeros(count + 1, bool)
+    good[piece[tuple(there[(there @ ways - band).max(1) > least].T)]] = True
+    around = wider(ink, 1) & ~ink
+    beside = ndi.grey_dilation(piece, size=(3, 3))[around]
+    touching = np.bincount(beside, mask[around], count + 1)
+    good |= (touching < np.bincount(beside, minlength=count + 1) / 3) & (touching < 6 * least)
+    return ink & good[piece]
+
+
+def narrow(rgb, size):
+    """how much each pixel differs from what is on both sides of it, if it belongs to something narrower"""
+    size = size, size, 1
+    light = rgb - ndi.maximum_filter(ndi.minimum_filter(rgb, size), size).astype(np.int16)
+    dark = ndi.minimum_filter(ndi.maximum_filter(rgb, size), size).astype(np.int16) - rgb
+    return np.maximum(light, dark).max(-1)
+
+
+def ground(rgb, size):
+    """the usual colour in a wide window around each pixel"""
+    step = max(1, size // 12)
+    few = rgb[::step, ::step].astype(np.int16)
+    few = ndi.median_filter(few, (size // step, size // step, 1))
+    return few.repeat(step, 0).repeat(step, 1)[: rgb.shape[0], : rgb.shape[1]]
 
 
 def soft_edge(alpha, its, solid=0.25, far=0.6):
@@ -498,7 +567,7 @@ def strokes_of(
     chosen = ((at_it & ~leave[stroke]) | (take[stroke] & ~away)) & ~other
 
     out.ravel()[ink[~chosen & (~leave & (inside > 0))[stroke] & ~other]] = True
-    chosen |= on(its_own(box, out, body))
+    chosen |= on(its_own(box, out, body, 2.5 * max(mask.shape) / DOTS))
     out[:] = False
 
     rest, at = ~chosen & ~leave[stroke] & ~other, part_of(mask, 8)

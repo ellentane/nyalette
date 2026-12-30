@@ -506,7 +506,8 @@ class Tools:
                 found.masks[x] = find.with_hidden(found.masks[x], *alphas)
         self.go_beyond(found)
         for x in () if found.lines else found.painted:
-            found.masks[x] = self.with_covered(found, x, box)
+            found.masks[x] = its = self.with_covered(found, x, box)
+            found.masks[x] |= found.spare(x, find.feelers(on_white(self.d.small(x)), its, self.box(box)))
             found.edges[x] = edge = exact(self.d.small(x), found.masks[x])
             found.masks[x] = np.zeros_like(found.masks[x])
             found.masks[x][edge.at] = edge.share > 0
@@ -690,7 +691,8 @@ class Tools:
         its = found.masks[layer]
         if found.lines:
             return find.wider(its, max(2, round(self.dot / 2)))
-        return find.wider(its, find.fades(on_white(self.d.small(layer)), its, self.dot))
+        its = find.wider(its, find.fades(on_white(self.d.small(layer)), its, self.dot))
+        return find.closed(its, 4 * self.dot)  # a narrow strip that is left would be gone on with, too
 
     def paint_over(self, layer, hole, front=None):
         new = fill(on_white(self.d.small(layer)), hole, front)
