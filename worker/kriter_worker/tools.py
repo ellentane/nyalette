@@ -401,13 +401,14 @@ class Tools:
         corners = np.clip(np.reshape(box, (2, 2)).astype(float), -0.5, 1.5) * [w, h]
         return np.sort(corners, 0).reshape(4)
 
-    def outline(self, box, layer=None):
+    def outline(self, box, layer=None, others=None):
         """The shape of the thing in the box, in the finished picture or on a layer alone. If it isn't
-        coloured, the model often outlines nothing but its lines, or leaves out those inside of it"""
+        coloured, the model often outlines nothing but its lines, or leaves out those inside of it. others:
+        where other things lie in front of it"""
         rgb, shape, outlines = self.shape(box, layer)
         if find.uncoloured(rgb, shape):
             return shape
-        return find.reaching(rgb, outlines, self.within(box))
+        return find.reaching(rgb, outlines, self.within(box), others)
 
     def shape(self, box, layer=None):
         """what the model looks at, the shape with everything inside, and all that the model suggests"""
@@ -443,7 +444,7 @@ class Tools:
             raise ValueError(f"{layer!r} is hidden; show it first")
         others = [(b, it) for b in without or () if (it := self.whole(b)).any()]
         anywhere = np.any([it for _, it in others], 0) if others else None
-        outline = self.outline(box)
+        outline = self.outline(box, others=anywhere)
         found, entire = Found(outline, {}, set()), {}
         if see_through:
             rgb, shape, outlines = self.shape(box)

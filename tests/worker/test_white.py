@@ -343,6 +343,37 @@ ROOF = [(290, 370), (500, 210), (710, 370), (290, 370)]
 WALLS = [(330, 370), (330, 600), (670, 600), (670, 370), (330, 370)]
 
 
+@pytest.mark.parametrize("size, width, x, y", [(0.45, 3, 497, 388), (1, 7, 494, 374), (1.2, 5, 480, 400)])
+def test_a_house_with_only_a_coloured_roof(eye, size, width, x, y):
+    """the walls are as white as the paper, and what is outlined with the roof is just some of their lines"""
+    d = scene.Drawing(1000, 800)
+    d.layer("Paper").rgba[:] = 255
+    house, rest = d.layer("House"), d.layer("Rest")
+    roof = [(-190, -40), (0, -180), (190, -40), (-190, -40)]
+    windows = [[(c - 30, 0), (c + 30, 0), (c + 30, 55), (c - 30, 55), (c - 30, 0)] for c in (-95, 95)]
+    walls, door = (
+        [(-150, -40), (-150, 160), (150, 160), (150, -40)],
+        [(-30, 160), (-30, 50), (30, 50), (30, 160)],
+    )
+    chimney = [(80, -122), (80, -180), (115, -180), (115, -96)]
+
+    def at(*corners):
+        return straight(*np.add(np.multiply(corners, size), (x, y)))
+
+    scene.fill(house, at(*roof), (240, 176, 96))
+    for line in (roof, *windows):
+        scene.stroke(house, at(*line), width, colour=(30, 30, 30), closed=True)
+    for line in (walls, door, chimney, [(-95, 0), (-95, 55)], [(95, 0), (95, 55)]):
+        scene.stroke(house, at(*line), width, colour=(30, 30, 30))
+    scene.stroke(rest, at((-900, 162), (0, 164), (900, 161)), width, colour=(30, 30, 30))
+    scene.stroke(rest, scene.ring(x + 234 * size, y + 106 * size, 55 * size, 55 * size), width, closed=True)
+    _, t = start(eye, on_one_layer(d))
+    (left, top), (right, bottom) = np.add(np.multiply([(-191, -185), (188, 164)], size), (x, y))
+    found = t.find([left / 1000, top / 800, right / 1000, bottom / 800])
+    ink = (house.rgba[..., :3].max(-1) < 60) & (house.rgba[..., 3] > 128)
+    assert (ink & found.masks[t.d.known("Scan")]).sum() > 0.9 * ink.sum()
+
+
 @pytest.fixture
 def behind_a_ball():
     """a house with a red roof and white walls, and a yellow ball in front of it, once on one layer and once

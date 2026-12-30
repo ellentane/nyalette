@@ -206,22 +206,27 @@ def whole(outlines, box):
     return outlines[0] | finer(filled_in(without_gaps(shape)), step, outlines[0].shape)
 
 
-def reaching(rgb, outlines, box):
+def reaching(rgb, outlines, box, others=None):
     """The shape of something coloured. The best suggestion often lacks a part that isn't, like a fish's tail
     or the walls below a roof, but the box tells how far the thing reaches. So what others show beyond it is
     added if they fill the box better, or as well and are only a bit larger. Another colour, though, is mostly
-    another thing: the brim of a hat, or a ball that lies in front of it"""
+    another thing: the brim of a hat, or a ball that lies in front of it. others: what is known to be that"""
     step = coarse(outlines[0])
-    rgb = rgb[::step, ::step]
-    few, fits = usable(outlines[:, ::step, ::step], np.asarray(box) / step)
+    rgb, small, box = rgb[::step, ::step], outlines[:, ::step, ::step], np.asarray(box) / step
+    few, fits = usable(small, box)
     dot = max(1, round(max(few[0].shape) / DOTS))
     best, more = filled_in(few[0]), np.zeros_like(few[0])
+    but = np.zeros_like(best) if others is None else wider(others[::step, ::step], dot)
+    solid = wider(~wider(~best, dot), dot)
+    if solid.any() and (fills := fit(solid, box)) < 0.55:
+        fits[0] = fills  # only some specks of its lines reach further
+        but |= best
     for m, f in zip(few[1:], fits[1:], strict=True):
         better = f > fits[0] + 0.03 or (f > fits[0] - 0.01 and m.sum() < 1.3 * few[0].sum())
         if better and (m & few[0]).sum() > 0.95 * few[0].sum():
             part = filled_in(without_gaps(best | m)) & ~best
             part &= wider(part & ~wider(best, 2 * dot), 2 * dot)  # they differ a bit along the whole edge
-            if uncoloured(rgb, part):
+            if uncoloured(rgb, part, but):
                 more |= part
     return outlines[0] | finer(more, step, outlines[0].shape)
 
@@ -270,10 +275,10 @@ def fit(mask, box):
     return both / ((right - left) * (bottom - top) + (x1 - x0) * (y1 - y0) - both)
 
 
-def uncoloured(rgb, shape):
+def uncoloured(rgb, shape, but=None):
     """Does the picture look the same inside of a thing as around it? Then it is drawn with nothing but lines,
     or it is white on white. Of 190 drawings with lines only, at least 54% inside was like around them, and of
-    40 coloured ones at most 13%"""
+    40 coloured ones at most 13%. but: what isn't looked at"""
     step = coarse(shape)
     rgb, shape = rgb[::step, ::step].astype(np.int16), shape[::step, ::step]
     dot = max(1, round(max(shape.shape) / DOTS))
@@ -282,6 +287,8 @@ def uncoloured(rgb, shape):
     rgb, shape = rgb[at], shape[at]
     inside = shape & wider(~shape, 10 * dot) & ~wider(~shape, 2 * dot)
     around = wider(shape, 4 * dot) & ~wider(shape, dot)
+    if but is not None:
+        inside, around = inside & ~but[::step, ::step][at], around & ~wider(but[::step, ::step][at], dot)
     if not inside.any() or not around.any():
         return False
     nearest = ndi.distance_transform_edt(~around, return_distances=False, return_indices=True)

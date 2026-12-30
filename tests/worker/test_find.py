@@ -99,6 +99,29 @@ def test_what_reaches_beyond_the_best_suggestion():
     assert (found == (roof | walls)).mean() > 0.99
 
 
+def test_what_lies_in_front_does_not_keep_the_rest_away():
+    """a large stone in front of a fish's white tail, of which it is known that it is another thing"""
+    rgb, (body, tail, stone) = coloured(
+        ((200, 150, 500, 450), (240, 130, 50)),
+        ((500, 200, 640, 400), (255, 255, 255)),
+        ((512, 212, 628, 388), (90, 90, 95)),
+    )
+    outlines, box = np.stack([body, body | tail, body]), (200, 150, 640, 450)
+    assert (find.reaching(rgb, outlines, box) == body).all()
+    assert (find.reaching(rgb, outlines, box, stone) == (body | tail)).mean() > 0.99
+
+
+def test_specks_do_not_make_a_roof_a_whole_house():
+    """the best suggestion is the roof and a few dots of the lines below it, down to the ground"""
+    rgb, (roof, walls) = coloured(
+        ((200, 150, 600, 300), (190, 60, 50)), ((240, 300, 560, 500), (255, 255, 255))
+    )
+    specks = roof.copy()
+    specks[300:500:20, 240:243] = specks[497:500, 240:560:16] = True
+    found = find.reaching(rgb, np.stack([specks, specks | walls, roof]), (200, 150, 600, 500))
+    assert (found == (roof | walls)).mean() > 0.99
+
+
 def test_another_colour_is_another_thing():
     """the brim of a hat, and a ball that lies in front of it"""
     hat = (200, 150, 600, 450), (240, 120, 60)
