@@ -6,7 +6,21 @@ from itertools import pairwise
 import numpy as np
 
 from cases import Case, case, run_cases, seen
-from inside import OUT, app, box, close, differences, look, open_drawing, paint, save, state, tabs, until
+from inside import (
+    OUT,
+    app,
+    box,
+    canvas,
+    close,
+    differences,
+    look,
+    open_drawing,
+    paint,
+    save,
+    state,
+    tabs,
+    until,
+)
 from krita import Document
 from kriter.copies import Copies, idle
 from kriter.preview import Preview
@@ -67,6 +81,16 @@ def an_edit(doc):
     by("Bee").setVisible(False)
 
 
+def opengl():
+    return canvas().metaObject().className() == "KisOpenGLCanvas2"
+
+
+def edges():
+    """how much of the canvas may differ where the picture is made smaller: edges are smoothed a little
+    differently. The plain canvas does that in a way of its own"""
+    return 0.001 if opengl() else 0.005
+
+
 VIEWS = {
     "whole": lambda c: None,
     "actual size": lambda c: c.setZoomLevel(1.0),
@@ -96,8 +120,8 @@ def the_same_as_kept(t):
             continue
         turn(c)
         yield 250
-        # where the picture is made smaller, edges are smoothed a little differently
-        t.like(seen[name], look(), name, most=2 if name in ("actual size", "large") else 24, share=0.001)
+        most = 2 if name in ("actual size", "large") else 24
+        t.like(seen[name], look(), name, most, share=edges())
     save("shown.png", seen["whole"])
 
 
@@ -259,7 +283,7 @@ def you_paint_there(t):
         ((again[..., 0] > 180) & (again[..., 1] < 90)).sum() > 300, "your stroke is missing in the new one"
     )
     yield from t.keep()
-    t.like(again, look(), "after both", most=24, share=0.002)
+    t.like(again, look(), "after both", most=24, share=2 * edges())
 
 
 @case

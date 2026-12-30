@@ -34,12 +34,6 @@ SKIP = shutil.ignore_patterns("__pycache__")
 KRITARC = """[python]
 enable_kriter=true
 enable_kriter_test=true
-[General]
-useOpenGL=false
-canvasState=OPENGL_NOT_TRIED
-AutoSaveInterval=0
-FirstRun=false
-undoStackLimit=200
 [theme]
 Theme=Krita dark
 """

@@ -32,7 +32,12 @@ JOBS = Path(__file__).parent / "krita"
 
 def cases(job):
     """the names of the cases in a job that has several"""
-    return re.findall(r"^@case\ndef (\w+)", (JOBS / f"job_{job}.py").read_text(), re.M)
+    return re.findall(r"^@case\ndef (\w+)", file(job).read_text(), re.M)
+
+
+def file(job):
+    """preview-plain is the same as preview, but as somebody else"""
+    return JOBS / f"job_{job.split('-')[0]}.py"
 
 
 def run(job, tmp_path, **kw):
@@ -92,7 +97,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 # in how many Kritas the cases of a job run
 PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
-PARTS |= {"ontop": 1, "again": 1}
+PARTS |= {"ontop": 1, "again": 1, "preview-plain": 2}
 
 
 def shared(job):
@@ -144,7 +149,17 @@ def after_an_update():
     shutil.rmtree(home)
 
 
-HOMES = {"ontop": after_a_crash, "again": after_an_update}
+@contextmanager
+def without_opengl():
+    """the home of somebody whose graphics card can't draw the canvas"""
+    home = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
+    (home / ".config").mkdir()
+    (home / ".config/kritadisplayrc").write_text("[General]\nOpenGLRenderer=none\n")
+    yield home
+    shutil.rmtree(home)
+
+
+HOMES = {"ontop": after_a_crash, "again": after_an_update, "preview-plain": without_opengl}
 
 
 @pytest.fixture(scope="session")
@@ -160,7 +175,7 @@ def case(tmp_path_factory):
             only = {"ONLY": " ".join(names[part::parts])}
             with HOMES.get(job, nullcontext)() as home:
                 done[job, part] = sandbox.krita(
-                    JOBS / f"job_{job}.py",
+                    file(job),
                     folder / job,
                     drawing=scene.make(drawing),
                     env=only,
@@ -189,6 +204,11 @@ def test_strokes(case, name):
 @pytest.mark.parametrize("name", shared("preview"))
 def test_preview(case, name):
     assert case("preview", name)["problems"] == []
+
+
+@pytest.mark.parametrize("name", shared("preview-plain"))
+def test_preview_without_opengl(case, name):
+    assert case("preview-plain", name)["problems"] == []
 
 
 @pytest.mark.parametrize("name", shared("request"))
