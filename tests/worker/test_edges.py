@@ -109,6 +109,22 @@ def test_a_few_pixels_are_something_too(size, plain):
         assert not edge.share[[0, -1]].any() and not edge.share[:, [0, -1]].any(), "it is cut off"
 
 
+SCATTERED = [
+    [(311, 289), (303, 281), (309, 291), (315, 287), (326, 292), (311, 294), (315, 287)],
+    [(332, 299), (311, 285), (307, 291), (303, 299), (311, 290), (314, 290), (321, 299)],
+]
+
+
+@pytest.mark.parametrize("dots", SCATTERED)
+def test_an_outline_of_scattered_dots(dots):
+    """nothing that anybody could mean, but not nothing at all"""
+    d, mask = scene.Drawing(300, 500), np.zeros((500, 300), bool)
+    d.layer("Sheet").rgba[:] = 255
+    scene.fill(d["Sheet"], scene.ring(292.5, 315, 13, 15), (220, 236, 125))
+    mask[tuple(np.transpose(dots))] = True
+    assert (exact(d["Sheet"].rgba, wider(mask, 1)).share > 0).any()
+
+
 def test_a_large_picture(eye):
     """its edges are looked for in a smaller version"""
     d = scene.large(picture(CREAM), 4)

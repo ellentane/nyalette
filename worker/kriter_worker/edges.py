@@ -154,8 +154,9 @@ def exact(rgba, mask):
     everywhere[band] = share[row]
     # an outline can be too wide by a dot, which is much for a small thing
     core = its & ~wider(~its, round(dot))
+    as_outlined = Edge(at, ndi.gaussian_filter(its.astype(np.float32), 0.7), rgb, rgb)
     if (everywhere > 0.5).sum() < max(core.sum(), 1) / 2:  # that can't be what was meant
-        return Edge(at, ndi.gaussian_filter(its.astype(np.float32), 0.7), rgb, rgb)
+        return as_outlined
     everywhere[made_up(strip, everywhere > 0.5)] = 1
     vague = strip.picture(~clear[0] & ~clear[1]) | less_to_see(
         strip, its, everywhere > 0.5, strip.picture(line)
@@ -163,6 +164,8 @@ def exact(rgba, mask):
     soft = ndi.gaussian_filter(np.where(vague, its, everywhere > 0.5).astype(np.float32), 0.7)
     vague = band & wider(vague, 1)
     everywhere[vague] = soft[vague]
+    if not everywhere.any():
+        return as_outlined
     colours = [rgb.copy(), rgb.copy()]
     for picture, one in zip(colours, (pure, behind), strict=True):
         picture[strip.zone] = one[:-1].round().clip(0, 255)
