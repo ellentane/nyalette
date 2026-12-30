@@ -4,6 +4,7 @@ the lines, and so the model outlines nothing else. What lies inside belongs to t
 language model says that it doesn't."""
 
 import itertools
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -400,6 +401,23 @@ def test_a_ball_in_front_of_a_house_stays(eye, behind_a_ball):
     assert off[~wider(~ball, 2)].max() == 0, "the ball is as it was"
     assert (off[~wider(ball, 14)] > 30).sum() < 60, "the walls are gone as well as the roof"
     assert (off[wider(ball, 14) & ~wider(ball, 2)] > 30).sum() < 60, "and nothing of the ball is smeared"
+
+
+def test_a_strip_of_sky_that_was_named_keeps_no_mast(eye):
+    """Beside the mast of this boat there is a bit of sky on both sides, before the sails begin. Whoever names
+    those as things that stay means the sky, but the eye sees nothing in there except for the mast"""
+    d = scene.read(Path(__file__).parents[2] / "docs/examples/lighthouse.ora")
+    half = scene.Drawing(d.w // 2, d.h // 2)
+    half.layer("Scan").rgba[:] = scene.flat(d)[::2, ::2]
+    boat = {"what": "the boat", "box": [0.311, 0.149, 0.596, 0.629]}
+    results = []
+    for strips in [], [[0.4405, 0.2, 0.4445, 0.535], [0.4515, 0.2, 0.455, 0.53]]:
+        krita, t = start(eye, half)
+        t.run("remove", boat | {"without": strips})
+        results.append(krita.work["Scan"].rgba[..., :3].astype(int))
+    mast = np.s_[180:410, 485:503]
+    assert (results[0][mast].max(-1) > 110).mean() > 0.99, "it is dark, and the sky isn't"
+    assert (results[0] == results[1]).all()
 
 
 @pytest.mark.parametrize("see_through", [False, True])

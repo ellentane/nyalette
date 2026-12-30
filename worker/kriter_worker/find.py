@@ -323,10 +323,23 @@ def near(box, shape):
     """the place inside of a box, and a little more, because the language model doesn't measure exactly"""
     left, top, right, bottom = box
     more = 0.01 * max(shape) + 0.02 * max(right - left, bottom - top)
-    ys, xs = (slice(max(int(a - more), 0), int(b + more) + 1) for a, b in ((top, bottom), (left, right)))
     out = np.zeros(shape, bool)
-    out[ys, xs] = True
+    out[wider_by(more, more, box)] = True
     return out
+
+
+def beside(mask, box):
+    """Does something lie mostly beside a box, even if that is a quarter larger on each side? Then it isn't
+    what the box was drawn around. In a narrow strip of sky, for example, the model sees the mast beside it"""
+    left, top, right, bottom = box
+    here = wider_by(max(2, (right - left) / 4), max(2, (bottom - top) / 4), box)
+    return mask[here].sum() < mask.sum() / 2
+
+
+def wider_by(x, y, box):
+    """the rows and columns of a box that is so much larger on each side"""
+    left, top, right, bottom = box
+    return slice(max(int(top - y), 0), int(bottom + y) + 1), slice(max(int(left - x), 0), int(right + x) + 1)
 
 
 def finer(mask, step, shape):

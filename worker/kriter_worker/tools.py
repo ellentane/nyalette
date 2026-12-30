@@ -472,7 +472,8 @@ class Tools:
         visible = [x for x in layers if x.visible]
         if layer and not visible:
             raise ValueError(f"{layer!r} is hidden; show it first")
-        others = [(b, it) for b in without or () if (it := self.whole(b)).any()]
+        others = [(b, self.whole(b)) for b in without or ()]
+        others = [(b, it) for b, it in others if it.any() and not find.beside(it, self.within(b))]
         anywhere = np.any([it for _, it in others], 0) if others else None
         outline = self.outline(box, others=anywhere)
         if not outline.any():
