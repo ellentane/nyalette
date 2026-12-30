@@ -366,6 +366,22 @@ def its_own(box, ink, mask):
     return np.isin(piece, own)
 
 
+def soft_edge(alpha, its, solid=0.25, far=0.6):
+    """The ink around some other that belongs to it because it fades out from there, like the edge that a soft
+    brush leaves, or a glow. All of it is faint, it ends in next to nothing, and it doesn't reach far"""
+    piece, count = ndi.label((alpha > 0) & ~its, EIGHT)
+    places, own = ndi.find_objects(piece), np.zeros(count + 1, bool)
+    if at := part_of(its):
+        box = at[1].start, at[0].start, at[1].stop, at[0].stop
+        for i in np.unique(piece[wider(its, 1)]):
+            if i and beyond(box, places[i - 1]) <= far:
+                here = tuple(slice(max(x.start - 1, 0), x.stop + 1) for x in places[i - 1])
+                one, ink = piece[here] == i, alpha[here]
+                end = ink[one & wider(ink == 0, 1)]
+                own[i] = ink[one].max() <= solid * alpha.max() and len(end) and np.median(end) <= 5
+    return own[piece]
+
+
 def strokes_of(
     alpha, mask, box, others=None, cut=None, *, whole=0.75, share=0.2, graze=0.4, local=0.7, own=0.5
 ):
@@ -448,7 +464,7 @@ def strokes_of(
     beside[0] = False
     out[:] = False
     out.ravel()[ink[chosen | beside[crumb]]] = True
-    return out, entire
+    return out | soft_edge(alpha, out), entire | soft_edge(alpha, entire)
 
 
 def painted_into(layer, mask):

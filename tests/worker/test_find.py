@@ -240,6 +240,39 @@ def test_a_separate_piece_in_the_box_belongs_to_it():
     assert not found[:, 300:].any()
 
 
+def dab(x, y, wide):
+    """what a soft brush leaves: solid in the middle, and next to nothing far out"""
+    ys, xs = np.mgrid[:300, :400]
+    return np.exp(-((xs - x) ** 2 + (ys - y) ** 2) / (2 * wide**2)) * 255
+
+
+@pytest.mark.parametrize("wide", [12, 25, 40])
+def test_a_soft_brush_leaves_no_ring(wide):
+    """what is far out was taken for a stroke of its own"""
+    ink, r = dab(200, 150, wide).astype(np.uint8), 1.8 * wide  # there the model sees its edge
+    found, whole = find.strokes_of(ink, inside(200, 150, r, r), (200 - r, 150 - r, 200 + r, 150 + r))
+    assert found[ink > 0].all() and whole[ink > 0].all()
+
+
+@pytest.mark.parametrize("other", ["a light line", "a wash", "another dab", "a glow of something else"])
+def test_what_is_faint_around_it_and_not_its_edge_stays(other):
+    ys, xs = np.mgrid[:300, :400]
+    ball, faint = inside(150, 150, 50, 50) * 255.0, np.zeros((300, 400))
+    if other == "a light line":  # it ends as strong as it is
+        faint[148:152, 201:240] = 50
+    if other == "a wash":  # over most of the page
+        faint = (28 - np.hypot((xs - 200) / 7, (ys - 150) / 5)).clip(0, 25)
+    if other == "another dab":  # small, so that it doesn't reach far either
+        faint = dab(226, 150, 9)
+    if other == "a glow of something else":
+        faint = np.maximum(dab(300, 150, 40) * 0.2, inside(300, 150, 12, 12) * 255)
+    ink = np.maximum(ball, faint).astype(np.uint8)
+    found, _ = find.strokes_of(ink, inside(150, 150, 51, 51), (99, 99, 201, 201))
+    left = (ink > 0) & ~find.wider(inside(150, 150, 50, 50), find.FAR + 2)
+    assert left.sum() > 60
+    assert not found[left].any()
+
+
 @pytest.mark.parametrize("seed", range(5))
 def test_faint_ink_goes_with_the_nearest_stroke(seed):
     r = np.random.default_rng(seed)
