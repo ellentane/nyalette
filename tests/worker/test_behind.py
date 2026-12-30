@@ -193,3 +193,106 @@ def test_the_layer_that_was_named_is_cut_anyway(eye):
     t.d.refresh()
     t.run("remove", {"what": "the line behind the bee", "box": THERE, "layer": "Ground"})
     assert same(krita, "Paper", "Thing") and not same(krita, "Ground")
+
+
+TREE = [0.37, 0.213, 0.63, 0.72]
+FRONT = {  # how much you see through it, and where it is
+    "a red ball": (255, [0.53, 0.507, 0.69, 0.72]),
+    "a soap bubble": (85, [0.53, 0.507, 0.69, 0.72]),
+    "a board over all of it": (255, [0.3, 0.36, 0.72, 0.6]),
+}
+
+
+def painted_tree(front, by=0, colour=(110, 76, 50), tree=True):
+    """a tree in one painting with the room, and something in front of it on another layer"""
+    d = scene.Drawing(1000, 750)
+    painting = d.layer("Painting").rgba
+    painting[:] = 255
+    painting[..., :3] = scene.room().round()
+    if tree:
+        scene.fill(d["Painting"], scene.ring(500 + by, 460, 34, 80), colour)
+        scene.fill(d["Painting"], scene.ring(500 + by, 270, 130, 110), (70, 130, 70))
+    how_much, box = FRONT[front]
+    x0, y0, x1, y1 = np.multiply(box, [1000, 750] * 2)
+    new = d.layer("Front")
+    if front == "a board over all of it":
+        new.rgba[int(y0) : int(y1), int(x0) : int(x1)] = (90, 90, 120, 255)
+    else:
+        around = scene.ring((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2 - 3, (y1 - y0) / 2 - 3)
+        scene.fill(new, around, (206, 70, 60) if how_much == 255 else (250, 250, 255))
+    new.rgba[..., 3] = new.rgba[..., 3].astype(int) * how_much // 255
+    return d
+
+
+@pytest.mark.parametrize("front", FRONT)
+@pytest.mark.parametrize("tool", ["remove", "move", "copy", "recolour"])
+def test_what_is_hidden_of_it_goes_along(eye, tool, front):
+    """a piece of the trunk stayed behind the ball, and the tree that had been moved lacked it"""
+    krita, t = start(eye, painted_tree(front))
+    how = {**TOOLS[tool], **({"by": [0.3, 0]} if tool == "move" else {})}
+    how |= {"places": [{"by": [0.3, 0]}]} if tool == "copy" else {}
+    t.run(tool, {"what": "the tree", "box": TREE, "without": [FRONT[front][1]], **how})
+    assert same(krita, "Front")
+    now = krita.work["Painting"].rgba
+    if tool == "recolour":  # what is hidden isn't to keep the old one
+        green = (np.abs(now[..., :3].astype(int) - (70, 130, 70)).max(-1) < 12).sum()
+        brown = (np.abs(now[300:560, 470:530, :3].astype(int) - (110, 76, 50)).max(-1) < 12).sum()
+        assert green < 100 and brown < 100
+        return
+    if tool == "copy":
+        assert same(krita, "Painting")
+        new, right = krita.work.layers[-1].rgba[..., 3] > 128, painted_tree(front, 300)["Painting"].rgba
+        it = (right != painted_tree(front, tree=False)["Painting"].rgba).any(-1)
+        assert (new ^ it).sum() < 0.01 * it.sum()
+        return
+    right = painted_tree(front, 300, tree=tool == "move")["Painting"].rgba
+    assert (np.abs(now.astype(int) - right).max(-1) > 24).sum() < 1000
+
+
+def test_what_is_hidden_there_and_something_else_stays(eye):
+    """a stone lies behind the ball, too"""
+    d = painted_tree("a red ball")
+    scene.fill(d["Painting"], scene.ring(620, 480, 40, 36), (90, 94, 110))
+    krita, t = start(eye, d)
+    ball = FRONT["a red ball"][1]
+    t.run("remove", {"what": "the tree", "box": TREE, "without": [ball]})
+    y, x = np.mgrid[:750, :1000]
+    stone = ((x - 620) / 34) ** 2 + ((y - 480) / 30) ** 2 < 1
+    assert (krita.work["Painting"].rgba == krita.start["Painting"].rgba)[stone].all()
+    assert same(krita, "Front")
+
+
+@pytest.mark.parametrize("tool", ["remove", "move", "recolour"])
+def test_an_apple_on_the_same_layer_stays(eye, tool):
+    """it hangs in the tree, on the same layer, and is named like the ball in front"""
+    d = painted_tree("a red ball")
+    apple = scene.ring(460, 250, 40, 40)
+    scene.fill(d["Painting"], apple, (240, 200, 60))
+    scene.stroke(d["Painting"], apple, 5, closed=True, taper=False)
+    krita, t = start(eye, d)
+    without = [FRONT["a red ball"][1], [0.417, 0.276, 0.503, 0.391]]
+    t.run(tool, {"what": "the tree", "box": TREE, "without": without, **TOOLS[tool]})
+    y, x = np.mgrid[:750, :1000]
+    inside = (x - 460) ** 2 + (y - 250) ** 2 < 38**2
+    assert (krita.work["Painting"].rgba == krita.start["Painting"].rgba)[inside].all()
+    assert same(krita, "Front")
+
+
+def test_the_layer_alone_shows_something_else(eye):
+    """then nobody knows what is hidden"""
+
+    class Mistaken:
+        def outlines(self, rgb, box):
+            out = eye.outlines(rgb, box)
+            if (rgb[480, 620] == (206, 70, 60)).all():  # with the ball
+                return out
+            all_of_it = np.zeros_like(out)
+            all_of_it[:, 100:700, 200:800] = True
+            return all_of_it
+
+    krita, t = start(Mistaken(), painted_tree("a red ball"))
+    t.run("remove", {"what": "the tree", "box": TREE, "without": [FRONT["a red ball"][1]]})
+    right = painted_tree("a red ball", tree=False)["Painting"].rgba
+    changed = (krita.work["Painting"].rgba != krita.start["Painting"].rgba).any(-1)
+    assert not changed[:, :350].any() and not changed[:, 700:].any()
+    assert (np.abs(krita.work["Painting"].rgba.astype(int) - right).max(-1) > 24)[:380].sum() < 1000

@@ -492,6 +492,7 @@ class Tools:
                 found.masks[x] = find.with_hidden(found.masks[x], *alphas)
         self.go_beyond(found)
         for x in () if found.lines else found.painted:
+            found.masks[x] = self.with_covered(found, x, box)
             found.edges[x] = edge = exact(self.d.small(x), found.masks[x])
             found.masks[x] = np.zeros_like(found.masks[x])
             found.masks[x][edge.at] = edge.share > 0
@@ -499,6 +500,17 @@ class Tools:
             self.apart[short(what)] = others
         self.area |= functools.reduce(np.logical_or, found.masks.values(), found.outline)
         return found
+
+    def with_covered(self, found, layer, box):
+        """What is painted goes on under what other layers put in front of it, like a house behind a tree. The
+        layer alone shows how, if it shows the same thing where nothing is in front"""
+        its = found.masks[layer]
+        covered = checks.apart(self.rgb, on_white(self.d.shown(layer))) > checks.ALIKE
+        if not (covered & ~its & find.near(self.box(box), its.shape)).any():
+            return its
+        whole = found.spare(layer, self.outline(box, layer))
+        both, either = (x[~covered].sum() for x in (its & whole, its | whole))
+        return its | whole if both > 0.7 * either else its
 
     def others(self, found):
         """the names of layers that lie where the object is, and can't be changed: vectors, for example"""
