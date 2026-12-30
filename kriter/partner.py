@@ -19,6 +19,7 @@ from .request import Request
 BUILD, BUILD_LOG = DATA / "source/helper/build.py", DATA / "log/helper.txt"
 PATIENCE = "This takes about a minute. You can go on drawing."
 FAILED = f"That didn't work. Perhaps this Krita needs a newer Kriter. What went wrong is in {BUILD_LOG}"
+LATEST = 10  # seconds after Stop. A worker that hasn't come to an end by then hangs
 RESTART = "It is ready, but for the Krita that was installed in the meantime. Start Krita again to use it."
 
 
@@ -29,8 +30,8 @@ class Kriter(QObject):
         self.link.said.connect(self._said)
         self.link.broke.connect(self._broke)
         self.requests, self.panels = [], []
-        self.busy = None  # the request that the worker is on
-        self.jobs = 0
+        self.busy, self.asked = None, {}  # the request that the worker is on, and what it was told
+        self.jobs, self.ending = 0, {}  # those that you have stopped, and until when they may take for that
         self.building, self.news = None, ""  # the helper, and what there is to say about that
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._look_after)
@@ -77,7 +78,7 @@ class Kriter(QObject):
 
     def ask(self, request, **message):
         self.jobs += 1
-        request.job = self.jobs
+        request.job, self.asked = self.jobs, message
         self.link.wake()
         request.host = request.new_host(self.link.folder)
         self.link.send("ask", job=self.jobs, **store.settings(), **message)
@@ -85,9 +86,10 @@ class Kriter(QObject):
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""
         if self.busy is request:
-            self.busy, request.job = None, 0
             if stop and self.link.open:
                 self.link.send("stop")
+                self.ending[request.job] = time.monotonic() + LATEST
+            self.busy, request.job = None, 0
 
     def close(self):
         """Krita ends"""
@@ -103,15 +105,29 @@ class Kriter(QObject):
             f.stop()
 
     def _said(self, message):
+        job = message.get("job")
+        if message["what"] in ("done", "sorry", "stopped"):
+            self.ending.pop(job, None)
         # what a stopped request had still sent can arrive when the next one has already begun
-        if self.busy and message.get("job") == self.busy.job:
+        if self.busy and job == self.busy.job:
+            self.ending.clear()  # it is on the next thing already
             self.busy.hear(message)
 
     def _broke(self, why):
+        self.ending.clear()
         if self.busy:
             self.busy.hear({"what": "sorry", "why": why})
 
+    def _replace(self):
+        """the worker hangs. If you have already asked for something else, a new one gets to hear that"""
+        self.ending.clear()
+        self.link.close(patience=0)
+        if self.busy and self.busy.job:
+            self.ask(self.busy, **self.asked)
+
     def _look_after(self):
+        if any(end < time.monotonic() for end in self.ending.values()):
+            self._replace()
         for r in list(self.requests):
             if r.open:
                 r.look()

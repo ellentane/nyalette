@@ -50,13 +50,14 @@ class Link(QObject):
         if self.process:  # otherwise broke() has already said why
             self.process.write(json.dumps({"do": do, **details}).encode() + b"\n")
 
-    def close(self):
+    def close(self, patience=300):
+        """patience: how many milliseconds the worker has to say goodbye"""
         process, self.process = self.process, None
         if process:
             process.finished.disconnect()
             process.errorOccurred.disconnect()
             process.closeWriteChannel()  # the worker takes that as a goodbye
-            if not process.waitForFinished(300):
+            if not process.waitForFinished(patience):
                 process.kill()
                 process.waitForFinished(300)
         self._tidy()

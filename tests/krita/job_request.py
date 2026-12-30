@@ -6,7 +6,9 @@ import errno
 import json
 import os
 import random
+import signal
 import time
+from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import Qt
@@ -28,6 +30,7 @@ from inside import (
     tabs,
     until,
 )
+from kriter import partner
 from kriter import request as r
 from kriter.copies import top_step
 from person import LEFT, Person
@@ -488,6 +491,33 @@ def a_late_order(t):
     t.check(not t.request.turn.words, f"it says {t.request.turn.words!r}")
     yield from t.becomes("showing")
     t.click(t.panel.discard)
+
+
+@case
+def a_worker_that_hangs(t):
+    """another one takes its place, even if you have asked for something else by then. One that works stays"""
+    patience, partner.LATEST = partner.LATEST, 1.5
+    yield from t.ready()
+    for hangs, soon in ((False, False), (False, True), (True, True), (True, False)):
+        t.type("think for long")
+        yield until(lambda: t.request.job, 5)
+        yield 300
+        one = t.kriter.link.process.processId()
+        if hangs:
+            os.kill(one, signal.SIGSTOP)
+        t.click(t.panel.go)
+        t.check(t.request.state == "idle", f"it is still {t.request.state} after Stop")
+        if not soon:
+            yield 2500
+            t.check(Path(f"/proc/{one}").exists() != hangs, f"hangs: {hangs}, but is it still there?")
+        t.type("copy the bee")
+        yield from t.becomes("showing", 12)
+        yield 0 if hangs else 2000
+        other = t.kriter.link.process.processId()
+        t.check((other != one) == hangs, f"hangs: {hangs}, the worker was {one} and is {other}")
+        t.click(t.panel.discard)
+        yield from t.becomes("idle")
+    partner.LATEST = patience
 
 
 @case
