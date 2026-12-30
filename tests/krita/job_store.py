@@ -115,14 +115,17 @@ def never_more_than_ten(t):
     for i in range(12):
         f = store.SAFETY / f"old {2026 - i}-01-01 00.00.00.kra"
         f.write_text("old")
+        f.chmod(0o400)
         os.utime(f, (1e9 - i, 1e9 - i))
-    yours = store.SAFETY / "mine.kra"
-    yours.write_text("not from Kriter")
+    yours = [store.SAFETY / "mine.kra", store.SAFETY / "mine 2001-01-01 00.00.00.kra"]
+    for f in yours:
+        f.write_text("not from Kriter")
+        os.utime(f, (1e8, 1e8))
     yield from t.ready()
     yield from t.ask("copy the bee")
     yield saved()
     names = [f.name[:8] for f in store.copies()]
-    t.check(names == ["drawing ", *(f"old {2026 - i}" for i in range(9))], f"{names}")
+    t.check(names == ["drawing ", *(f"old {2026 - i}" for i in range(9)), "mine 200"], f"{names}")
     yield from decide(t, t.panel.discard)
     space, store.SPACE = store.SPACE, 10
     t.request.safety.last -= EVER
@@ -130,9 +133,10 @@ def never_more_than_ten(t):
     yield from t.ask("copy the bee")
     yield saved()
     store.SPACE = space
-    t.check(len(store.copies()) == 1, "it takes more space than it may")
-    t.check(yours.exists(), "it has deleted a file that isn't its own")
-    yours.unlink()
+    t.check(len(store.copies()) == 2, "it takes more space than it may")
+    for f in yours:
+        t.check(f.exists(), f"it has deleted {f.name}, which isn't its own")
+        f.unlink(missing_ok=True)
 
 
 @case

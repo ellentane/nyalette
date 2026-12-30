@@ -76,7 +76,8 @@ class Safety:
         size = 0
         for i, f in enumerate(copies(self.folder)):
             size += f.stat().st_size
-            if i and (i >= COPIES or size > SPACE):
+            yours = f.stat().st_mode & 0o200  # Kriter's can't be written to
+            if i and (i >= COPIES or size > SPACE) and not yours:
                 f.unlink()
 
 
