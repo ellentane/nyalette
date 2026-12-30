@@ -5,10 +5,13 @@ language model says that it doesn't."""
 
 import itertools
 
+import numpy as np
 import pytest
+from scipy import ndimage as ndi
 from start import shifted, start
 
 import scene
+from kriter_worker.find import wider
 
 CAT, FACE = [0.3, 0.08, 0.7, 0.8], [0.25, 0.1, 0.75, 0.9]
 GLASSES, EYES = [0.33, 0.34, 0.67, 0.52], [[0.4, 0.4, 0.44, 0.465], [0.56, 0.4, 0.6, 0.465]]
@@ -240,3 +243,92 @@ def test_not_all_of_it_can_be_something_else(eye):
     _, t = start(eye, cat())
     with pytest.raises(ValueError, match="without names all of it"):
         t.run("remove", {"what": "the cat", "box": CAT, "without": [[0.2, 0.02, 0.8, 0.9]]})
+
+
+def through(**more):
+    return {"what": "the glasses", "box": GLASSES, "without": EYES, "see_through": True} | more
+
+
+def rims(width=9):
+    ink = scene.Drawing(1000, 800).layer("Rims")
+    for x in (420, 580):
+        scene.stroke(ink, scene.ring(x, 345, 66, 52), width, closed=True, taper=False)
+    scene.stroke(ink, [(486, 345), (514, 345)], width, taper=False)
+    return ink.rgba[..., 3] > 0
+
+
+@pytest.fixture
+def portrait():
+    """a face with light and shadow and the grain of a canvas, all in one layer, without its glasses and
+    with them"""
+    d, _ = face((255, 224, 200), "Glasses")
+    ys, xs = np.mgrid[:800, :1000]
+    light = 0.62 + 0.38 * np.cos((xs - 400) / 330) * np.cos((ys - 330) / 420)
+    grain = ndi.gaussian_filter(np.random.default_rng(1).normal(0, 9, (800, 1000)), 1)
+    d["Glasses"].visible = False
+    bare = (scene.flat(d)[..., :3] * light[..., None] + grain[..., None]).clip(0, 255).astype(np.uint8)
+    glasses = d["Glasses"].rgba
+    there = glasses[..., 3:] / 255
+    return bare, (bare * (1 - there) + glasses[..., :3] * there).round().astype(np.uint8)
+
+
+def painting(rgb):
+    d = scene.Drawing(rgb.shape[1], rgb.shape[0])
+    d.layer("Painting").rgba[:] = np.dstack([rgb, np.full(rgb.shape[:2], 255, np.uint8)])
+    return d
+
+
+def test_only_the_rims_leave_a_painting(eye, portrait):
+    bare, with_glasses = portrait
+    krita, t = start(eye, painting(with_glasses))
+    t.run("remove", through())
+    now = krita.work["Painting"].rgba[..., :3]
+    far = ~wider(rims(), 7)
+    assert (now == with_glasses)[far].all(), "the face behind them is as it was"
+    assert np.abs(now.astype(int) - bare).max(-1)[~far].mean() < 9, "and the skin goes on where they were"
+    assert t.left == []
+
+
+def test_the_rims_move_and_the_face_stays(eye, portrait):
+    _, with_glasses = portrait
+    krita, t = start(eye, painting(with_glasses))
+    t.run("move", through(by=[0, -0.15]))
+    now = krita.work["Painting"].rgba[..., :3].astype(int)
+    there = shifted(rims(5), 0, -120)
+    assert now[there].max() < 90, "they are there now"
+    far = ~wider(rims(), 7) & ~wider(shifted(rims(), 0, -120), 3)
+    assert (now == with_glasses)[far].all()
+
+
+@pytest.mark.parametrize("tool", ["recolour", "remove"])
+def test_only_the_lines_of_a_frame(eye, tool):
+    """on white paper, with a flower in it that nobody names"""
+    d = paper()
+    flower, frame = d.layer("Flower"), d.layer("Frame")
+    for a in np.linspace(0, 2 * np.pi, 6)[:-1]:
+        scene.stroke(flower, scene.ring(500 + 34 * np.cos(a), 380 + 34 * np.sin(a), 20, 20), 4, closed=True)
+    corners = [(290, 240), (710, 240), (710, 560), (290, 560), (290, 240)]
+    for side in itertools.pairwise(corners):
+        scene.stroke(frame, side, 6, taper=False)
+    krita, t = start(eye, on_one_layer(d))
+    args = {"what": "the frame", "box": [0.286, 0.295, 0.714, 0.705], "see_through": True}
+    t.run(tool, args | ({"colour": "#c03030"} if tool == "recolour" else {}))
+    now, was = (k["Scan"].rgba[..., :3].astype(int) for k in (krita.work, krita.start))
+    solid = frame.rgba[..., 3] == 255
+    if tool == "recolour":
+        assert (np.abs(now[solid] - (0xC0, 0x30, 0x30)).max(-1) < 40).mean() > 0.98
+    else:
+        assert now[solid].min() > 235
+    assert (now == was)[~wider(solid, 5)].all()
+
+
+def test_what_has_no_lines_is_taken_as_a_whole(eye):
+    """the model says that you see through it, but it is just a soft spot"""
+    d = scene.Drawing(1000, 800)
+    ys, xs = np.mgrid[:800, :1000]
+    there = np.exp(-(((xs - 500) / 90) ** 2 + ((ys - 400) / 90) ** 2) * 2)[..., None]
+    d.layer("Scan").rgba[:] = 255
+    d["Scan"].rgba[..., :3] = 255 - there * (30, 90, 160)
+    krita, t = start(eye, d)
+    t.run("remove", {"what": "the spot", "box": [0.4, 0.38, 0.6, 0.62], "see_through": True})
+    assert krita.work["Scan"].rgba[400, 500, :3].min() > 215
