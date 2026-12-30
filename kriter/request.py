@@ -339,18 +339,20 @@ class Request(QObject):
         return next((x.name() for x in found if x), "a layer")
 
     def _secure(self):
-        """before the drawing changes, there has to be a safety copy that isn't too old"""
+        """Before the drawing changes, there has to be a safety copy that isn't too old. Returns what you
+        don't know yet about one that couldn't be saved"""
         self.safety.begin(self.doc)
         if self.safety.running:
             step = Step("Saving a safety copy")
             self.turn.steps.append(step)
             self.changed.emit()
             yield Until(lambda: not self.safety.running, FOREVER, every=20)
-            step.done = True
+            step.done = not self.safety.problem
             self.changed.emit()
+        return self.safety.problem if self.safety.problem not in self.turn.note else ""
 
     def _keep(self):
-        yield from self._secure()
+        unsaved = yield from self._secure()
         self.under = top_step(self.helper, self.doc)
         name = " ".join(self.edit[0].you.split())
         name = name if len(name) <= 40 else name[:39] + "…"
@@ -364,7 +366,7 @@ class Request(QObject):
             action = Krita.instance().action("toggle_assistant")
             key = action.shortcut().toString() if action else ""
             said.append(SNAPS.format(how=key or f"its option {Krita.krita_i18n('Snap to Assistants')!r}"))
-        self.kept_note = " ".join(said) or NOTHING
+        self.kept_note = " ".join([*(said or [NOTHING]), unsaved]).strip()
         self._over(self.kept_note, "they kept it")
 
     def _undo(self):

@@ -185,7 +185,23 @@ def it_cant_be_saved(t):
         t.check(note.startswith("Kriter couldn't save a safety copy"), f"{where}: {note!r}")
         yield from decide(t, t.panel.keep)
         t.check(t.reads()[-1] == request.KEPT, f"{where}: {t.reads()[-1]!r}")
-    yield from t.undo(2)
+    # what goes wrong at the last moment has to be said afterwards, and it doesn't get a tick
+    t.request.safety.folder = OUT / "copies"
+    yield from t.ask("copy the bee")
+    yield saved()
+    t.request.safety.folder = OUT / "closed"
+    t.request.safety.last -= EVER
+    paint(t.view, t.doc.nodeByName("Colour"), [(200, 1000), (420, 1100)], size=30, colour="#20a040")
+    yield t.idle()
+    yield until(lambda: not t.request.preview.old, 5)
+    yield 300
+    seen = []
+    t.request.changed.connect(lambda: seen.extend(x for x in t.reads() if "safety copy" in x))
+    yield from decide(t, t.panel.keep)
+    t.check("+ Saving a safety copy" not in seen, f"{seen}")
+    note = t.reads()[-1]
+    t.check(note.startswith(request.KEPT) and "Kriter couldn't save a safety copy" in note, note)
+    yield from t.undo(4)
     t.same(t.before, state(t.doc), "after undo")
 
 
