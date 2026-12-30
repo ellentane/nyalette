@@ -201,6 +201,7 @@ TESTED = {
     "model": "",  # of codex; without one it is the one that Kriter was tested with
     "claude_model": "",  # the same for claude
     "effort": "medium",
+    "pictures_from": "",  # see assistants.py as well
     "pictures": "",  # the address of an image model; without one it is the provider that codex uses
     "pictures_key": "",
 }

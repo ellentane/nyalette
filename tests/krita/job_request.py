@@ -704,11 +704,12 @@ def installed(*names):
     store.SETTINGS.unlink(missing_ok=True)
 
 
-def who(t):
-    """what the menu says: who can think, and who does"""
+def who(t, menu="thinks"):
+    """what the menu says: who can think, and who does. Or the same for the pictures"""
     t.panel.more.menu().aboutToShow.emit()
-    there = [name for name, x in t.panel.thinks.items() if x.isEnabled()]
-    return there, [name for name, x in t.panel.thinks.items() if x.isChecked()]
+    actions = getattr(t.panel, menu)
+    there = [name for name, x in actions.items() if x.isEnabled()]
+    return there, [name for name, x in actions.items() if x.isChecked()]
 
 
 @case
@@ -783,6 +784,28 @@ def a_choice_that_is_gone(t):
         t.panel.thinks["codex"].trigger()
         t.check("can't change its settings" in t.panel.hint.text(), t.panel.hint.text())
         t.check(store.SETTINGS.read_text() == "{broken", "it has written over what you have there")
+
+
+@case
+def who_makes_the_pictures(t):
+    """the first one that is there, but what you have chosen stays: another company would get your drawing"""
+    yield from t.ready()
+    with installed("codex"):
+        t.check(who(t, "makes") == (["address"], ["address"]), f"no agy: {who(t, 'makes')}")
+    with installed("codex", "agy"):
+        t.check(who(t, "makes") == (["gemini", "address"], ["gemini"]), f"{who(t, 'makes')}")
+        t.panel.more.menu().grab().save(str(OUT / "menu.png"))
+        store.SETTINGS.write_text('{"pictures": "http://127.0.0.1:1/v1"}')
+        t.check(who(t, "makes")[1] == ["address"], f"it has an address: {who(t, 'makes')}")
+        t.panel.makes["gemini"].trigger()
+        t.check(who(t, "makes")[1] == ["gemini"], f"{who(t, 'makes')}")
+        t.check(store.settings()["pictures"] == "http://127.0.0.1:1/v1", "the address is gone")
+        t.panel.makes["address"].trigger()
+        t.check(who(t, "makes")[1] == ["address"], f"{who(t, 'makes')}")
+        assistants.choose_pictures("gemini")
+        t.check(who(t)[1] == ["codex"], f"it has changed who thinks: {who(t)}")
+        shutil.rmtree(OUT / "assistants")
+        t.check(who(t, "makes") == (["address"], ["gemini"]), f"it is gone: {who(t, 'makes')}")
 
 
 @case

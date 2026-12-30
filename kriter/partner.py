@@ -82,8 +82,8 @@ class Kriter(QObject):
         request.thinks = assistants.chosen()
         self.link.wake()
         request.host = request.new_host(self.link.folder)
-        yours = store.settings() | {"thinks_with": request.thinks}
-        self.link.send("ask", job=self.jobs, **yours, **message)
+        who = {"thinks_with": request.thinks, "pictures_from": assistants.pictures_from()}
+        self.link.send("ask", job=self.jobs, **store.settings() | who, **message)
 
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""

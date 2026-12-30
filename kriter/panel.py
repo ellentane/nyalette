@@ -374,7 +374,7 @@ class Panel(DockWidget):
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setIcon(drawn(dots))
-        b.setToolTip("Private drawings, safety copies, the log, and who thinks")
+        b.setToolTip("Private drawings, safety copies, the log, and who thinks and makes reference pictures")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator { image: none }")
         menu = QMenu(b)
@@ -384,16 +384,21 @@ class Panel(DockWidget):
         self.saved = menu.addMenu("Open a safety copy")
         self.unlog = menu.addAction("Delete the log")
         self.unlog.triggered.connect(lambda: self.kriter.log.delete())
-        self.thinks, group = {}, QActionGroup(menu)
-        who = menu.addMenu("Think with")
-        for name, title in assistants.NAMES.items():
-            self.thinks[name] = who.addAction(title)
-            self.thinks[name].setCheckable(True)
-            self.thinks[name].triggered.connect(lambda _, x=name: self.hint.say(assistants.choose(x)))
-            group.addAction(self.thinks[name])
+        self.thinks = self.one_of(menu.addMenu("Think with"), assistants.NAMES, assistants.choose)
+        pictures = menu.addMenu("Reference pictures from")
+        self.makes = self.one_of(pictures, assistants.PICTURES, assistants.choose_pictures)
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
+
+    def one_of(self, menu, names, choose):
+        """one of these is the one"""
+        actions, group = {}, QActionGroup(menu)
+        for name, title in names.items():
+            actions[name] = group.addAction(menu.addAction(title))
+            actions[name].setCheckable(True)
+            actions[name].triggered.connect(lambda _, x=name: self.hint.say(choose(x)))
+        return actions
 
     def fill_menu(self):
         self.private.setEnabled(bool(self.request))
@@ -403,10 +408,13 @@ class Panel(DockWidget):
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
         self.unlog.setEnabled(not self.kriter.log.empty)
-        there, who = assistants.installed(), assistants.chosen()
-        for name, action in self.thinks.items():
-            action.setEnabled(name in there)
-            action.setChecked(name == who)
+        for actions, there, who in (
+            (self.thinks, assistants.installed(), assistants.chosen()),
+            (self.makes, assistants.makers(), assistants.pictures_from()),
+        ):
+            for name, action in actions.items():
+                action.setEnabled(name in there)
+                action.setChecked(name == who)
 
     # ---- Krita
     def canvasChanged(self, canvas):
