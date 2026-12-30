@@ -6,7 +6,9 @@
 
 #include <KoColorSpace.h>
 #include <kis_datamanager.h>
+#include <kis_image_animation_interface.h>
 #include <kis_layer_utils.h>
+#include <kis_time_span.h>
 #include <tiles3/kis_tile_data_store.h>
 
 #include <cstring>
@@ -77,6 +79,21 @@ int kr_fits(void *a, void *b)
 {
     KisImageSP p = image(a), q = image(b);
     return p && q && p->bounds() == q->bounds() && *p->colorSpace() == *q->colorSpace();
+}
+
+// Is the drawing at the same place of its animation as this copy of it? Every frame has pixels of its own. If there
+// is no other one in between, all layers look the same there, so that is as good.
+int kr_here(void *document, void *copy)
+{
+    KisImageSP d = image(document), c = image(copy);
+    if (!d || !c) return 1;
+    const int is = d->animationInterface()->currentUITime(), was = c->animationInterface()->currentUITime();
+    bool same = true;
+    if (is != was)
+        KisLayerUtils::recursiveApplyNodes(d->root(), [&](KisNodeSP n) {
+            same = same && KisTimeSpan::calculateNodeIdenticalFrames(n.data(), is).contains(was);
+        });
+    return same;
 }
 
 // How many squares of pixels does all of Krita hold? If copies were not let go, this would grow.

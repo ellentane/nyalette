@@ -32,6 +32,8 @@ from kriter import request as r
 from kriter.copies import top_step
 from person import LEFT, Person
 
+BEE = [0.672, 0.165, 0.79, 0.325]
+
 
 def asked():
     return [json.loads(x) for x in (OUT / "asked.jsonl").read_text().splitlines()]
@@ -653,6 +655,64 @@ def words_only_and_mistakes(t):
     yield from t.ask("copy the bee")
     t.check(t.reads()[-1] == "I copied the bee.", f"{t.reads()}")
     t.same(t.before, state(t.doc), "after all this")
+
+
+@case
+def another_frame(t):
+    """each frame of an animation has pixels of its own. The edit belongs to the one you were in"""
+    yield from t.ready("Bee")
+    bee = t.doc.activeNode()
+
+    def go(n):
+        t.doc.setCurrentTime(n)
+        yield t.idle()
+        yield 600
+
+    bee.enableAnimation()
+    yield from go(5)
+    press("add_duplicate_frame")
+    yield t.idle()
+    paint(t.view, bee, [(1150, 300), (1230, 380)], size=50, colour="#2040e0")
+    yield from go(5)
+    fifth, there = state(t.doc), look()
+    yield from go(0)
+    first, here = state(t.doc), look()
+    t.check(seen(there, here) > 0.001, "both frames look the same, that proves nothing")
+
+    (OUT / "steps.json").write_text(json.dumps([("remove", {"what": "the bee", "box": BEE})]))
+    t.type("carry it out")
+    yield until(lambda: t.request.copies, 5)
+    yield from go(5)  # while it works
+    yield 4000
+    t.check(t.request.state == "working", f"it shows {t.reads()} in another frame")
+    t.check(f". {r.FRAME.format(n=0)}" in t.reads(), f"it doesn't say what it waits for: {t.reads()}")
+    t.like(look(), there, "another frame while it works", most=0)
+    yield from go(0)
+    yield from t.becomes("showing")
+    without = look()
+    t.check(seen(here, without) > 0.002, "the bee is still there")
+    yield from go(5)
+    t.like(look(), there, "another frame while it shows the result", most=0)
+    yield 1500
+    t.check(t.request.turn.note == r.FRAME.format(n=0), t.request.turn.note)
+    yield from go(0)
+    t.like(look(), without, "back in its frame", most=0)
+    t.check(t.request.turn.note != r.FRAME.format(n=0), "it still waits")
+    yield from go(5)
+    t.click(t.panel.keep)
+    yield 1500
+    t.check(t.request.state == "keeping", f"it is {t.request.state}")
+    t.same(fifth, state(t.doc), "another frame, although Keep has waited")
+    yield from go(0)
+    yield from t.becomes("idle")
+    yield 300
+    t.like(look(), without, "after Keep", most=2)
+    yield from go(5)
+    t.same(fifth, state(t.doc), "the other frame after Keep")
+    yield from go(0)
+    yield from t.undo(4)  # going to another frame is a step, too
+    yield from go(0)
+    t.same(first, state(t.doc), "its own frame after undo")
 
 
 @case

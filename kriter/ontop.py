@@ -59,6 +59,8 @@ class New(NamedTuple):
 class Still:
     """a copy of the drawing, which nobody changes"""
 
+    frame = None  # the new layer is there in every frame of an animation
+
     def __init__(self, doc):
         self.doc = doc
 

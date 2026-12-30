@@ -31,10 +31,20 @@ def locked(lock, there, busy=None):
             busy()
 
 
-def at_rest(helper, doc, what, busy=None):
-    """calls what() at such a moment"""
+def at_rest(helper, doc, what, busy=None, start=None):
+    """calls what() at such a moment. start: a copy; then the drawing also has to be in the same frame of its
+    animation as that"""
+
+    def lock():
+        if not helper.call("kr_lock", doc):
+            return False
+        if start is None or helper.call("kr_here", doc, start):
+            return True
+        helper.call("kr_unlock", doc)
+        return False
+
     helper.call("kr_settle", doc, 0)
-    yield from locked(lambda: helper.call("kr_lock", doc), lambda: helper.call("kr_idle", doc) != -1, busy)
+    yield from locked(lock, lambda: helper.call("kr_idle", doc) != -1, busy)
     try:
         return what()
     finally:
@@ -117,6 +127,12 @@ class Copies:
         helper.call("kr_watch", doc)
         return cls(helper, doc, start, work, active_layer(helper, doc), busy)
 
+    @property
+    def frame(self):
+        """the one of an animation that this belongs to, if you are in another one"""
+        here = self.helper.call("kr_here", self.doc, self.start)
+        return None if here else self.start.currentTime()
+
     def go_on(self, shown):
         """a change starts from what you see, with everything that you have drawn in the meantime"""
         with otherwise(lambda: self._drop(shown.now, shown.after)):
@@ -165,7 +181,7 @@ class Copies:
             return self.helper.call("kr_watch", self.doc), hidden(self.doc), hidden(self.doc)
 
         yield idle(self.helper, self.work)
-        updates, now, after = yield from at_rest(self.helper, self.doc, take, self.busy)
+        updates, now, after = yield from at_rest(self.helper, self.doc, take, self.busy, self.start)
         with otherwise(lambda: self._drop(now, after)):
             report = yield from self._end(self._start(after))
             yield idle(self.helper, after)
@@ -179,7 +195,8 @@ class Copies:
             return self._start(self.doc, name, active_layer(self.helper, self.doc))
 
         yield idle(self.helper, self.work)
-        return (yield from self._end((yield from at_rest(self.helper, self.doc, begin, self.busy))))
+        job = yield from at_rest(self.helper, self.doc, begin, self.busy, self.start)
+        return (yield from self._end(job))
 
     def close(self):
         return close(self.helper, *filter(None, (self.start, self.work, self.marked, self.safe)))

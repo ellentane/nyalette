@@ -49,6 +49,7 @@ MEANWHILE = {  # what you did while Kriter was working, and what became of its p
 }
 UNDECIDED = "not decided yet"
 OPEN = "Waiting until you have finished what is open, like a move or a filter"
+FRAME = "Waiting until you are back in frame {n} of your animation"
 
 
 def arrived(report):
@@ -61,6 +62,7 @@ class Step:
     text: str
     more: str = ""
     done: bool = False
+    waits: bool = False  # for something that you have to do
     began: float = field(default_factory=time.monotonic)
 
 
@@ -181,10 +183,12 @@ class Request(QObject):
             self.preview.grow(self.copies)
 
     def cover(self):
-        """your drawing as it is, while you hold Before or have put away the panel with the buttons"""
+        """your drawing as it is, while you hold Before, have put away the panel with the buttons, or are in
+        another frame of your animation"""
         panels = [p for p in self.kriter.panels if not isdeleted(p) and p.request is self]
         away = bool(panels) and all(p.put_away for p in panels)
-        self.preview.before(away or any(p.was.isDown() for p in panels))
+        elsewhere = bool(self.copies) and self.copies.frame is not None
+        self.preview.before(away or elsewhere or any(p.was.isDown() for p in panels))
 
     def undo(self):
         if self.can_undo:
@@ -224,7 +228,10 @@ class Request(QObject):
         self.changed.emit()
 
     def look(self):
-        """several times a second: have you taken the edit back yourself, or put it back again?"""
+        """several times a second: have you taken the edit back yourself, or put it back again? And are you
+        still in the same frame?"""
+        if self.copies:
+            self.cover()
         there = self._there() if self.kept_in else None
         if there is None or not self._now_reads(self.kept_in, self.kept_note if there else TAKEN):
             return
@@ -261,13 +268,23 @@ class Request(QObject):
             self.helper.call("kr_settle", self.doc, 1)
 
     def _busy(self):
-        """nothing can be copied, because you have something open in your drawing"""
-        if self.state != "showing" and self.turn.steps[-1].text != OPEN:
-            self.turn.steps.append(Step(OPEN))
-            self.changed.emit()
+        """nothing can be copied or kept at the moment, because you have something open in your drawing or are
+        in another frame of it"""
+        frame, turn = self.copies.frame if self.copies else None, self.turn
+        text = OPEN if frame is None else FRAME.format(n=frame)
+        if self.state == "showing":
+            if frame is None or turn.note == text:
+                return
+            turn.note = text  # until it can be shown again
+        elif any(s.waits and s.text == text for s in turn.steps):
+            return
+        else:
+            self._goes_on()
+            turn.steps.append(Step(text, waits=True))
+        self.changed.emit()
 
     def _goes_on(self):
-        self.turn.steps = [s for s in self.turn.steps if s.text != OPEN]
+        self.turn.steps = [s for s in self.turn.steps if not s.waits]
 
     def _problem(self):
         if self.private:
