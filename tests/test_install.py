@@ -91,6 +91,7 @@ def test_in_and_out_again(downloaded):
     assert build.fits(home.data / "helper")
     assert home.kritarc.read_bytes() == SETTINGS.replace(b"[python]\n", b"[python]\nenable_kriter=true\n")
     assert not (home.data / "new").exists()
+    assert home.data.stat().st_mode & 0o777 == 0o700, "others could look at your drawings in there"
     assert not list(home.folder.rglob(".local/share/kri*/**/__pycache__"))
 
     (home.data / "safety").mkdir()

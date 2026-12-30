@@ -60,7 +60,7 @@ class Kriter(QObject):
     def build(self):
         """the helper for the Krita that is installed now. That goes on even if this one is closed"""
         around = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME")}  # Krita's own
-        BUILD_LOG.parent.mkdir(parents=True, exist_ok=True)
+        BUILD_LOG.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(BUILD_LOG, "w") as log:
             try:
                 self.building = subprocess.Popen(

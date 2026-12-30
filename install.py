@@ -161,7 +161,8 @@ def switch(on):
 
 # ---- in and out
 def install():
-    DATA.mkdir(parents=True, exist_ok=True, mode=0o700)
+    DATA.mkdir(parents=True, exist_ok=True)
+    DATA.chmod(0o700)  # copies of your drawings will be in there
     new, folder = DATA / "new", plugins()
     prepare(new)
     wait_until_closed("add Kriter to it")

@@ -64,7 +64,7 @@ class Link(QObject):
     def _start(self):
         clean()
         self.folder = Path(tempfile.mkdtemp(prefix=f"kriter-{os.getpid()}-", dir=MEMORY))
-        self.log.parent.mkdir(parents=True, exist_ok=True)
+        self.log.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         (program, *rest), code = self.start()
         around = QProcessEnvironment.systemEnvironment()
         around.remove("PYTHONHOME")
