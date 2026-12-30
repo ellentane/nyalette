@@ -310,8 +310,8 @@ class Panel(DockWidget):
         )
         self.discard = self.button("Discard", "Your drawing stays as it is", lambda: self.request.discard())
         self.was = self.button("Before", "Hold it down to see your drawing without the change")
-        self.was.pressed.connect(lambda: self.request.cover())
-        self.was.released.connect(lambda: self.request.cover())
+        for held in (self.was.pressed, self.was.released):  # that can be when the drawing is gone
+            held.connect(lambda: self.request and self.request.cover())
         for x in (self.keep, self.discard):
             row.addWidget(x)
         row.addStretch(1)

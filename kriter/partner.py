@@ -128,7 +128,7 @@ class Kriter(QObject):
     def _use_helper(self):
         """a drawing in which something goes on without the helper gets it when that is decided"""
         for r in self.requests if self.helper.on else []:
-            if isinstance(r, OnTop) and r.state == "idle":
+            if isinstance(r, OnTop) and r.state == "idle" and r.open:
                 new = Request(self, r.doc)
                 new.turns = r.turns
                 self.requests[self.requests.index(r)] = new

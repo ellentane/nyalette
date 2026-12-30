@@ -202,7 +202,14 @@ def zz_switched_on_again(t):
     yield from t.ready()
     yield from t.have(COPY)
     yield from t.have(SHADE, keep=False)
+    gone, _ = open_drawing(OUT / "drawing.ora")
+    yield 400
+    t.check(any(x.doc == gone for x in t.kriter.requests), "Kriter doesn't know the second drawing")
+    t.kriter.timer.stop()
+    gone.close()  # and before Kriter has noticed that, you press the button
+    yield 100
     t.click(t.panel.on)
+    t.kriter.timer.start()
     yield 600
     t.check(t.kriter.helper.on and not t.panel.on.isVisible(), "it isn't on")
     t.check(t.request.state == "showing", "what is on offer is gone")

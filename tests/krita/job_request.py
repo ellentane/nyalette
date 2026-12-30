@@ -602,6 +602,19 @@ def closed_in_the_middle(t):
 
 
 @case
+def closed_while_before_is_held(t):
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    QTest.mousePress(t.panel.was, LEFT)
+    yield from close(t.doc)
+    yield 400
+    t.check(t.panel.request is None, "the panel still speaks about it")
+    t.panel.was.released.emit()  # Qt lets go of a button that disappears
+    t.doc, t.view = open_drawing(OUT / "drawing.ora")
+    yield 300
+
+
+@case
 def the_disk_is_full(t):
     """what Kriter is busy with is written down for the next start. That is no reason to stop in the middle"""
     yield from t.ready()
