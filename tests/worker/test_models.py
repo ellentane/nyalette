@@ -43,6 +43,31 @@ def test_only_what_is_missing_is_fetched(there, capsys):
     assert models.path("brush", "c").read_bytes() == b"c" * 5_000_000
 
 
+def test_a_damaged_one_is_fetched_again(there, capsys):
+    models.fetch()
+    models.path("brush", "c").write_bytes(b"d" * 5_000_000)
+    capsys.readouterr()
+    models.fetch()
+    assert capsys.readouterr().out == "Fetching brush, 5 MB\n"
+    assert models.path("brush", "c").read_bytes() == b"c" * 5_000_000
+
+
+def test_what_an_older_kriter_has_is_not_fetched_again(there, monkeypatch, tmp_path, capsys):
+    """and it stays with the older one as it was"""
+    models.fetch()
+    old = tmp_path / "here"
+    (old / "eye/a").write_bytes(b"wrong")
+    (old / "not used any more").mkdir()
+    (old / "not used any more/x").write_bytes(b"x")
+    monkeypatch.setenv("KRITER_MODELS", str(tmp_path / "new"))
+    capsys.readouterr()
+    models.fetch(old)
+    assert capsys.readouterr().out == "Fetching eye, 0 MB\n"
+    files = {str(f.relative_to(tmp_path / "new")): f.read_bytes() for f in (tmp_path / "new").glob("*/*")}
+    assert files == {"eye/a": b"looks", "eye/b": b"b" * 2_000_000, "brush/c": b"c" * 5_000_000}
+    assert (old / "eye/a").read_bytes() == b"wrong"
+
+
 def test_a_wrong_file_is_thrown_away(there):
     (there / "a").write_bytes(b"other")
     with pytest.raises(OSError, match="not the file that it should be"):

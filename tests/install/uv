@@ -3,4 +3,5 @@
 echo "uv $*" >> "$HOME/uv.txt"
 [ "$BROKEN" != uv ] || { echo "error: no network"; exit 1; }
 [ "$*" = "sync --frozen --no-dev" ] && [ -f uv.lock ] && [ -n "$UV_PYTHON_INSTALL_DIR" ] || exit 2
-ln -sfn "$REPO/.venv" "$UV_PROJECT_ENVIRONMENT"
+mkdir -p "$UV_PROJECT_ENVIRONMENT" && ln -sfn "$REPO"/.venv/* "$UV_PROJECT_ENVIRONMENT" || exit 1
+grep -c sync "$HOME/uv.txt" > "$UV_PROJECT_ENVIRONMENT/number"

@@ -70,9 +70,13 @@ def delete(what):
 
 
 def prepare(new):
-    """everything that takes long or can go wrong"""
-    delete(new)
-    (new / "source").mkdir(parents=True)
+    """everything that takes long or can go wrong. What you have now stays as it is, and models that were
+    fetched the last time, before something went wrong, don't have to come again"""
+    new.mkdir(exist_ok=True)
+    for part in new.iterdir():
+        if part.name != "models":
+            delete(part)
+    (new / "source").mkdir()
     for name in SOURCE:
         copy(HERE / name, new / "source" / name)
     copy(HERE / "worker", new / "worker")
@@ -81,13 +85,35 @@ def prepare(new):
 
     print("Setting up Kriter's own Python", flush=True)
     env = {k: v for k, v in os.environ.items() if k not in ("VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME")}
-    env |= {"UV_PROJECT_ENVIRONMENT": str(DATA / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
+    env |= {"UV_PROJECT_ENVIRONMENT": str(new / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
     env |= {"UV_PYTHON_PREFERENCE": "only-managed"}
     subprocess.run(["uv", "sync", "--frozen", "--no-dev"], cwd=new / "source", env=env, check=True)
 
-    fetch = "from kriter_worker import models; models.fetch()"
     env |= {"PYTHONPATH": str(new / "worker"), "PYTHONDONTWRITEBYTECODE": "1"}
-    subprocess.run([DATA / "env/bin/python", "-c", fetch], env=env, check=True)
+    env |= {"KRITER_MODELS": str(new / "models")}
+    fetch = [new / "env/bin/python", "-m", "kriter_worker.models", DATA / "models"]
+    subprocess.run(fetch, env=env, check=True)
+
+
+def exchange(new):
+    """the new parts take the places of the old ones. They only get other names, so it is done in no time"""
+    old = DATA / "old"
+    delete(old)
+    old.mkdir()
+    for part in list(new.iterdir()):
+        with contextlib.suppress(FileNotFoundError):  # there is no older one
+            (DATA / part.name).rename(old / part.name)
+        part.rename(DATA / part.name)
+    new.rmdir()
+    shutil.rmtree(old, ignore_errors=True)  # what can't be deleted now goes the next time
+
+
+def replace(what, to):
+    beside = to.with_name(f"{to.name}.new")
+    delete(beside)
+    copy(what, beside)
+    delete(to)
+    beside.rename(to)
 
 
 # ---- Krita
@@ -163,24 +189,21 @@ def switch(on):
 def install():
     DATA.mkdir(parents=True, exist_ok=True)
     DATA.chmod(0o700)  # copies of your drawings will be in there
-    new, folder = DATA / "new", plugins()
-    prepare(new)
+    prepare(DATA / "new")
     wait_until_closed("add Kriter to it")
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # it takes only a moment now, and half of it would be bad
-    for part in new.iterdir():
-        delete(DATA / part.name)
-        part.rename(DATA / part.name)
-    new.rmdir()
+    exchange(DATA / "new")
+    folder = plugins()
     folder.mkdir(parents=True, exist_ok=True)
     for name in PLUGIN:
-        delete(folder / name)
-        copy(DATA / "source" / name, folder / name)
+        replace(DATA / "source" / name, folder / name)
     switch(True)
 
 
 def remove():
-    folder = plugins()
     wait_until_closed("take Kriter out of it")
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    folder = plugins()
     switch(False)
     for what in [folder / name for name in PLUGIN] + list(build.CACHE.glob("krita-*")):
         delete(what)

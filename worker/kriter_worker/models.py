@@ -4,6 +4,7 @@
 import hashlib
 import json
 import os
+import sys
 import urllib.request
 from pathlib import Path
 
@@ -47,16 +48,32 @@ def start(model, file):
     return onnxruntime.InferenceSession(str(path(model, file)), options, providers=["CPUExecutionProvider"])
 
 
-def fetch():
-    """downloads whatever isn't there yet; a file with a wrong checksum is thrown away"""
+def right(file, about):
+    """is it there, and is it the one that it should be?"""
+    if not file.exists() or file.stat().st_size != about["size"]:
+        return False
+    with open(file, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest() == about["sha256"]
+
+
+def fetch(older=None):
+    """gets whatever isn't there yet, or isn't as it should be: from the folder of an older Kriter, or else
+    from the network"""
     for model, files in wanted().items():
-        here = {f.name: f.stat().st_size for f in (folder() / model).glob("*")}
-        missing = {name: about for name, about in files.items() if here.get(name) != about["size"]}
+        here, missing = folder() / model, {}
+        here.mkdir(parents=True, exist_ok=True)
+        for name, about in files.items():
+            if right(here / name, about):
+                continue
+            if older and right(older / model / name, about):
+                (here / name).unlink(missing_ok=True)
+                (here / name).hardlink_to(older / model / name)
+            else:
+                missing[name] = about
         if missing:
             print(f"Fetching {model}, {sum(x['size'] for x in missing.values()) / 1e6:.0f} MB", flush=True)
         for name, about in missing.items():
-            to = folder() / model / name
-            to.parent.mkdir(parents=True, exist_ok=True)
+            to = here / name
             part, sha = to.with_name(name + ".part"), hashlib.sha256()
             with urllib.request.urlopen(about["url"], timeout=60) as coming, open(part, "wb") as f:
                 while block := coming.read(1 << 20):
@@ -66,3 +83,10 @@ def fetch():
                 part.unlink()
                 raise OSError(f"{about['url']} is not the file that it should be")
             part.rename(to)
+
+
+if __name__ == "__main__":
+    try:
+        fetch(Path(sys.argv[1]))
+    except OSError as e:
+        sys.exit(str(e))

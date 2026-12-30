@@ -90,7 +90,7 @@ def test_in_and_out_again(downloaded):
     assert (home.plugins / "kriter/panel.py").exists() and (home.plugins / "kriter.desktop").exists()
     assert build.fits(home.data / "helper")
     assert home.kritarc.read_bytes() == SETTINGS.replace(b"[python]\n", b"[python]\nenable_kriter=true\n")
-    assert not (home.data / "new").exists()
+    assert not (home.data / "new").exists() and not (home.data / "old").exists()
     assert home.data.stat().st_mode & 0o777 == 0o700, "others could look at your drawings in there"
     assert not list(home.folder.rglob(".local/share/kri*/**/__pycache__"))
 
@@ -111,8 +111,9 @@ def test_an_update_keeps_what_is_yours(downloaded):
     for name, text in yours.items():
         (home.data / name).parent.mkdir(exist_ok=True)
         (home.data / name).write_text(text)
-    for old in (home.plugins / "kriter/old.py", home.data / "worker/old.py", home.data / "source/old.py"):
-        old.write_text("raise Exception('from an older Kriter')")
+    (home.data / "models/unused").mkdir()
+    for old in ("models/unused", "worker", "source", "../krita/pykrita/kriter"):
+        (home.data / old / "old.py").write_text("raise Exception('from an older Kriter')")
     r = home.run(f"cd / && {THERE}")
     assert r.returncode == 0, r.stdout + r.stderr
     assert not list(home.folder.rglob("old.py"))
@@ -130,6 +131,39 @@ def test_krita_has_to_be_closed_only_at_the_end(downloaded):
     said = (home.folder / "said.txt").read_text()
     assert said.index("Setting up Kriter's own Python") < said.index("Please close Krita")
     assert said.endswith("0\nclosed\n"), said + r.stderr
+
+
+@pytest.mark.parametrize("trouble", ["cmake", "uv", "models", "ctrl+c"])
+def test_an_update_that_fails_changes_nothing(downloaded, trouble):
+    """the older Kriter goes on working, even in a Krita that is open"""
+    home = downloaded
+    assert home.run(HERE).returncode == 0
+    newer = home.folder / "newer"
+    shutil.copytree(home.data / "source", newer)
+    with open(newer / "helper/keep.cpp", "a") as f:
+        f.write("\n")
+    if trouble == "models":
+        file = newer / "worker/kriter_worker/models.json"
+        wanted = json.loads(file.read_text())
+        next(iter(next(iter(wanted.values()))["files"].values()))["sha256"] = "another"
+        file.write_text(json.dumps(wanted))
+
+    def now():
+        return {f: x for f, x in home.files().items() if "/kriter/new/" not in f}
+
+    before, run = now(), "python3 newer/install.py"
+    if trouble == "ctrl+c":
+        run = f"cp /usr/bin/sleep krita; ./krita 9 & timeout -s INT 6 {run}; code=$?; kill %1; rm krita; "
+        run += "exit $code"
+    r = home.run(run, BROKEN=trouble)
+    assert r.returncode == (124 if trouble == "ctrl+c" else 1), r.stdout + r.stderr
+    assert ("Your Krita is as it was" if trouble == "ctrl+c" else "That didn't work") in r.stderr
+    assert "Traceback" not in r.stderr, r.stderr
+    assert now() == before
+    if trouble != "models":
+        r = home.run("python3 newer/install.py")
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert build.fits(home.data / "helper") is False and not (home.data / "new").exists()
 
 
 @pytest.mark.parametrize("trouble", ["cmake", "uv"])
