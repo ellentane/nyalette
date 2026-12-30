@@ -679,6 +679,48 @@ def undo_button(t):
 
 
 @case
+def strokes_around_keep(t):
+    """you can draw at any moment. Kriter always knows which step is the edit, and whether it is there"""
+    yield from t.ready()
+    yield from t.ask("copy the bee")
+    real = r.idle
+
+    def stroke(y):
+        paint(t.view, t.doc.nodeByName("Lines"), [(100, y), (180, y + 40)])
+
+    def landed(helper, doc):
+        stroke(700)
+        return real(helper, doc)
+
+    r.idle = landed
+    t.click(t.panel.keep)
+    stroke(100)  # it gets there before the edit
+    yield from t.becomes("idle")
+    r.idle = real
+    yield t.idle()
+    yield 400
+    t.check(not t.request.can_undo and not t.panel.back.isVisible(), "it would take back your stroke")
+    for note, key, times in (
+        (r.KEPT, "edit_undo", 1),
+        (r.TAKEN, "edit_undo", 1),
+        (r.KEPT, "edit_redo", 2),
+        (r.TAKEN, "edit_undo", 2),
+    ):
+        t.kriter.timer.stop()  # both at once, as in Krita's list of all steps
+        for _ in range(times):
+            yield t.idle()
+            press(key)
+        yield t.idle()
+        t.kriter.timer.start()
+        yield 400
+        t.check(t.reads()[-1] == note, f"after {times} times {key}: {t.reads()[-1]}")
+    stroke(300)  # what was taken back can't come back now
+    yield t.idle()
+    yield 400
+    t.check(t.reads()[-1] == r.TAKEN and not t.request.can_undo, f"after a new stroke: {t.reads()[-1]}")
+
+
+@case
 def typing(t):
     yield from t.ready()
     buttons = app.activeWindow().qwindow().findChildren(type(t.panel.go))

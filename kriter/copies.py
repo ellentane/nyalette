@@ -12,6 +12,7 @@ import ctypes
 from .flow import Flow, Until, otherwise
 
 PATIENCE = 60  # seconds for what Krita still has to do in a hidden copy
+TOPMOST, BELOW, TAKEN_BACK, LOST, UNKNOWN = 2, 1, 0, -1, -2  # where a step is, as kr_step says
 GONE = "The drawing was closed."
 RESIZED = "The size or the colours of the drawing changed, or it was closed."
 
@@ -60,18 +61,19 @@ def idle(helper, doc):
 
 def _text(helper, function, doc):
     text = ctypes.create_string_buffer(400)
-    helper.call(function, doc, text, len(text))
-    return text.value
+    found = helper.call(function, doc, text, len(text))
+    return None if found == UNKNOWN else text.value.decode()
 
 
 def top_step(helper, doc):
-    """which step Ctrl+Z would take back next. Two steps never have the same name here"""
+    """which step Ctrl+Z would take back next, or None if nobody can tell while something goes on. Two steps
+    never have the same name here"""
     return _text(helper, "kr_top", doc)
 
 
 def active_layer(helper, doc):
     """the id of the layer that you are on"""
-    return _text(helper, "kr_active", doc).decode()
+    return _text(helper, "kr_active", doc)
 
 
 def close(helper, *docs):

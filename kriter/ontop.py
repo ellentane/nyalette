@@ -16,7 +16,7 @@ from PyQt6.QtGui import QImage
 
 from .copies import RESIZED, Changed, hidden, locked
 from .host import NUMBERS, Host, Refused
-from .request import KEPT, NOTHING, PLAIN, TAKEN, Request
+from .request import KEPT, NOTHING, PLAIN, Request
 
 ROWS = 256  # so many are read in one go, so that Krita never stands still for long
 KRITAS_OWN = "decorations-wrapper-layer", "referenceimageslayer"  # name or type of what is no layer of yours
@@ -136,7 +136,6 @@ class OnTop(Request):
     def __init__(self, kriter, doc):
         super().__init__(kriter, doc)
         self.why = kriter.helper.why
-        self.layer = None  # the id of the one that you have kept
         self.size = None  # of the drawing when you asked, and its colours
 
     @property
@@ -150,11 +149,6 @@ class OnTop(Request):
 
     def new_host(self, folder):
         return Reader(self.copies.doc, folder)
-
-    def look(self):
-        if self.layer and self.state == "idle":
-            there = self.doc.nodeByUniqueID(self.layer)
-            self._now_reads(self.kept_in, KEPT if there else TAKEN)
 
     def _copy(self, change):
         self.size = self._size()

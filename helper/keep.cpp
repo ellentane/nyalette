@@ -369,13 +369,40 @@ private:
     KisNodeSP m_yours;
 };
 
+// How a step in the history is known here: by its address and its text. The address alone wouldn't do, because a
+// new step can get the one of a step that is gone.
+static QString known(const KUndo2Command *step)
+{
+    return QString("%1 %2").arg(quintptr(step), 0, 16).arg(step->actionText());
+}
+
+// Nothing goes on in a drawing while one of these exists, if it could be had. The history may be read only then:
+// every stroke ends in a thread of its own, and puts its step there without asking anybody.
+class Rest
+{
+public:
+    explicit Rest(KisImageSP image)
+        : m_image(image && image->isIdle() && image->tryBarrierLock(true) ? image : nullptr)
+    {
+    }
+    ~Rest()
+    {
+        if (m_image) m_image->unlock();
+    }
+    explicit operator bool() const { return m_image; }
+
+private:
+    Q_DISABLE_COPY(Rest)
+    KisImageSP m_image;
+};
+
 // One undo step. Krita's own KisProcessingApplicator would first ask every tool to come to an end, and the crop
 // tool would then cut the drawing to a frame that you are still drawing. It could also be stopped with Esc.
 class Handover : public KisStrokeStrategyUndoCommandBased
 {
 public:
-    Handover(KisImageSP image, const char *name)
-        : KisStrokeStrategyUndoCommandBased(kundo2_noi18n(QString::fromUtf8(name)), false, image.data())
+    Handover(KisImageSP image, const char *name, JobSP job)
+        : KisStrokeStrategyUndoCommandBased(kundo2_noi18n(QString::fromUtf8(name)), false, image.data()), m_job(job)
     {
         setRequestsOtherStrokesToEnd(false);
         setAsynchronouslyCancellable(false);
@@ -385,7 +412,15 @@ public:
         KisStrokeStrategyUndoCommandBased::finishStrokeCallback();
         done.set_value(true);
     }
+    void postProcessToplevelCommand(KUndo2Command *step) override // which gets into the history as it is
+    {
+        KisStrokeStrategyUndoCommandBased::postProcessToplevelCommand(step);
+        m_job->report["step"] = known(step);
+    }
     std::promise<bool> done; // is broken if the drawing is closed before
+
+private:
+    JobSP m_job;
 };
 }
 
@@ -400,6 +435,7 @@ extern "C" {
 //   gone, locked, moved    layers that Kriter wanted to paint on, but you deleted, locked or moved them
 //   yours   layers with a setting or a place that both of us changed; yours stayed
 //   guides  how many there are more
+//   step    how kr_step() knows it
 int kr_keep(void *target, void *start, void *work, const char *name, const char *active)
 {
     KisImageSP t = image(target), s = image(start), w = image(work);
@@ -409,7 +445,7 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
     int count = 0;
     KUndo2Command *guides = addGuides(target, start, work, count);
     job->report["guides"] = count;
-    auto *step = new Handover(t, name);
+    auto *step = new Handover(t, name, job);
     job->end = step->done.get_future();
     const KisStrokeId id = t->startStroke(step);
     const auto add = [&](KUndo2Command *c, KisStrokeJobData::Sequentiality order,
@@ -423,15 +459,30 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
     return watch(job);
 }
 
-// Which step Ctrl+Z would take back next: its address and its text. The address alone wouldn't do, because a new
-// step can get the one of a step that is gone. Returns 0 if there is nothing to take back.
+// Which step Ctrl+Z would take back next. Returns 0 if there is nothing to take back, and -2 if nobody can tell
+// at the moment, because something goes on in the drawing.
 int kr_top(void *document, char *name, int size)
 {
     *name = 0;
+    const Rest rest(image(document));
+    if (!rest) return -2;
     KUndo2QStack *steps = undoStack(document);
     const KUndo2Command *top = steps && steps->index() > 0 ? steps->command(steps->index() - 1) : nullptr;
-    if (top) qstrncpy(name, QString("%1 %2").arg(quintptr(top), 0, 16).arg(steps->undoText()).toUtf8(), size);
+    if (top) qstrncpy(name, known(top).toUtf8(), size);
     return bool(top);
+}
+
+// What has become of a step: 2 if Ctrl+Z would take it back next, 1 if there are later ones on top of it, 0 if it
+// is taken back, -1 if it is gone for ever, and -2 if nobody can tell at the moment.
+int kr_step(void *document, const char *step)
+{
+    const Rest rest(image(document));
+    if (!rest) return -2;
+    KUndo2QStack *steps = undoStack(document);
+    for (int i = steps ? steps->count() - 1 : -1; i >= 0; i--)
+        if (known(steps->command(i)) == QString::fromUtf8(step))
+            return i >= steps->index() ? 0 : i == steps->index() - 1 ? 2 : 1;
+    return -1;
 }
 
 // The id of the layer you are on. Krita's own Document.activeNode() can't be used: it first lets everything run

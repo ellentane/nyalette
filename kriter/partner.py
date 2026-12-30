@@ -131,7 +131,7 @@ class Kriter(QObject):
         for r in self.requests if self.helper.on else []:
             if isinstance(r, OnTop) and r.state == "idle" and r.open:
                 new = Request(self, r.doc)
-                new.turns = r.turns
+                new.turns, new.layer, new.kept_in = r.turns, r.layer, r.kept_in
                 self.requests[self.requests.index(r)] = new
                 for p in self._panels():
                     if p.request is r:

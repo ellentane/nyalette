@@ -15,7 +15,7 @@ from PyQt6.sip import isdeleted
 from krita import Krita
 
 from . import store
-from .copies import Changed, Copies, idle, top_step
+from .copies import BELOW, LOST, TAKEN_BACK, TOPMOST, UNKNOWN, Changed, Copies, idle
 from .flow import Flow, Until, otherwise
 from .host import Host
 from .preview import Preview
@@ -91,8 +91,9 @@ class Request(QObject):
         self.flow = self.copies = self.shown = self.host = self.end = None
         self.job = 0
         self.edit = []  # the turns that this edit is about: the first words, then the changes
-        self.kept, self.under = b"", b""  # the undo step of the last edit you kept, and the one before it
-        self.kept_in = None  # the turn in which that was
+        # the last edit you kept: its undo step, or the id of its layer without the helper, and the turn of it
+        self.kept, self.layer, self.kept_in = "", None, None
+        self.where = BELOW  # that step was when somebody last could tell
         self.kept_note, self.snaps = KEPT, False  # snaps: with it your brush began to snap to guides
 
     @property
@@ -192,7 +193,7 @@ class Request(QObject):
     @property
     def can_undo(self):
         """is the edit you have kept the step that Ctrl+Z would take back?"""
-        return self.state == "idle" and bool(self.kept) and top_step(self.helper, self.doc) == self.kept
+        return self.state == "idle" and bool(self.kept) and self._look_for_it() == TOPMOST
 
     def closed(self):
         """the drawing isn't there any more"""
@@ -224,11 +225,24 @@ class Request(QObject):
 
     def look(self):
         """several times a second: have you taken the edit back yourself, or put it back again?"""
-        if self.kept and self.state == "idle":
-            top, turn = top_step(self.helper, self.doc), self.kept_in
-            note = {self.kept: self.kept_note, self.under: TAKEN}.get(top, turn.note)
-            if self._now_reads(turn, note) and self.snaps:
-                self.helper.call("kr_snap", self.doc, note != TAKEN)
+        there = self._there() if self.kept_in else None
+        if there is None or not self._now_reads(self.kept_in, self.kept_note if there else TAKEN):
+            return
+        if self.snaps:
+            self.helper.call("kr_snap", self.doc, there)
+
+    def _there(self):
+        """is what you have kept in the drawing at the moment? None if nobody can tell any more"""
+        if self.layer:
+            return bool(self.doc.nodeByUniqueID(self.layer))
+        where = self._look_for_it()
+        return None if where == LOST else where != TAKEN_BACK
+
+    def _look_for_it(self):
+        now = self.helper.call("kr_step", self.doc, self.kept)
+        if now != UNKNOWN:  # somebody can only tell while you aren't drawing
+            self.where = now
+        return self.where
 
     def _now_reads(self, turn, note):
         """what you have done since with an edit that you kept. False if that is known already"""
@@ -376,12 +390,11 @@ class Request(QObject):
 
     def _keep(self):
         unsaved = yield from self._secure()
-        self.under = top_step(self.helper, self.doc)
         name = " ".join(self.edit[0].you.split())
         name = name if len(name) <= 40 else name[:39] + "…"
         report = yield from self.copies.keep(f"Kriter: {name}")
         yield idle(self.helper, self.doc)
-        self.kept, self.kept_in = top_step(self.helper, self.doc), self.turn
+        self.kept, self.layer, self.kept_in, self.where = report["step"], None, self.turn, BELOW
         self.snaps = bool(report["guides"]) and self.helper.call("kr_snap", self.doc, 1) == 1
         said = [KEPT] if arrived(report) else []
         said += self._meanwhile(report)

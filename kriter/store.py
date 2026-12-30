@@ -43,9 +43,9 @@ class Safety:
 
     def begin(self, of):
         """saves `of`, which is like the drawing, unless there is a copy that will do. Nobody has to wait"""
-        old = time.monotonic() - self.last > EVERY
-        if old and not self.running and top_step(self.helper, self.doc) != self.step:
-            self.last, self.step = time.monotonic(), top_step(self.helper, self.doc)
+        old, now = time.monotonic() - self.last > EVERY, top_step(self.helper, self.doc)
+        if old and not self.running and (now is None or now != self.step):
+            self.last, self.step = time.monotonic(), now
             SAVING.difference_update([f for f in SAVING if not f.running])
             self.flow = Flow(self._save(of), self._failed)
             SAVING.add(self.flow)

@@ -12,12 +12,14 @@ from PyQt6.QtTest import QTest
 
 from cases import Case, case, run_cases
 from inside import (
+    OUT,
     app,
     canvas,
     close,
     differences,
     kids,
     nodes,
+    open_drawing,
     paint,
     press,
     sha,
@@ -26,7 +28,7 @@ from inside import (
     until,
 )
 from krita import Selection
-from kriter.copies import Changed, Copies
+from kriter.copies import Changed, Copies, top_step
 
 NAME = "Kriter: test"
 
@@ -60,7 +62,8 @@ class Edit(Case):
         report = yield from copies.keep(NAME)
         after = state(doc)
         self.check(after["picture"] == picture, "the preview was not what came out")
-        self.same(shown.report, report, "the preview said something else than Keep")
+        said, came = ({**r, "step": ""} for r in (shown.report, report))
+        self.same(said, came, "the preview said something else than Keep")
         yield from self.fresh(after, "after Keep")
         yield self.quiet()
         press("edit_undo")
@@ -454,6 +457,32 @@ def blur(size):
     settings.setProperty("halfHeight", size)
     f.setConfiguration(settings)
     return f
+
+
+@case
+def the_history_while_you_draw(t):
+    """each stroke puts its step there from a thread of its own, and Krita forgets the oldest one"""
+    app.writeSetting("", "undoStackLimit", "3")
+    doc, view = open_drawing(OUT / "drawing.ora")
+    yield 300
+    lines, end, known, asked = t.node("Lines", doc), time.monotonic() + 5, set(), 0
+    while time.monotonic() < end:
+        for i in range(4):
+            paint(view, lines, [(100, 100 + 40 * i), (160, 120 + 40 * i)], size=6)
+        top, late = None, time.monotonic() + 0.3
+        while top is None and time.monotonic() < late:
+            top = top_step(t.helper, doc)
+            t.helper.call("kr_step", doc, top or "")
+            known.add(top)
+            asked += 1
+        yield 1
+    t.notes["asked"], t.notes["steps"] = asked, len(known)
+    t.check(None in known and len(known) > 20, f"only {len(known)} steps, that proves nothing")
+    yield until(lambda: t.helper.call("kr_idle", doc))
+    t.check(t.helper.call("kr_step", doc, top_step(t.helper, doc)) == 2, "the topmost step isn't on top")
+    app.writeSetting("", "undoStackLimit", "200")
+    yield from close(doc)
+    yield from t.begin()  # what end() closes
 
 
 def run():

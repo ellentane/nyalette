@@ -222,6 +222,11 @@ def zz_switched_on_again(t):
     t.check(t.reads().count("> carry it out") == 3, f"what was said before is gone: {t.reads()}")
     t.check(t.reads()[-1] == KEPT, f"nobody says what became of the last edit: {t.reads()}")
     t.check([t.layers().count(x) for x in ("Copy of bee", "Shadow")] == [1, 1], f"{t.layers()}")
+    for note, key in (TAKEN, "edit_undo"), (KEPT, "edit_redo"):
+        press(key)
+        yield t.idle()
+        yield 600
+        t.check(t.reads()[-1] == note, f"after {key} it still says {t.reads()[-1]!r}")
     before = state(t.doc)
     yield from t.have(("remove", {"what": "the bee", "box": BEE}))
     t.check(t.request.can_undo, "it can't be taken back")
