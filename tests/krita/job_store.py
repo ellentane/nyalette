@@ -216,12 +216,12 @@ def a_private_drawing(t):
     yield from t.ready()
     asked = OUT / "asked.jsonl"
     before = asked.read_text() if asked.exists() else ""
-    menu, jobs = t.panel.more.menu(), t.kriter.jobs
-    menu.aboutToShow.emit()
+    jobs = t.kriter.jobs
+    t.panel.more.menu().aboutToShow.emit()
     t.check(not t.panel.private.isChecked(), "it is private from the start")
     t.type("think for long")
-    yield 600
-    t.panel.private.trigger()
+    yield until(lambda: asked.exists() and asked.read_text() != before, 15)
+    private(t)
     yield 300
     t.check(t.request.state == "idle", "it goes on with a drawing that is private now")
     t.check(not t.panel.field.isEnabled() and not t.panel.go.isEnabled(), "you can still type something")
@@ -237,11 +237,55 @@ def a_private_drawing(t):
     yield 500
     t.check(t.request.doc == again and t.request.private, "it isn't private any more")
     t.check(t.panel.talk.invitation.text() == request.PRIVATE, f"{t.panel.talk.invitation.text()}")
-    t.panel.private.trigger()
+    private(t)
     t.check(not t.request.private and t.panel.field.isEnabled(), "it stays private")
     yield from t.ask("copy the bee")
     yield from decide(t, t.panel.discard)
     yield from close(again)
+
+
+@case
+def a_private_picture(t):
+    """only Krita's own files can hold the mark. Of all others Kriter remembers that they are private"""
+    yield from t.ready()
+    files = [OUT / f"private.{x}" for x in ("png", "ora")]
+    for file in files:
+        t.doc.setBatchmode(True)
+        t.doc.saveAs(str(file))
+    yield 500
+    private(t)
+    t.check(t.request.private, "it isn't private")
+    t.check(t.panel.talk.invitation.text().endswith(request.ONLY_HERE), t.panel.talk.invitation.text())
+    moved = OUT / "elsewhere.png"
+    t.doc.saveAs(str(moved))  # it is private under its new name, too
+    yield 600
+    for file, hidden in ((files[1], True), (moved, True), (files[0], False)):
+        again, _ = open_drawing(file)
+        yield 400
+        t.check(t.request.doc == again, f"Kriter doesn't know {file.name}")
+        t.check(t.request.private is hidden, f"{file.name}: private is {t.request.private}")
+        if hidden:
+            t.check(t.request.ask("copy the bee") == request.PRIVATE, f"{file.name}: it takes the request")
+            private(t)
+            t.check(not t.request.private, f"{file.name}: it stays private")
+        yield from close(again)
+    again, _ = open_drawing(moved)
+    yield 400
+    t.check(not t.request.private, "it is private again")
+    yield from close(again)
+
+
+@case
+def a_private_drawing_goes_back(t):
+    """Krita's snapshots bring back what was in the drawing, and there was no mark then"""
+    yield from t.ready()
+    private(t)
+    t.doc.removeAnnotation(store.PRIVATE)
+    yield 600
+    t.check(store.marked(t.doc) and t.request.private, "the mark is lost")
+    private(t)
+    yield 600
+    t.check(not store.marked(t.doc) and not t.request.private, "the mark comes back")
 
 
 @case
@@ -312,5 +356,11 @@ def opened_from_the_menu(t):
     t.check(file.read_bytes() == was, "the safety copy has changed")
 
 
+class NothingPrivate(Person):
+    def __init__(self, name):
+        store.FILES.unlink(missing_ok=True)  # all cases use the same file
+        super().__init__(name)
+
+
 def run():
-    yield from run_cases(Person)
+    yield from run_cases(NothingPrivate)

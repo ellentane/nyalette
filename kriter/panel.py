@@ -24,7 +24,6 @@ from krita import DockWidget, Krita
 from . import store
 from .helper import CRASHED
 from .partner import kriter
-from .request import PRIVATE
 
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
@@ -378,7 +377,7 @@ class Panel(DockWidget):
         menu = QMenu(b)
         self.private = menu.addAction("Keep this drawing private")
         self.private.setCheckable(True)
-        self.private.triggered.connect(lambda on: self.request.keep_private(on))
+        self.private.triggered.connect(lambda on: self.hint.say(self.request.keep_private(on)))
         self.saved = menu.addMenu("Open a safety copy")
         self.unlog = menu.addAction("Delete the log")
         self.unlog.triggered.connect(lambda: self.kriter.log.delete())
@@ -456,9 +455,8 @@ class Panel(DockWidget):
     def invitation(self):
         """what stands there before you have asked for anything"""
         why = self.kriter.helper.why
-        rest = (
-            NO_DRAWING if not self.request else PRIVATE if self.request.private else ON_TOP if why else START
-        )
+        r = self.request
+        rest = NO_DRAWING if not r else r.about_private if r.private else ON_TOP if why else START
         safe = SAFE if why == CRASHED and store.copies() else ""
         return f"{why}{safe}\n\n{rest}" if why else rest
 

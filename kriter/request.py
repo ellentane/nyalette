@@ -31,6 +31,10 @@ COLOURS = (
 )
 BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
 PRIVATE = "This drawing is private, so Kriter sends nothing of it. You can change that in the menu."
+ONLY_HERE = (
+    "Krita can save that only in .kra files, so Kriter remembers it for this file, as long as it stays where "
+    "it is."
+)
 WRONG = "Something in Kriter went wrong. Your drawing is as it was."
 KEPT = "Kept. One Ctrl+Z takes all of it back."
 SNAPS = "Your brush now snaps to the vanishing points; {how} switches that off."
@@ -81,7 +85,7 @@ class Request(QObject):
         super().__init__(kriter)
         self.kriter, self.helper, self.doc = kriter, kriter.helper, doc
         self.preview, self.safety = Preview(self.helper, doc), store.Safety(self.helper, doc)
-        self.private = store.private(doc)
+        self.private, self.known_as = store.private(doc), ""  # and under which name that is remembered
         self.state = "idle"  # working, showing (you decide), keeping
         self.turns = []
         self.flow = self.copies = self.shown = self.host = self.end = None
@@ -144,12 +148,27 @@ class Request(QObject):
             self._over("Discarded.", "they discarded it")
 
     def keep_private(self, on):
-        """nothing of this drawing is sent any more, or it may be again"""
-        self.private = on  # before anything about it gets into the log
+        """nothing of this drawing is sent any more, or it may be again. Returns what is wrong with that"""
+        self.private, self.known_as = on, self.doc.fileName()  # before anything about it gets into the log
         if on:
             self.stop()
-        store.set_private(self.doc, on)
+        if store.holds_mark(self.doc):
+            self.doc.setModified(True)  # so that Krita asks about saving, and with it goes the mark
+        problem = store.set_private(self.doc, on)
         self.changed.emit()
+        return problem
+
+    def stay_private(self):
+        """several times a second: the mark gets lost when you go back to one of Krita's snapshots, and you
+        can save the drawing under another name"""
+        if self.private and not (store.marked(self.doc) and self.doc.fileName() == self.known_as):
+            self.known_as = self.doc.fileName()
+            store.set_private(self.doc, True)
+            self.changed.emit()
+
+    @property
+    def about_private(self):
+        return PRIVATE if store.holds_mark(self.doc) else f"{PRIVATE} {ONLY_HERE}"
 
     def new_host(self, folder):
         """whoever carries out the worker's orders for this request"""

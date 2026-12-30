@@ -115,6 +115,7 @@ class Kriter(QObject):
         for r in list(self.requests):
             if r.open:
                 r.look()
+                r.stay_private()
             else:
                 self.requests.remove(r)
                 r.closed()

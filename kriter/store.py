@@ -5,6 +5,7 @@ was asked, and settings. Nothing of it is sent anywhere."""
 import contextlib
 import ctypes
 import json
+import os
 import re
 import sys
 import time
@@ -101,20 +102,59 @@ def open_copy(file):
 
 
 # ---- private drawings
-PRIVATE = "kriter-private"
+# a mark inside the drawing says so, and it stays when you rename the file or give it away
+PRIVATE, HOLD_IT = "kriter-private", (".kra", ".krz")
+# Krita saves the mark only in those files. Of all others Kriter remembers where they lie
+FILES = DATA / "private.json"
+NOT_NOTED = "Kriter can't remember that this file is private. {why}"
 
 
-def private(doc):
-    """a mark inside the drawing, so that it stays when you rename the file or give it away"""
+def marked(doc):
     return bool(doc.annotation(PRIVATE))
 
 
+def holds_mark(doc):
+    """will it still be there when the drawing is opened again? One without a file can become anything"""
+    name = doc.fileName()
+    return not name or name.lower().endswith(HOLD_IT)
+
+
+def private(doc):
+    return marked(doc) or _place(doc) in _private_files()
+
+
 def set_private(doc, on):
+    """returns what went wrong, if anything did"""
     if on:
         doc.setAnnotation(PRIVATE, "Kriter sends nothing of this drawing", b"yes")
     else:
         doc.removeAnnotation(PRIVATE)
-    doc.setModified(True)
+    place, files = _place(doc), _private_files()
+    if not place or (place in files) == on:
+        return ""
+    try:
+        FILES.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        new = FILES.with_suffix(f".{os.getpid()}")
+        new.write_text(json.dumps(sorted(files ^ {place}), ensure_ascii=False, indent=1))
+        new.replace(FILES)
+    except OSError as e:
+        return NOT_NOTED.format(why=e.strerror or e)
+    return ""
+
+
+def _place(doc):
+    name = doc.fileName()
+    return os.path.realpath(name) if name else ""
+
+
+def _private_files():
+    try:
+        return set(json.loads(FILES.read_text()))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError) as e:
+        print(f"Kriter can't read {FILES}: {e}", file=sys.stderr)
+    return set()
 
 
 # ---- the log
