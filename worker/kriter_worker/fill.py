@@ -7,6 +7,7 @@ drawings, too. It looks at 512 x 512 pixels, so what it paints into a very large
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
 
 from . import models
 from .drawing import Rect
@@ -37,7 +38,9 @@ def fill(rgb, hole, front=None):
 
     unseen = part if front is None else part | front[at]
     mask = fitted(unseen.astype(np.uint8) * 255, Image.Resampling.BILINEAR) > 0
-    seen = fitted(rgb[at], Image.Resampling.LANCZOS) * ~mask[..., None]
+    # what is in there would still shine through beside it, because a pixel here is made of several around it
+    nearest = ndi.distance_transform_edt(unseen, return_distances=False, return_indices=True)
+    seen = fitted(rgb[at][tuple(nearest)], Image.Resampling.LANCZOS) * ~mask[..., None]
     lama = models.start("lama", "inpainting_lama_2025jan.onnx")  # not kept, it is large and seldom needed
     [[new]] = lama.run(
         None, {"image": seen.transpose(2, 0, 1)[None], "mask": mask[None, None].astype(np.float32)}

@@ -153,6 +153,15 @@ def bee(layer, x, y):
     stroke(layer, ring(x + 32, y - 62, 28, 50, 24), 4, closed=True)
 
 
+def room(w=1000, h=750):
+    """a wall and a table of wood, as one painting without transparency"""
+    y, x = np.mgrid[:h, :w]
+    out = np.full((h, w, 3), (214, 204, 190), np.float32)
+    table = np.float32([170, 124, 84]) + 6 * np.sin(y / 3 + 2 * np.sin(x / 150))[..., None]
+    out[y > 0.44 * h] = table[y > 0.44 * h]
+    return out
+
+
 def meadow(with_bee=True) -> Drawing:
     """a painting on a single layer. Behind the bee there are hills, whose outlines go on"""
     d = Drawing(1600, 1200)
