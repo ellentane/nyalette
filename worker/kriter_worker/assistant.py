@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import subprocess
+import tempfile
 import threading
 
 from .talk import Stopped, Unable
@@ -64,6 +65,23 @@ class Line:
     def hang_up(self):
         with contextlib.suppress(OSError):
             self.process.stdin.close()
+
+
+class Pipe(Line):
+    """the same to a program that works on alone when nobody listens any more, so it has to be told"""
+
+    def __init__(self, command, folder, env=None):
+        self.errors = tempfile.TemporaryFile()  # noqa: SIM115
+        super().__init__(command, folder, env, self.errors)
+
+    def complaints(self):
+        """what it has said beside the messages"""
+        self.errors.seek(0)
+        return self.errors.read(2000).decode(errors="replace").strip()
+
+    def hang_up(self):
+        self.process.terminate()
+        super().hang_up()
 
 
 class Assistant:

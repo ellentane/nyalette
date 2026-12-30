@@ -13,12 +13,11 @@ import json
 import re
 import shutil
 import sys
-import tempfile
 import threading
 import time
 
 from . import assistant
-from .assistant import BUSY, EFFORT, NO_MODEL, OTHER, QUOTA, TOO_LONG, Assistant, Line
+from .assistant import BUSY, EFFORT, NO_MODEL, OTHER, QUOTA, TOO_LONG, Assistant, Pipe
 from .talk import Stopped, Unable
 
 TESTED = "claude-opus-5-6"  # the model that was tried on the 22 requests
@@ -50,22 +49,6 @@ def options(rules, shape, model, effort):
         *("--system-prompt", rules),
         *(["--json-schema", json.dumps(shape)] if shape else []),
     ]
-
-
-class Pipe(Line):
-    def __init__(self, command, folder, env):
-        self.errors = tempfile.TemporaryFile()  # noqa: SIM115
-        super().__init__(command, folder, env, self.errors)
-
-    def complaints(self):
-        """what it has said beside the messages"""
-        self.errors.seek(0)
-        return self.errors.read(2000).decode(errors="replace").strip()
-
-    def hang_up(self):
-        """if nobody listens any more, claude still thinks its answer through to the end"""
-        self.process.terminate()
-        super().hang_up()
 
 
 class Claude(Assistant):
