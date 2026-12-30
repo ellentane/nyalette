@@ -98,6 +98,53 @@ def wider(mask, by):
     return out
 
 
+def fades(rgb, mask, least):
+    """How many pixels beyond its outline something ends that has a soft edge, like a shadow. A texture hides
+    the last of it, so this goes by how fast it fades where it is strong. least: so many it is in any case"""
+    far = max(8, 5 * least, round(0.2 * max(mask.any(0).sum(), mask.any(1).sum())))
+    if (at := part_of(mask, far + 1)) is None:
+        return least
+    step = far // 100 + 1
+    rgb, mask, reach = rgb[at][::step, ::step].astype(np.float32), mask[at][::step, ::step], far // step
+    (deep, inside), (out, outside) = differs(rgb, mask, reach), differs(rgb, mask, reach, around=True)
+    if not len(deep) or len(out) < 3:
+        return least
+    strength, on = np.linalg.norm(inside, axis=1), max(3, reach // 6)
+    rises = strength[on:] > 1.1 * strength[:-on]
+    rises |= strength[:-on] < np.quantile(strength, 0.7) / 2  # a texture can look like the end of it
+    most = inside[np.argmin(np.r_[rises, False])]  # that is on the inner side of the edge
+    if np.linalg.norm(most) < 6:
+        return least
+    line = np.concatenate([inside[::-1], outside]) @ most / (most @ most)
+    line = np.maximum.accumulate(line[::-1])[::-1]
+    first, half, last = np.interp((-0.75, -0.5, -0.25), -line, np.r_[-deep[::-1], out])
+    blur = (last - first) / 1.35
+    return int(np.clip(np.ceil((half + 2.1 * blur + 1) * step), least, far))
+
+
+def differs(rgb, mask, far, around=False):
+    """How a thing, or what is around it, differs from the ground, which is a good bit further out: the places
+    from the outline on, in pixels, and the usual difference in colour at each"""
+    away, edge = ndi.distance_transform_edt(~mask if around else mask, return_indices=True)
+    here = np.nonzero((away > 0) & (away <= 0.6 * far))
+    here = np.array(here)[:, :: len(here[0]) // 150_000 + 1]
+    away, edge = away[tuple(here)], edge[:, *here]
+    out = (here - edge if around else edge - here) / np.maximum(away, 1e-6)
+    ground, count = np.zeros((len(away), 3), np.float32), np.zeros(len(away))
+    size = np.array(mask.shape)[:, None]
+    for share in (0.6, 0.7, 0.8, 0.9, 1):
+        there = (edge + out * share * far).round().astype(int)
+        free = ((there >= 0) & (there < size)).all(0)
+        free[free] = ~mask[tuple(there[:, free])]
+        ground[free] += rgb[tuple(there[:, free])]
+        count += free
+    known = count > 1
+    change = rgb[tuple(here[:, known])] - ground[known] / count[known, None]
+    ring = np.ceil(away[known]).astype(int)
+    rings = [i for i in range(1, int(0.6 * far) + 1) if (ring == i).sum() >= 12]
+    return np.array(rings) - 0.5, np.array([np.median(change[ring == i], 0) for i in rings])
+
+
 FAR = 6  # faint pixels further away than this from everything solid are strokes of their own
 STEPS = sorted(
     (y * y + x * x, y, x)

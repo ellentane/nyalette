@@ -56,12 +56,17 @@ WITHOUT = {
     **several(several(NUMBER, 4)),
     "description": "everything inside the object's outline belongs to it, like a cat's eyes. Give the box of "
     "each thing in there that doesn't: what you see through the object or in front of it, like the eyes "
-    "behind glasses or a picture in its frame. It stays as it is",
+    "behind glasses, a picture in its frame, or a ball if only its shadow is to go. It stays as it is",
 }
 SEE_THROUGH = {
     **YES_OR_NO,
     "description": "true for something you see through, like clear glasses, an empty frame, a magnifying "
-    "glass, a ring or a fence: nothing but its own lines belongs to it",
+    "glass, a ring, a fence or a bent wire: nothing but its own lines belongs to it",
+}
+SHADOW = {
+    **several(several(NUMBER, 4)),
+    "description": "the box of its shadow and the box of its reflection, if you see any. They aren't part of "
+    "the object, but go along with it here",
 }
 STROKES = {
     "brush": {**TEXT, "enum": ["ink", "pencil", "soft", "marker"]},
@@ -96,6 +101,7 @@ SPEC = {
             ["what", "box"],
             what=TEXT,
             box=BOX,
+            shadow=SHADOW,
             without=WITHOUT,
             see_through=SEE_THROUGH,
             layer={**TEXT, "description": "only on this layer"},
@@ -330,6 +336,10 @@ def doing(name, args):
         return "Trying something"
 
 
+class Nothing(ValueError):
+    """there is nothing in a box that could be meant"""
+
+
 @dataclass
 class Found:
     """the exact pixels of an object, as masks of the smaller version of the drawing"""
@@ -424,9 +434,13 @@ class Tools:
         h, w = self.d.shape
         return np.clip(self.box(box), 0, [w - 1, h - 1] * 2)
 
+    def near(self, box):
+        """the pixels in and right around a box"""
+        return find.near(self.box(box), self.d.shape)
+
     def whole(self, box):
         """a thing with all that is inside of it, as far as its box reaches"""
-        return find.near(self.box(box), self.d.shape) & find.filled_in(self.outline(box))
+        return self.near(box) & find.filled_in(self.outline(box))
 
     def behind(self, lines, others):
         """Things that you see through an object, as pairs of box and shape, without its lines, which lie on
@@ -450,7 +464,7 @@ class Tools:
         anywhere = np.any([it for _, it in others], 0) if others else None
         outline = self.outline(box, others=anywhere)
         if not outline.any():
-            raise ValueError("nothing was found in that box")
+            raise Nothing("nothing was found in that box")
         found, entire = Found(outline, {}, set()), {}
         if see_through:
             rgb, shape, outlines = self.shape(box)
@@ -463,7 +477,7 @@ class Tools:
         if others:
             found.outline = found.outline & ~anywhere
         if not found.outline.any():
-            raise ValueError("without names all of it")
+            raise Nothing("without names all of it")
         for x in visible:
             pixels = self.d.shown(x)
             if there := [self.with_strokes(pixels, b, it) for b, it in others if self.shows(x, b, it)]:
@@ -485,7 +499,7 @@ class Tools:
                 be = "is not a paint layer" if len(others) == 1 else "are not paint layers"
                 names = " and ".join(map(repr, others))
                 raise ValueError(f"{names} {be} with 8-bit colours and can't be changed")
-            raise ValueError("nothing drawn was found in that box")
+            raise Nothing("nothing drawn was found in that box")
         for x in found.masks:
             if x not in found.painted and self.d.clip(x) is not None:
                 alphas = self.d.small(x)[..., 3], self.d.shown(x)[..., 3]
@@ -513,7 +527,7 @@ class Tools:
         layer alone shows how, if it shows the same thing where nothing is in front"""
         its = found.masks[layer]
         covered = checks.apart(self.rgb, on_white(self.d.shown(layer))) > checks.ALIKE
-        if not (covered & ~its & find.near(self.box(box), its.shape)).any():
+        if not (covered & ~its & self.near(box)).any():
             return its
         whole = found.spare(layer, self.outline(box, layer))
         both, either = (x[~covered].sum() for x in (its & whole, its | whole))
@@ -640,28 +654,43 @@ class Tools:
         soft = ndi.gaussian_filter(self.d.enlarge(mask, wide).astype(np.float32), 0.7 * k)
         return soft[rect.moved(-wide.x0, -wide.y0).cut]
 
-    def cut(self, found, gone=False):
-        """takes the object away. gone: for good, so that lines which end at its outline now may be repaired
-        inside of it"""
+    def cut_loose(self, found):
+        """takes a thing away from where it lies by itself, but not out of a painting yet"""
         for x in found.masks:
-            self.cut_from(x, found, gone)
+            if x not in found.painted:
+                self.cut_from(x, found, gone=True)
 
-    def cut_from(self, layer, found, gone=False):
-        """out of a painting it can't just disappear: something is painted there"""
-        mask = found.masks[layer]
-        self.holes[layer] = self.holes.get(layer, False) | (mask | found.outline if gone else mask)
-        if layer in found.painted:
-            dot = max(mask.shape) / find.DOTS  # an outline isn't more exact than that
-            hole = find.wider(mask, max(2, round(dot / 2)) if found.lines else round(dot))
-            front = None if found.lines else found.stays.get(layer)  # what you see through is behind it
-            if front is not None:
-                front = find.wider(front, round(dot))
-            self.paint_over(layer, found.spare(layer, hole), front)
+    def cut_from(self, layer, *things, gone=False):
+        """Takes things away from a layer. Out of a painting they can't just disappear: something is painted
+        there, and for that a thing and its shadow are one hole, so that neither of them is gone on with"""
+        if layer in things[0].painted:
+            hole = np.any([self.hole(layer, x) for x in things], 0)
+            for x in things:
+                hole = x.spare(layer, hole)
+            self.holes[layer] = self.holes.get(layer, False) | hole
+            # what you see through is behind it, so that may be gone on with
+            front = [find.wider(x.stays[layer], self.dot) for x in things if layer in x.stays and not x.lines]
+            self.paint_over(layer, hole, np.any(front, 0) if front else None)
             return
-        for part in self.where(found, layer).parts():
-            rgba = self.d.crop(layer, part)
-            rgba[self.weight(found, layer, part) > 0] = 0
-            self.d.put(layer, part, rgba)
+        for x in things:
+            its = x.masks[layer] | x.outline if gone else x.masks[layer]
+            self.holes[layer] = self.holes.get(layer, False) | its
+            for part in self.where(x, layer).parts():
+                rgba = self.d.crop(layer, part)
+                rgba[self.weight(x, layer, part) > 0] = 0
+                self.d.put(layer, part, rgba)
+
+    @property
+    def dot(self):
+        """an outline isn't more exact than so many pixels"""
+        return round(max(self.d.shape) / find.DOTS)
+
+    def hole(self, layer, found):
+        """what has to be painted anew where a thing was a part of a painting"""
+        its = found.masks[layer]
+        if found.lines:
+            return find.wider(its, max(2, round(self.dot / 2)))
+        return find.wider(its, find.fades(on_white(self.d.small(layer)), its, self.dot))
 
     def paint_over(self, layer, hole, front=None):
         new = fill(on_white(self.d.small(layer)), hole, front)
@@ -723,34 +752,77 @@ class Tools:
             raise ValueError("nothing of it would be left in the picture")
 
     # ---- the tools
-    def remove(self, what, box, layer=None, mend=None, without=None, see_through=False):
+    def remove(self, what, box, layer=None, mend=None, without=None, see_through=False, shadow=None):
         before, found = self.rgb, self.find(box, layer, what, without, see_through)
         self.free(found.masks)
         cut = {x: self.cut_lines(found, x) for x in reversed(found.masks)}
         mended = max(cut, key=cut.get) if mend and any(cut.values()) else None  # or it is on another layer
-        old = self.leave_line(found, mended, **mend) if mended else None
-        self.cut(found, gone=True)
-        self.taken.append((short(what), before, found.outline))  # another step may take the rest of it
+        old = self.whole_lines(found, mended, shadow, **mend) if mended else None
+        self.leave_lines(found, mended, old)
+        self.cut_loose(found)  # that first, so that all of its shadow can be seen
+        gone = [(short(what), before, found)]
+        for place in shadow or ():
+            if self.went_along(place, before, found):
+                continue
+            its = self.shade(place, layer, without)
+            gone.append((f"shadow or reflection of the {short(what)}", self.rgb, its))
+            self.leave_lines(its, mended, old)
+            self.cut_loose(its)
+        for x in self.d.layers:
+            if all := [its for _, _, its in gone if x in its.masks and x in its.painted]:
+                self.cut_from(x, *all, gone=True)
+        # another step may take the rest of it
+        self.taken += [(name, was, x.outline) for name, was, x in gone]
         self.left = [name for name, was, there in self.taken if checks.still_there(was, self.rgb, there)]
         said = f"removed {what} from {', '.join(x.label for x in found.masks)}"
         if mended and (n := self.draw_on(mended, mending=old, **mend)):
             said += f"; drew {n} strokes on {mended.label!r}"
         return said
 
-    def leave_line(self, found, layer, strokes, size, colour, follow=False, **_):
-        """What is still whole of lines that are to be mended isn't taken away with the object. Returns where
-        each of them goes on"""
-        mask, hole, rgb = found.masks[layer].copy(), found.masks[layer] | found.outline, colour_of(colour)
-        lines = [self.go_on(layer, x, rgb, size * self.d.w, hole) for x in self.lines(strokes, follow)]
-        faint = self.d.small(layer)[..., 3] < 200
+    def shade(self, box, layer, without):
+        """The shadow or the reflection of a thing. What lies in it isn't a part of it, unlike the eyes in a
+        face, so it is taken only from where you see it"""
+        try:
+            found = self.find(box, layer, without=without)
+            if own := [x for x in found.masks if self.shows(x, box, found.outline)]:
+                found.masks = {x: found.masks[x] for x in own}
+            self.free(found.masks)
+        except Nothing:  # the thing goes without it, and if something can be seen there, the person is told
+            return Found(self.near(box), {}, set())
+        except ValueError as e:
+            raise ValueError(f"shadow: {e}") from None
+        return found
+
+    def went_along(self, box, before, found):
+        """is a shadow gone already, because it was one stroke with the thing?"""
+        beside = self.near(box) & ~find.wider(found.outline, 3)
+        return not beside.any() or (checks.apart(before, self.rgb) > checks.ALIKE)[beside].mean() > 0.1
+
+    def whole_lines(self, found, layer, shadow, strokes, size, colour, follow=False, **_):
+        """where each of the lines goes on that are to be mended, once the object and its shadow are gone"""
+        hole = np.any([found.masks[layer], found.outline, *map(self.near, shadow or ())], 0)
+        rgb, lines = colour_of(colour), self.lines(strokes, follow)
+        return [self.go_on(layer, x, rgb, size * self.d.w, hole) for x in lines]
+
+    def leave_lines(self, found, layer, lines):
+        """What is still whole of lines that are to be mended isn't taken away with an object. In a painting
+        everything in the hole is painted anew, and then the lines"""
+        if layer not in found.masks or layer in found.painted:
+            return
+        mask, now = found.masks[layer].copy(), self.d.small(layer)
+        faint = now[..., 3] < 200
         for old in filter(None, lines):
             for part in pen.stretches(old.there):
                 # its soft edge stays as well, but not that of what touches it there
                 near = self.along(old, part, 2) > 0.5
                 edge = near & faint & ~find.wider(mask & ~near, 1)
-                mask &= ~((self.along(old, part, old.alone[part]) > 0.5) | edge)
+                own = self.along(old, part) > 0.5
+                rim = (self.along(old, part, old.alone[part]) > 0.5) & ~own
+                if own.any():  # and nothing of another colour that lies beside it
+                    its = np.median(now[own][:, :3], 0)
+                    rim[rim] = (np.abs(now[rim][:, :3] - its).max(-1) < 60) | faint[rim]
+                mask &= ~(own | rim | edge)
         found.masks[layer] = mask
-        return lines
 
     def along(self, old, part, more=0):
         """how much of every pixel of the smaller version a part of a line covers if it is so much wider"""
@@ -1029,7 +1101,7 @@ class Tools:
                 where |= hole
                 continue
             (y, x), its = np.floor(old.line[old.there, 1::-1] + 0.5).astype(int).T, rgb
-            solid = now[y, x][now[y, x, 3] > 250]
+            solid = now[y, x][(now[y, x, 3] > 250) & ~hole[y, x]]
             if len(solid):
                 its = np.median(solid[:, :3], 0)
             whole = old.line * [k, k, 1] + [k / 2, k / 2, 0]
