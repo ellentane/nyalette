@@ -27,6 +27,6 @@ body:
     id: version
     attributes:
       label: Version of Kriter
-      placeholder: 1.0.0
+      placeholder: 1.1.0
     validations:
       required: true
