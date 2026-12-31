@@ -11,6 +11,7 @@ ones. Everything else stays loose.
 So nothing of the guide itself gets into the drawing, only strokes of Krita's brushes.
 """
 
+import itertools
 import math
 from dataclasses import replace
 
@@ -20,8 +21,9 @@ from scipy import ndimage as ndi
 
 from . import things
 from .drawing import ERASE, Rect
-from .hand import Area, Hand, Way, bytes_of, seen
+from .hand import PEN, Area, Hand, Way, bytes_of, seen
 from .pixels import on_white
+from .strands import strands
 
 FINE = 10  # a brush is about this many pixels wide in the picture that its strokes are planned on
 PLAN = 1500  # but that picture never gets larger than a square with this side
@@ -44,6 +46,7 @@ INSTEAD = {"flat": "bristles", "bristles": "marker", "round": "soft", "pencil": 
 # Sizes of brushes are parts of the side of a square as large as the picture.
 LARGEST, SMALLEST, FINEST = 0.13, 0.0032, 0.0019
 PENCIL = 0.0042  # how thick the sketch is
+EVEN, LINE = 0.7, 3  # on empty paper: how much calmer edges get, and what is too long to be a tooth of fur
 MASSES = Way("bristles", short=0.7, even=2.5, like=15, keep=5, reach=3.2, turn=0.3, rough=1.8, taper=0.3)
 PLANES = Way("flat", short=0.8, long=7, keep=3.2, rough=1.3)
 AIR = Way("air", opacity=0.4, short=0.4, even=1, long=3, like=16, reach=2, rough=0.5)
@@ -121,9 +124,15 @@ def part(mask, rect, size):
     return np.asarray(image.resize((rect.w, rect.h), Image.Resampling.BILINEAR, box=box))
 
 
+def far_from(mask):
+    """how far every place is from something that may be nowhere"""
+    return ndi.distance_transform_edt(~mask) if mask.any() else np.full(mask.shape, np.inf)
+
+
 def cut_out(guide, scene, size):
     """the guide in this size with sharp edges between the empty paper and what stands on it: a brush paints
-    them like that, and pale seams would be left of soft ones. And where the paper is, exactly"""
+    them like that, and pale seams would be left of soft ones. And where the paper is, exactly, and what is
+    so thin on it that only a pen can draw it"""
     w, h = size
     picture = np.array(guide.resize(size, Image.Resampling.LANCZOS))
     bare = part(scene.bare, Rect(0, 0, w, h), size) > 0.5
@@ -142,8 +151,20 @@ def cut_out(guide, scene, size):
     bare[y, x] = mine < np.maximum(things.SAME, 0.5 * most)
     mixed = mine < 0.85 * most
     picture[y[mixed], x[mixed]] = picture[ys[each, strong], xs[each, strong]][mixed]
+    # no brush gets in between the teeth of fur, so people follow a calmer edge. But a whisker is no tooth
+    width, soft = SMALLEST * math.sqrt(w * h), bare.astype(np.float32)
+    away = far_from(ndi.gaussian_filter(soft, 1.5 * EVEN * width) < 0.5)  # where everything thin is gone
+    pieces, count = ndi.label(~bare & (away > width / 2), np.ones((3, 3)))
+    long = ndi.maximum(away, pieces, np.arange(count + 1)) > LINE * width
+    long[0] = False
+    thin, calmer = long[pieces], ndi.gaussian_filter(soft, EVEN * width) > 0.5
+    filled = bare & ~calmer
+    if filled.any():
+        nearest = ndi.distance_transform_edt(bare, return_distances=False, return_indices=True)
+        picture[filled] = picture[tuple(nearest)][filled]
+    bare = calmer & ~thin
     picture[bare] = bytes_of(scene.paper)
-    return Image.fromarray(picture), bare
+    return Image.fromarray(picture), bare, thin
 
 
 class Painter:
@@ -153,14 +174,14 @@ class Painter:
     def __init__(self, drawing, layer, guide, scene, seed=None):
         self.d, self.layer, self.scene = drawing, layer, scene
         self.things = [t for t in scene.things if not t.bare]
-        self.guide, self.bare = Image.fromarray(guide), None
+        self.guide, self.bare, self.thin = Image.fromarray(guide), None, None
         self.chance = np.random.default_rng(int(guide[::16, ::16].sum()) if seed is None else seed)
         self.hand = Hand(self.chance)
         self.side = math.sqrt(drawing.w * drawing.h)
         if scene.bare is not None:
             step = math.ceil(self.side / PLAN)
             size = -(-drawing.w // step), -(-drawing.h // step)
-            self.guide, self.bare = cut_out(self.guide, scene, size)
+            self.guide, self.bare, self.thin = cut_out(self.guide, scene, size)
             sides = (ndi.distance_transform_edt(side) for side in (self.bare, ~self.bare))
             self.deep = np.maximum(*sides).astype(np.float32)  # how far every place is from the edge
         self.small = {}  # the guide in the sizes that strokes are planned on
@@ -177,9 +198,9 @@ class Painter:
         """finish: one of FINISH"""
         stages, self.closely = [self.tone, self.sketch, self.block_in], finish == "detailed"
         if self.closely:
-            stages += [self.light, self.details, self.lift, self.finest, self.accents]
+            stages += [self.light, self.details, self.lift, self.finest, self.lines, self.accents]
         elif finish == "loose":
-            stages += [self.light, self.lift]
+            stages += [self.light, self.lift, self.lines]
         self.held = 1.0 if finish == "rough" else HELD
         for stage in stages:
             yield from stage()
@@ -248,6 +269,8 @@ class Painter:
         r = Rect(int(r.x0 * kx), int(r.y0 * ky), math.ceil(r.x1 * kx), math.ceil(r.y1 * ky))
         r = r.grown(2 if later is None else math.ceil(1.5 * width)).both(Rect(0, 0, W, H))
         mine = part(mask, r, (W, H)) > 0.5
+        if self.thin is not None:
+            mine &= part(self.thin, r, (W, H)) < 0.5  # that is for the pen, see lines()
         if not mine.any():
             return None
         around = r.grown(math.ceil(2 * width)).both(Rect(0, 0, W, H))  # filters need to see a little more
@@ -544,6 +567,34 @@ class Painter:
                 area = self.area(around, size, 2.5, 3, close=True)
                 yield from self.go(FINEST_PARTS, CLOSE, area, 0.6, 80, at_once=2)
         yield from self.tidy(FINEST_PARTS, edges=True)
+
+    def lines(self):
+        """legs, whiskers and strings: what is too thin on the empty paper for a brush is for the pen, after
+        the sketch below it has been rubbed out"""
+        if self.thin is None or not self.thin.any():
+            return
+        picture, k = np.asarray(self.guide), self.d.w / self.thin.shape[1]
+        width = SMALLEST * self.side / k
+        away = far_from(~self.bare & ~self.thin)  # what is thick must not suffer
+        rubbed, drawn = [], []
+
+        def some(line, step):
+            return line[np.linspace(0, len(line) - 1, max(4, len(line) // step)).astype(int)]
+
+        for line in strands(self.thin, LINE * width / 2):
+            x, y = line.round().astype(int).T
+            at = (line + 0.5) * k
+            wide = ndi.gaussian_filter1d(2 * self.deep[y, x], 3, mode="nearest")
+            pieces, count = ndi.label(away[y, x] > width + 1)
+            for i in range(1, count + 1):
+                piece = some(at[pieces == i], 3)
+                rubbed.append((np.column_stack([piece, np.ones(len(piece))]), 2 * width * k, None))
+            size = float(np.quantile(wide, 0.8))  # it may start on something thicker
+            points = np.column_stack([at, np.interp(wide / size, PEN[1], PEN[0])])
+            drawn.append((some(points, 4), size * k, np.median(picture[y, x], 0)))
+        for brush, strokes in ((ERASER.brush, rubbed), (STALK.brush, drawn)):
+            for few in itertools.batched(strokes, 2 * self.rush, strict=False):
+                yield self.send(LAST, brush, few)
 
     def accents(self):
         """at the very end the light that has waited, the brightest and the darkest places, and fine lines"""

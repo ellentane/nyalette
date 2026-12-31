@@ -6,6 +6,7 @@ import itertools
 
 import numpy as np
 import pytest
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 from start import start
 
@@ -215,6 +216,70 @@ def test_what_stands_on_it_is_whole(on_paper):
     off = np.linalg.norm(seen(on_white(krita.work["Painting"].rgba, paper)) - seen(guide), axis=2)
     edge = ndi.binary_dilation(number > 0, iterations=3) & ~ndi.binary_erosion(number > 0, iterations=3)
     assert (off[edge] > 20).mean() < 0.12, "with clean edges"
+
+
+@pytest.fixture(scope="module")
+def furry():
+    """a ball of fur with two whiskers on empty paper: the painter who is to paint it, how far every place is
+    from the middle of the ball, where its whiskers are, and the drawing"""
+    w, h, k, paper, fur = 1200, 900, 4, (236, 224, 200), (120, 70, 40)
+    image = Image.new("RGB", (w * k, h * k), paper)
+    pen, whiskers = ImageDraw.Draw(image), Image.new("1", (w, h))
+    pen.ellipse([k * v for v in (350, 200, 850, 700)], fur)
+    for a in np.linspace(0, 2 * np.pi, 220, endpoint=False):  # teeth, 7 pixels wide and 9 long
+        tip, *foot = (
+            (k * (600 + r * np.cos(a + b)), k * (450 + r * np.sin(a + b)))
+            for r, b in ((259, 0), (249, -0.014), (249, 0.014))
+        )
+        pen.polygon([tip, *foot], fur)
+    for y in (400, 500):
+        line = [(845, 450), (1000, y)]
+        pen.line([(k * a, k * b) for a, b in line], (60, 40, 30), 3 * k)
+        ImageDraw.Draw(whiskers).line(line, 1, 3)
+    guide = np.asarray(image.resize((w, h), Image.Resampling.BOX))
+    y, x = np.mgrid[:h, :w]
+    away = np.hypot(x - 600, y - 450)
+    bare, colour = things.paper(guide, np.full_like(guide, paper), (480, 640))
+    parts = [Thing(bare, 1.0, 0.8, 0.5, 0.0, bare=True), Thing(~bare, 0.5, 0.2, 0.5, 1.0)]
+    here = Scene(parts, (~bare).astype(np.int32), np.full(bare.shape, 0.9), bare, colour)
+    empty = np.full((h, w, 4), (*paper, 255), np.uint8)
+    krita = FakeKrita(scene.Drawing(w, h, [scene.Layer("Paper", empty)]))
+    d = Drawing(krita)
+    whiskers = np.asarray(whiskers) & (away > 262)
+    return speedpaint.Painter(d, d.add("Painting"), guide, here), away, whiskers, krita
+
+
+def test_fur_gets_a_calm_edge(furry):
+    painter, away, whiskers, _ = furry
+    ball = ~painter.bare & ~painter.thin
+    edge = ball & ~ndi.binary_erosion(ball)
+    circle = 4 * 2**0.5 * 254  # with every tooth in it, the edge is 2.8 times as long
+    assert edge.sum() < 1.25 * circle
+    fur = ball & ~ndi.binary_dilation(whiskers, iterations=30)  # they begin on it
+    assert ball[away < 249].all() and not fur[away > 260].any()
+    picture = np.asarray(painter.guide)
+    assert np.abs(picture[fur].astype(int) - (120, 70, 40)).max() < 25, "with the colour of fur up to there"
+    assert (picture[painter.bare] == (236, 224, 200)).all()
+
+
+def test_whiskers_are_drawn_with_a_pen(furry):
+    painter, away, whiskers, krita = furry
+    assert painter.thin[whiskers].mean() > 0.9 and not painter.thin[away < 249].any()
+    area = painter.area(~painter.scene.bare, speedpaint.SMALLEST, 1, 1, close=True)
+    rows, columns = area.rect.cut
+    assert not area.may[painter.thin[rows, columns]].any(), "no brush touches them"
+    sketched = np.array([[866, 457, 1], [998, 499.5, 1]])
+    painter.send("Sketching", "pencil", [(sketched, speedpaint.PENCIL * painter.side, (0, 0, 255))])
+    before = len(krita.drawn)
+    assert set(painter.lines()) == {STAGES[-1]}
+    colours = np.concatenate([np.ravel(d["colour"]) for d in krita.drawn[before:]])
+    assert (colours != ERASE).sum() == 2, "each in one go"
+    assert (colours == ERASE).argmin() == (colours == ERASE).sum(), "after everything has been rubbed out"
+    rgba = krita.work["Painting"].rgba
+    alpha = rgba[..., 3] > 127
+    assert alpha[whiskers].mean() > 0.9 and alpha[whiskers & (away > 390)].any(), "up to their ends"
+    assert not alpha[~ndi.binary_dilation(whiskers, iterations=2) & (away > 262)].any()
+    assert not (alpha & (rgba[..., 2] > 120)).any(), "nothing is left of the sketch"
 
 
 def test_there_is_no_time_for_everything_in_a_busy_picture():
