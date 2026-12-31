@@ -57,7 +57,12 @@ A painting takes one to two minutes, and you can watch it come about. It gets a 
 
 You can ask for a whole picture, for a single thing in front of what is there, or for your own drawing to look real. In the last case the painting follows your outlines.
 
-Kriter needs an image model for the guide that it paints after. It uses the one that belongs to your Codex provider, also while Claude does the thinking. A plain ChatGPT sign-in has none and Claude has none, and then Kriter tells you so. Give it the address of one that understands OpenAI's `/images/edits`, see [Settings](#settings).
+Kriter paints after a reference picture, and somebody has to make that first. There are two ways, and **Reference pictures from** in the menu switches between them:
+
+- **Gemini**, if Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) is installed. Run `agy` once in a terminal to sign in, and that's all. Kriter takes it by itself, whether Codex or Claude does the thinking. A picture takes about 15 seconds and counts towards your quota there. When that is used up, Kriter tells you and never spends your AI credits.
+- **Another image model** that understands OpenAI's `/images/edits`. Put its address into the [settings](#settings). Without one, Kriter tries the provider of your Codex. A plain ChatGPT sign-in doesn't make any pictures for other programs.
+
+[What leaves your computer](safety.md#what-leaves-your-computer) tells what they get.
 
 ## While you wait
 
@@ -73,6 +78,7 @@ It is behind the three dots beside the field.
 - **Open a safety copy.** Kriter makes one before it changes anything, unless the last one is less than five minutes old. The newest ten are kept, or fewer if they need more than 2 GB.
 - **Delete the log.** It has your questions and Kriter's answers as text, never a picture. It stays on your computer.
 - **Think with.** Codex or Claude, see below.
+- **Reference pictures from.** Gemini or another image model, see [Paintings](#paintings).
 
 ## Codex or Claude
 
@@ -80,7 +86,7 @@ Kriter thinks with a program that you have installed and signed in to, [Codex](h
 
 If the one that you have chosen can't answer, because its quota is used up for example, the panel says so and has a button for the other: **Ask Claude instead**. It puts the same question again, and the next ones as well.
 
-What you ask counts towards your plan there, or is charged to your key. Claude Code also works with an API key, in the variable `ANTHROPIC_API_KEY`. You sign in there and never in Kriter, and the terms of OpenAI or Anthropic apply as with everything else that you do in these programs.
+What you ask counts towards your plan there, or is charged to your key. Claude Code also works with an API key, in the variable `ANTHROPIC_API_KEY`. You sign in there and never in Kriter, and the terms of OpenAI or Anthropic apply as with everything else that you do in these programs. The same goes for Gemini and the terms of Google.
 
 ## Settings
 
@@ -91,6 +97,7 @@ They are in `~/.local/share/kriter/settings.json`. You can make that file yourse
   "thinks_with": "claude",
   "claude_model": "claude-sonnet-5-6",
   "effort": "high",
+  "pictures_from": "address",
   "pictures": "https://example.com/v1",
   "pictures_key": "…"
 }
@@ -102,7 +109,8 @@ They are in `~/.local/share/kriter/settings.json`. You can make that file yourse
 | `model` | another model for Codex. Kriter was tested with `gpt-6.2-sol`. |
 | `claude_model` | another model for Claude. Kriter was tested with `claude-opus-5-6`. |
 | `effort` | how long the model thinks: `low`, `medium` or `high`. It was tested with `medium`. |
-| `pictures`, `pictures_key` | the address and the key of an image model, for paintings |
+| `pictures_from` | who makes the reference pictures for paintings: `gemini` or `address`. The menu writes it here. |
+| `pictures`, `pictures_key` | the address and the key of another image model |
 
 ## Updates
 
@@ -116,6 +124,9 @@ They are in `~/.local/share/kriter/settings.json`. You can make that file yourse
 |---|---|
 | I can't find Codex, or Claude Code. | Install [Codex](https://github.com/openai/codex) and run `codex login`, or install [Claude Code](https://code.claude.com/docs/en/quickstart) and run `claude`. |
 | Your quota for … is used up. | Wait, or ask the other one with the button below. What Kriter asks counts like any other question. |
+| For a painting I need a picture to follow | Install the [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli) and run `agy` once to sign in, or see [Paintings](#paintings) for the other way. |
+| Antigravity isn't signed in. | Run `agy` in a terminal. It opens the sign-in by itself. |
+| Gemini didn't want to make this picture. | Google's filter has stopped it. Try it in other words. |
 | Kriter can only work with RGB colours in 8 bits so far | **Image > Convert Image Color Space**, or a copy of the drawing |
 | Last time, Krita ended while Kriter was working in it. | Look at your drawing first; the menu has a safety copy. Then press **Switch it on again**. If it happens twice with the same drawing, please [report it](https://github.com/ellentane/kriter/issues/new/choose). |
 | Some of the … may still be there. | Kriter has seen that something is left of what it should have removed. Type what is still there. |

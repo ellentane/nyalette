@@ -8,6 +8,7 @@ Kriter has four parts, and each has one job.
 | **helper** (`helper/`, C++) | in Krita | what Krita's Python can't do: hidden copies, one undo step, strokes with pressure, the preview |
 | **worker** (`worker/`, Python) | a program of its own | finds things, fills holes, mixes colours, paints |
 | **Codex** or **Claude Code** | a program of its own | the way to the model |
+| **Antigravity** | a program of its own | the way to Gemini, which makes the reference pictures for paintings |
 
 The line between them is drawn by what happens when something breaks. All that is large, slow or likely to fail is outside of Krita. If the worker crashes, the panel says so, your drawing is as it was, and the next message starts a new worker.
 
@@ -58,8 +59,9 @@ While the helper changes something, a small file says so. If Krita ends before t
 | [SAM 2.1 small](https://huggingface.co/onnx-community/sam2.1-hiera-small-ONNX) | 184 MB | outlining what is in a box |
 | [LaMa](https://huggingface.co/opencv/inpainting_lama) | 93 MB | going on with what surrounds a hole |
 | [Depth Anything V2 small](https://huggingface.co/onnx-community/depth-anything-v2-small) | 50 MB | telling near from far, for paintings |
+| [U²-Net](https://github.com/xuebinqin/U-2-Net) | 176 MB | telling what a picture is about, for paintings |
 
-All three run on the processor with onnxruntime. Their versions and checksums are fixed in `worker/kriter_worker/models.json`.
+All four run on the processor with onnxruntime. Their versions and checksums are fixed in `worker/kriter_worker/models.json`.
 
 ## Codex and Claude Code
 
@@ -71,6 +73,14 @@ Kriter has no sign-in of its own and never sees yours. It starts the program tha
 | **Claude Code** (`claude.py`) | `claude -p` starts with every question, because it takes the rules and the schema only then. That needs half a second. | all of its tools, MCP servers, hooks, plugins, skills, agents, `CLAUDE.md`, output styles |
 
 Both have the same few functions (`assistant.py`), so a third one would be one more file. If one can't answer because of its account, its quota or the network, the panel offers the other. It never switches by itself, because then another company would get your drawing.
+
+## Reference pictures
+
+`pictures.py` has two ways to get one. For the address of an image model it sends a form, the way OpenAI's `/images/edits` wants it. For Gemini it starts `agy -p` (`gemini.py`), in a folder that exists only for this one picture and lies in memory. In there are an agent whose only tool makes pictures, a hook that writes the arguments of the call, and a second one that notes where the picture is. As soon as that note is there, Kriter takes the picture and ends the program, because nobody needs what the model would say about it.
+
+The tool knows seven shapes. If your canvas has another one, it is sent in the middle of a larger sheet, and Kriter cuts it out again afterwards.
+
+Antigravity retries for minutes when it can't reach its model, and says so only in its log. So Kriter reads that log, and tells you after a few seconds.
 
 ## Where things are
 

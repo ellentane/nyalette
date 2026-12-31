@@ -22,32 +22,37 @@ So before the second version, there was a lot of watching: about a hundred pages
 
 ## The guide
 
-Kriter doesn't compose. An image model makes a picture from your description first, and Kriter paints after it, the way a painter works from a reference. Two small models look at that picture and tell what is in it and how far away everything is. That is how Kriter knows what lies behind what.
+Kriter doesn't compose. Gemini or [another image model](using.md#paintings) makes a picture from your description first, and Kriter paints after it, the way a painter works from a reference. Three small models look at that picture and tell what is in it, how far away everything is, and what it is about. That is how Kriter knows what lies behind what, and where the detail belongs.
 
 **Nothing of the guide gets into your drawing.** All that arrives there are strokes of Krita's own brushes, 1,600 to 5,000 of them. If the guide is dull, the painting is dull.
 
+That goes wrong now and then. In 33 of 39 test pictures the detail went to the subject. In the other six the subject was small, and something beside it got the care.
+
 If you ask for your own drawing to look real, the image model gets a picture of it, and the painting follows your outlines. Paper that you left empty stays empty.
+
+A single thing with nothing around it gets a clean outline. Whatever is thin on it, like legs, whiskers and strings, is drawn with a pen, each line in one go.
 
 ## Does it look human?
 
 Three measures tell people from machines: how often a stroke leads away from the finished picture, how often a place is painted over, and how differently in time the places are finished.
 
-| | People | First version | Now, a cat | Now, a fox in the snow |
-|---|---|---|---|---|
-| steps that lead away from the finished picture | 2.9–8.8% | 0% | 2.1% | 5.9% |
-| times that a place is changed | 3–7 | 4 | 3 | 3 |
-| half of the places are finished after | 28–99% of the time | 19% | 28% | 60% |
+| | People | First version, a cat | Now, the same cat | A fox in the snow | A lighthouse |
+|---|---|---|---|---|---|
+| steps that lead away from the finished picture | 2.9–8.8% | 0% | 1.7% | 5.0% | 1.3% |
+| times that a place is changed | 3–7 | 4 | 3 | 2 | 3 |
+| half of the places are finished after | 28–99% of the time | 19% | 29% | 42% | 21% |
 
-Scenes are mostly within the range of the people. **A face that fills the whole picture isn't:** it is right too early, because there is no far and near to work through.
+So it is on the way and not there yet: five of the nine new numbers are within the range of the people. The lighthouse stands in a dark evening, and there a toned canvas is already close to the finished picture. **A face that fills everything is the hardest.** It is right too early, because there is no far and near to work through.
 
 One thing is left out on purpose. People make mistakes in view of the camera, move an arm and paint it again. Kriter could pretend to do that, but it doesn't.
 
-## Three of them
+## Four of them
 
 <p align="center">
-  <img src="assets/painting-cat.webp" alt="A ginger cat on a windowsill between a warm lamp and a blue evening street" width="32.5%">
-  <img src="assets/painting-fox.webp" alt="A wide snowy slope under a dark grey sky, with a small fox walking along its edge" width="32.5%">
-  <img src="assets/painting-girl.webp" alt="A girl with a pearl earring and a blue headscarf, looking over her shoulder" width="32.5%">
+  <img src="assets/painting-cat.webp" alt="A ginger cat on a windowsill between a warm lamp and a blue evening street" width="49%">
+  <img src="assets/painting-lighthouse.webp" alt="A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea." width="49%">
+  <img src="assets/painting-fox.webp" alt="A wide snowy slope under a dark grey sky, with a small fox walking along its edge" width="49%">
+  <img src="assets/painting-girl.webp" alt="A girl with a pearl earring and a blue headscarf, looking over her shoulder" width="49%">
 </p>
 
-The fox was painted after [a photo from Yellowstone National Park](https://commons.wikimedia.org/wiki/File:A_red_fox_runs_the_ridgeline_near_Buffalo_Plateau_Trail_\(47953941182\).jpg) and the girl after [Vermeer](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg), both in the public domain. The cat's guide came from an image model, as it does when you ask.
+The fox was painted after [a photo from Yellowstone National Park](https://commons.wikimedia.org/wiki/File:A_red_fox_runs_the_ridgeline_near_Buffalo_Plateau_Trail_\(47953941182\).jpg) and the girl after [Vermeer](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg), both in the public domain. The guides of the cat and the lighthouse came from image models, as they do when you ask. The one of the lighthouse is by Gemini.

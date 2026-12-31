@@ -18,7 +18,7 @@ uv run ruff check . && uv run ruff format --check .
 
 - **Requests that go wrong.** Send the drawing, or a small part of it that shows the same, and the words that you typed. A failure that can be repeated is worth more than a fix.
 - **Other systems.** Kriter needs the headers of exactly the Krita that is installed. Where a distribution packages Krita with its headers, `helper/build.py` is the only file that has to learn something new.
-- **Other assistants.** Everything about Codex is in `worker/kriter_worker/codex.py` and everything about Claude in `claude.py`. What the rest of the worker needs from them is in `assistant.py`: `begin`, `ask`, `stop` and `done`.
+- **Other assistants.** Everything about Codex is in `worker/kriter_worker/codex.py` and everything about Claude in `claude.py`. What the rest of the worker needs from them is in `assistant.py`: `begin`, `ask`, `stop` and `done`. Where reference pictures come from is in `pictures.py` and `gemini.py`.
 
 ## A few rules
 

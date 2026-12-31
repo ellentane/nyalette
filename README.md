@@ -74,8 +74,8 @@ These are the words as they were typed, and the pictures as they came out. All o
 | **1&nbsp;×&nbsp;Ctrl+Z** | takes back all of an edit, even a painting with 4,210 strokes |
 | **600** | random edits in a row, with somebody painting in between, left no wrong pixel |
 | **0.15&nbsp;s** | is the longest that the pen had to wait, on an A4 page with 600 dpi. With the processor held at 2.3 GHz it was 0.36 s |
-| **6&nbsp;cents** | is what a request costs on average with Claude Opus 5.6, at API prices. With Codex it is about 1 cent, and a painting about 10. If you have a plan there, it counts towards your quota instead |
-| **1,164** | tests, and 154 of them run in a real Krita |
+| **6&nbsp;cents** | is what a request costs on average with Claude Opus 5.6, at API prices. With Codex it is about 1 cent. If you have a plan there, it counts towards your quota instead, and so do the reference pictures from Gemini |
+| **1,229** | tests, and 162 of them run in a real Krita |
 
 [Testing](docs/testing.md) tells how each of these was measured, and what they don't prove.
 
@@ -86,7 +86,8 @@ You need:
 - Arch Linux or CachyOS, with Krita 6.0.5 from their packages
 - `sudo pacman -S --needed cmake gcc git uv`
 - [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Kriter thinks with it, and what you ask counts towards your quota there. If you have both, you can switch between them at any time.
-- about 700 MB of disk. No graphics card is needed.
+- for paintings also Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), signed in. Gemini makes the reference pictures through it. Everything else works without.
+- about 900 MB of disk. No graphics card is needed.
 
 Then:
 
@@ -117,18 +118,18 @@ python3 try.py docs/examples/lighthouse.ora
     <img src="docs/assets/paint.webp" alt="A speedpaint in Krita. The canvas is toned, a loose sketch appears, large shapes are blocked in from back to front, then light, fur and whiskers follow, stroke by stroke." width="100%">
   </picture>
 </p>
-<p align="center"><sub>“paint a cat at a window on a rainy evening.” One take in a real Krita. The painting runs 12 times faster than it was, the wait before it 40 times. The plan and the reference picture are from an earlier day. Kriter needs a bit more than a minute for one like this.</sub></p>
+<p align="center"><sub>“paint a cat at a window on a rainy evening.” One take in a real Krita, with Claude and Gemini. The painting runs 12 times faster than it was, the wait before it 40 times. Without a camera, Kriter paints one like this in a bit more than a minute, and Claude and Gemini need half a minute before that.</sub></p>
 
 Ask for a painting and Kriter paints one, with Krita's brushes, on a layer in your drawing. It works the way people do when they paint fast: tone the canvas, sketch what goes where, block in what is far away and then what is near, find the light, and spend most of the time where people will look first. The brush stays in one place until that place is good enough, and only then goes on to the next.
 
-An image model makes a picture first, and Kriter uses it the way a painter uses a reference. It looks at it, but nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) shows the steps.
+Gemini or another image model makes a picture first, and Kriter uses it the way a painter uses a reference. It looks at it, but nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) shows the steps.
 
 <p align="center">
   <img src="docs/assets/painting-cat.webp" alt="A ginger cat on a windowsill between a warm lamp and a blue evening street" width="32.5%">
-  <img src="docs/assets/painting-fox.webp" alt="A wide snowy slope under a dark grey sky, with a small fox walking along its edge" width="32.5%">
+  <img src="docs/assets/painting-lighthouse.webp" alt="A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea." width="32.5%">
   <img src="docs/assets/painting-girl.webp" alt="A girl with a pearl earring and a blue headscarf, looking over her shoulder" width="32.5%">
 </p>
-<p align="center"><sub>Three more. Every stroke in them was made with one of Krita's brushes. Click one to see it large, or watch all three from the first stroke to the last in the <a href="https://github.com/ellentane/kriter/releases/latest">videos of the release</a>.</sub></p>
+<p align="center"><sub>Three more. Every stroke in them was made with one of Krita's brushes. Click one to see it large, or watch how they come about in the <a href="https://github.com/ellentane/kriter/releases/latest">videos of the release</a>.</sub></p>
 
 ### Things go as a whole
 
@@ -185,8 +186,9 @@ flowchart LR
         helper -->|"preview"| canvas["your canvas"]
     end
     panel <-->|"orders"| worker["worker<br/>finds, fills, paints"]
-    worker <--> models["three small models<br/>on your processor"]
+    worker <--> models["four small models<br/>on your processor"]
     worker <-->|"your words, a list of layers,<br/>one picture"| thinks["Codex or<br/>Claude Code"]
+    worker <-->|"for a painting:<br/>what it should show"| gemini["Gemini, through<br/>Antigravity"]
 ```
 
 The model behind Codex or Claude Code sees your words, a list of your layers and one picture. It answers with a short plan, like *remove the boat in this box, with the reflection below it*. It never touches a pixel. The worker, a program of its own outside Krita, works out which pixels are meant and changes them on the hidden copy. The helper is a small C++ library in Krita. It draws the preview into the canvas and hands the finished edit over in one step.
@@ -201,7 +203,7 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 - **Large holes are filled softly.** What was behind a big thing in a painting comes back without brushwork.
 - **Shadows stay behind when a thing is moved.** They only go along when it is removed. If a shadow or a beam of light from somewhere else falls on a part of the thing, it gets a gap there.
 - **Fur, single hairs and busy patterns** like brick walls can leave a few pixels behind.
-- **Paintings need an image model.** Claude has none, and neither has a plain ChatGPT sign-in. You can [give Kriter the address of one](docs/using.md#paintings).
+- **Paintings need somebody who makes a reference picture.** Claude can look at pictures but not make any, so this takes [Gemini or another image model](docs/using.md#paintings).
 
 ## Documentation
 
@@ -218,8 +220,8 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 
 ## Credits and licence
 
-Kriter is made for [Krita](https://krita.org) and paints with its brushes. It thinks with [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs). On your computer it finds things with [SAM 2.1](https://github.com/facebookresearch/sam2), fills holes with [LaMa](https://github.com/advimman/lama) and judges distances with [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2). The cat is a cousin of the one in [Meowcode](https://github.com/ellentane/meowcode) and descends from [oneko](https://en.wikipedia.org/wiki/Neko_(software)).
+Kriter is made for [Krita](https://krita.org) and paints with its brushes. It thinks with [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs), and its reference pictures come from Gemini, through [Antigravity](https://antigravity.google/). On your computer it finds things with [SAM 2.1](https://github.com/facebookresearch/sam2), fills holes with [LaMa](https://github.com/advimman/lama), judges distances with [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), and sees what a picture is about with [U²-Net](https://github.com/xuebinqin/U-2-Net). The cat is a cousin of the one in [Meowcode](https://github.com/ellentane/meowcode) and descends from [oneko](https://en.wikipedia.org/wiki/Neko_(software)).
 
-It is an independent project. The Krita Foundation, OpenAI and Anthropic have nothing to do with it.
+It is an independent project. The Krita Foundation, OpenAI, Anthropic and Google have nothing to do with it.
 
 Licensed under the [GPL, version 3 or later](LICENSE), like Krita itself.

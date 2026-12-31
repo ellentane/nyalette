@@ -49,3 +49,15 @@ One of the 22 requests held out until the end: *can u take out the boat with the
 Then came the last test before 1.0: all 22 again, live, this time with Claude. The reflection went, and the mast stayed. Claude had been careful and named the two narrow strips of sky beside the mast as something to keep. Kriter looked for a thing in there, found the mast, and left it standing in the water. Now what it finds has to be where it was told to look. With the same answer from Claude, the boat goes as a whole.
 
 The script still doesn't call it right. In a patch of water beside the reflection, the blue is up to 5 of 255 steps different from before. Nobody can see that, but the rule says not one pixel.
+
+## A tool that takes any picture
+
+In 1.0 only those could have a painting who knew the address of an image model, and that is hardly anybody. Gemini makes pictures, and Google's Antigravity has a tool for it. So Antigravity got an agent that has this tool and no other, which looked safe.
+
+It wasn't. The tool also takes the path of a picture to start from. In a test a private one from another folder went along, although reading files was forbidden: that rule is only for the tools that read files. Now a hook writes the call itself, and whatever the model wanted to put in there is gone. The test stays, too.
+
+## The rock and the lighthouse
+
+One of the first pictures from Gemini was a lighthouse on a cliff, and Kriter painted a beautiful cliff. The lighthouse stayed a few rough strokes. It was small, smooth and far away, and Kriter took that for unimportant.
+
+A better rule was quickly written. In the 22 pictures that it was made with, it found the subject 17 times instead of 14. Then it got 17 pictures that it had never seen, and there it was 8 times instead of 7. So it had learnt those 22 pictures and little else. The rule went, and a small model came that has learnt from people what they call the subject of a picture. Now it is 33 of all 39 instead of 21.

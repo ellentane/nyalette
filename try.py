@@ -14,7 +14,7 @@ Without agy it is the image model that comes with your codex, if that has one.
 
 What you save there is still in the folder that it names at the end.
 
-The first time it gets what it needs, about 700 MB, and builds a small library for your Krita. That takes
+The first time it gets what it needs, about 900 MB, and builds a small library for your Krita. That takes
 about a minute. None of it is installed. It lies in this folder, in ~/.cache/kriter and in the cache of uv.
 """
 

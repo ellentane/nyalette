@@ -9,15 +9,15 @@ uv run pytest -n 3                                       # everything
 uv run pytest -n 7 tests/worker                          # only what runs outside of Krita, a few minutes
 ```
 
-They need what the installation needs, and `bubblewrap` and `xorg-server-xvfb`. Nothing of it costs money: codex and claude are the real programs, but they talk to a stand-in for the model (`tests/fake_model.py`) that answers from a script. Your own Krita, its settings and your drawings are out of reach for all of this.
+They need what the installation needs, and `bubblewrap` and `xorg-server-xvfb`. Nothing of it costs money: codex, claude and agy are the real programs, but they talk to a stand-in for the model (`tests/fake_model.py`) that answers from a script. What isn't installed is left out. Your own Krita, its settings and your drawings are out of reach for all of this.
 
 ## What is in there
 
 | | Tests | What they are about |
 |---|---|---|
-| `tests/test_krita.py` | 154 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
-| `tests/test_install.py`, `test_build.py`, `test_try.py` | 37 | Installing, updating, removing and trying it, in an empty home folder |
-| `tests/worker` | 973 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
+| `tests/test_krita.py` | 162 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
+| `tests/test_install.py`, `test_build.py`, `test_try.py` | 39 | Installing, updating, removing and trying it, in an empty home folder |
+| `tests/worker` | 1,028 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
 
 ## The long ones
 
@@ -45,7 +45,7 @@ These requests were used while Kriter was built, so they show that it holds what
 
 ## Nobody is told
 
-`tests/nobody.py` stands in for the network and writes down every name that a program looks up. With it, a whole session with Kriter asks for nothing but the model, whether Codex or Claude does the thinking. That is how the programs were found that report home, see [safety](safety.md#what-kriter-switches-off).
+`tests/nobody.py` stands in for the network and writes down every name that a program looks up. That is how the programs were found that report home, see [safety](safety.md#what-kriter-switches-off). Now a whole session with Kriter asks for nothing but the model, whether Codex or Claude does the thinking. Only for a painting Antigravity also looks up two addresses of Google, [which Kriter can't switch off](safety.md#what-leaves-your-computer).
 
 ## The films on the front page
 

@@ -31,25 +31,34 @@ Only when you press Enter, and only this:
 | Who gets it | What |
 |---|---|
 | the model behind your Codex or Claude Code, whichever you have chosen | what you typed, your last five questions with the answers, one picture of the drawing, at most 1,568 pixels on its longer side, the size of the drawing, and a list of its layers: name, kind, group and settings like opacity, locked or hidden, and where on the canvas they have something |
-| the image model, only for paintings | a description of the painting, written by the first model. If the painting is to follow your drawing, also a picture of it. |
+| Gemini, through your Antigravity, or the image model whose address you have set. Only for paintings | a description of the painting, written by the first model. If the painting is to follow your drawing, also a picture of it. |
 
-No file, no name of a file and nothing of your other drawings goes along. Each of the two adds something that it has no switch for:
+While Gemini works on a picture, its name stands in the panel. No file, no name of a file and nothing of your other drawings goes along. Each of these programs adds something that it has no switch for:
 
 - **Codex** adds your own `~/.codex/AGENTS.md`, if you have one.
 - **Claude Code** adds the date, the version of your system, the name of your shell, and the numbers by which Anthropic knows your account and your computer.
+- **Antigravity** looks for a newer version of itself and tells Google how it is used, as it does whenever you use it. The setting for the second is *Enable Telemetry* in its `/config`, and [Google keeps it with your account](https://antigravity.google/docs/settings/?tab=cli). It also starts the MCP servers that you have set up for it, although nobody can use them here.
 
 If the one that you have chosen can't answer, Kriter asks you before the other one gets anything.
 
 **Private drawings** send nothing at all, see [the menu](using.md#the-menu).
 
-Finding, filling and judging distances happens on your computer. Those three models are fetched once, when you install Kriter, from fixed addresses and with fixed checksums.
+Finding things, filling holes and seeing what a picture is about all happen on your computer. The four models for that are fetched once, when you install Kriter, from fixed addresses and with fixed checksums.
 
 ## What Kriter switches off
 
 The programs that it uses like to phone home. Kriter turns that off, and its tests write down every name that is looked up to make sure of it:
 
-- **onnxruntime**, which runs the three models, reports to Microsoft on Linux: about your processor, your system, and the path of the program, which usually has your login name in it.
+- **onnxruntime**, which runs these models, reports to Microsoft on Linux: about your processor, your system, and the path of the program, which usually has your login name in it.
 - **Codex** looks for plugins on GitHub and at ChatGPT each time it starts.
 - **Claude Code** fetches switches for new features from Anthropic, and [reports how it is used](https://code.claude.com/docs/en/data-usage).
 
 What you have set up for coding stays out as well: shell, web search, MCP servers, hooks, plugins, skills, and the `CLAUDE.md` in your home folder. The model can only see and plan. It has no way to a file of yours.
+
+## A program that makes pictures, and nothing else
+
+Antigravity is made for coding, so its agents open files and run commands. For Kriter it gets one that can't. All that this one has is the tool that makes pictures.
+
+That tool alone would be enough to give something away: it takes the path of any picture on your disk and sends it along. So Kriter doesn't let the model fill it in. A [hook](https://antigravity.google/docs/hooks), which Antigravity runs before the call, puts in the description and the one picture that Kriter wants to send, whatever the model has asked for. A second call is refused. In the tests a stand-in for the model tries to run a command, read a file, write one and send a private picture, and gets nowhere.
+
+Antigravity keeps every conversation. Kriter deletes its own as soon as the picture is there, and never touches one of yours.
