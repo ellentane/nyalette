@@ -2,7 +2,7 @@
 
 ## 2.0.0 (not out yet)
 
-- **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. Its files have moved to `~/.local/share/nyalette`, and a drawing that was private under the old name still is. If you have Kriter installed, take it out first with its own `python3 install.py --remove`.
+- **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. If you have Kriter installed, `git pull` and `python3 install.py` are all it takes: Nyalette takes its place and brings your settings, private drawings, safety copies, log and models along. What you have kept from trials with `try.py` stays in `~/.cache/kriter/try`.
 
 ## 1.1.0 (2026-12-31)
 

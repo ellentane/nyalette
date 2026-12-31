@@ -8,10 +8,14 @@
 It needs no root. The plugin goes where Krita looks for plugins, and everything else into
 ~/.local/share/nyalette: the helper, which is built for exactly your Krita, a Python of its own, and the
 models that run on this computer. You can go on drawing. Only at the end Krita has to be closed for a moment.
+
+Until version 1.1 it was called Kriter. If you have that one, Nyalette takes its place and knows what you
+have told it.
 """
 
 import argparse
 import contextlib
+import json
 import os
 import shutil
 import signal
@@ -28,6 +32,7 @@ SHARE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
 DATA = SHARE / "nyalette"
 KRITARC = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kritarc"
 PLUGIN = "nyalette", "nyalette.desktop"
+OLD_NAME, OLD = "kriter", SHARE / "kriter"
 # with these it can be installed again, built for the next Krita or removed, wherever this folder has gone
 SOURCE = *PLUGIN, "worker", "helper", "install.py", "pyproject.toml", "uv.lock", "LICENSE"
 PROGRAMS = {"cmake": "cmake", "c++": "gcc", "git": "git", "uv": "uv"}  # and the packages that they are in
@@ -123,7 +128,8 @@ def prepare(new):
 
     env |= {"PYTHONPATH": str(new / "worker"), "PYTHONDONTWRITEBYTECODE": "1"}
     env |= {"NYALETTE_MODELS": str(new / "models")}
-    fetch = [new / "env/bin/python", "-m", "nyalette_worker.models", DATA / "models"]
+    older = next((x for x in (DATA, OLD) if (x / "models").exists()), DATA) / "models"
+    fetch = [new / "env/bin/python", "-m", "nyalette_worker.models", older]
     subprocess.run(fetch, env=env, check=True)
 
 
@@ -146,6 +152,33 @@ def replace(what, to):
     copy(what, beside)
     delete(to)
     beside.rename(to)
+
+
+# ---- what Kriter knows about you
+def private(folder):
+    """the files that nothing is sent of, see store.py"""
+    try:
+        return set(json.loads((folder / "private.json").read_text()))
+    except (FileNotFoundError, ValueError, TypeError):  # there is no list, or none that anybody can read
+        return set()
+
+
+def take_over():
+    """what you have told Kriter still counts, unless you have told Nyalette something else since then"""
+    for name in ("settings.json", "log"):
+        if (OLD / name).exists() and not (DATA / name).exists():
+            copy(OLD / name, DATA / name)
+    if private(OLD) - private(DATA):  # what is on either list is private
+        new = DATA / "private.json.new"
+        new.touch(mode=0o600)
+        files = sorted(private(OLD) | private(DATA))
+        new.write_text(json.dumps(files, ensure_ascii=False, indent=1) + "\n")
+        new.replace(DATA / "private.json")
+    for drawing in list((OLD / "safety").glob("*")):
+        to = DATA / "safety" / drawing.name
+        if not to.exists():
+            to.parent.mkdir(mode=0o700, exist_ok=True)
+            drawing.rename(to)
 
 
 # ---- Krita
@@ -183,11 +216,11 @@ def plugins():
 
 
 def switched(rows, on):
-    """Krita's settings with Nyalette switched on, or without a trace of it"""
+    """Krita's settings with Nyalette switched on, or without a trace of it, and always without Kriter"""
     kept, section = [], ""
     for row in rows:
         section = row if row.startswith("[") else section
-        if section != "[python]" or not row.startswith("enable_nyalette="):
+        if section != "[python]" or not row.startswith(("enable_nyalette=", f"enable_{OLD_NAME}=")):
             kept.append(row)
     if on:
         if "[python]" not in kept:
@@ -224,25 +257,33 @@ def install():
     prepare(DATA / "new")
     wait_until_closed("add Nyalette to it")
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # it takes only a moment now, and half of it would be bad
+    take_over()
     exchange(DATA / "new")
     folder = plugins()
     folder.mkdir(parents=True, exist_ok=True)
     for name in PLUGIN:
         replace(DATA / "source" / name, folder / name)
     switch(True)
+    take_out(OLD_NAME)
 
 
 def remove():
     wait_until_closed("take Nyalette out of it")
     signal.signal(signal.SIGINT, signal.SIG_IGN)
-    folder = plugins()
     switch(False)
-    for what in [folder / name for name in PLUGIN] + list(build.CACHE.glob("krita-*")):
+    take_out("nyalette")
+    take_out(OLD_NAME)
+
+
+def take_out(name):
+    """everything that is there under this name, except safety copies"""
+    data, cache = SHARE / name, build.CACHE.with_name(name)
+    for what in [plugins() / name, plugins() / f"{name}.desktop", *cache.glob("krita-*")]:
         delete(what)
-    for part in DATA.glob("*"):
+    for part in data.glob("*"):
         if part.name != "safety":
             delete(part)
-    for empty in (DATA / "safety", DATA, build.CACHE):
+    for empty in (data / "safety", data, cache):
         with contextlib.suppress(OSError):  # or not
             empty.rmdir()
 
@@ -262,8 +303,9 @@ def main():
         sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
     if out:
         print("Nyalette is gone.")
-        if (DATA / "safety").exists():
-            print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
+        for safety in (DATA / "safety", OLD / "safety"):
+            if safety.exists():
+                print(f"The safety copies of your drawings are still in {safety}")
         return
     print("\nNyalette is in your Krita. Its panel comes by itself when you open a drawing.")
     if why := nobody_thinks():

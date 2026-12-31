@@ -116,6 +116,8 @@ They are in `~/.local/share/nyalette/settings.json`. You can make that file your
 
 **A new Nyalette:** `git pull`, then `python3 install.py` again. It takes a few seconds, because it only builds and fetches what has changed. What you have now stays in place until the new one is ready.
 
+**From Kriter,** as it was called until version 1.1: the same. Nyalette takes its place in Krita and brings along your settings, private drawings, safety copies, the log and the models.
+
 **A new Krita:** the helper is built for exactly one Krita and is never loaded into another. After an update the panel says that it has to be built again and has a button for it. That takes about a minute, and you can go on drawing. Until then Nyalette can only add new layers on top, with copies of what you have drawn or with colour.
 
 ## When something goes wrong

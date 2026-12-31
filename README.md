@@ -70,7 +70,7 @@ These are the words as they were typed, and the pictures as they came out. All o
 | **600** | random edits in a row, with somebody painting in between, left no wrong pixel |
 | **0.15&nbsp;s** | is the longest that the pen had to wait, on an A4 page with 600 dpi. With the processor held at 2.3 GHz it was 0.36 s |
 | **6&nbsp;cents** | is what a request costs on average with Claude Opus 5.6, at API prices. With Codex it is about 1 cent. If you have a plan there, it counts towards your quota instead, and so do the reference pictures from Gemini |
-| **1,229** | tests, and 162 of them run in a real Krita |
+| **1,233** | tests, and 163 of them run in a real Krita |
 
 [Testing](docs/testing.md) tells how each of these was measured, and what they don't prove.
 

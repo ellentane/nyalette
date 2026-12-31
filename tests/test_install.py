@@ -124,6 +124,61 @@ def test_an_update_keeps_what_is_yours(downloaded):
     assert (home.folder / "cmake.txt").read_text().count("--build") == 1, "the helper still fits"
 
 
+def kriter(home):
+    """what version 1.1 has left behind, when it was still called Kriter"""
+    data = home.data.with_name("kriter")
+    home.data.rename(data)  # the models
+    (home.plugins / "kriter").mkdir()
+    (home.plugins / "kriter/__init__.py").write_text("raise Exception('from Kriter')")
+    (home.plugins / "kriter.desktop").write_text("[Desktop Entry]")
+    home.kritarc.write_bytes(SETTINGS.replace(b"[python]\n", b"[python]\nenable_kriter=true\n"))
+    yours = {"settings.json": '{"effort": "high"}', "private.json": '[\n "/home/test/me.png"\n]\n'}
+    yours |= {"log/requests.jsonl": "{}\n", "safety/a.kra": "a drawing"}
+    for name, text in yours.items() | {("source/install.py", ""), ("worker/x.py", ""), ("env/x", "")}:
+        (data / name).parent.mkdir(exist_ok=True)
+        (data / name).write_text(text)
+    return data, yours
+
+
+def test_it_takes_over_from_kriter(downloaded):
+    home = downloaded
+    data, yours = kriter(home)
+    r = home.run(HERE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert {name: (home.data / name).read_text() for name in yours} == yours
+    assert "Fetching" not in r.stdout, "the models were there"
+    assert not data.exists() and not list(home.plugins.glob("kriter*"))
+    assert home.kritarc.read_bytes() == SETTINGS.replace(b"[python]\n", b"[python]\nenable_nyalette=true\n")
+
+
+def test_what_you_have_told_nyalette_counts_more(downloaded):
+    home = downloaded
+    data, _ = kriter(home)
+    (data / "safety/b.kra").write_text("an older drawing with the same name")
+    newer = {"settings.json": "{}", "private.json": '["/home/test/you.png"]', "safety/b.kra": "a drawing"}
+    for name, text in newer.items():
+        (home.data / name).parent.mkdir(parents=True, exist_ok=True)
+        (home.data / name).write_text(text)
+    r = home.run(HERE)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert (home.data / "settings.json").read_text() == "{}"
+    assert json.loads((home.data / "private.json").read_text()) == ["/home/test/me.png", "/home/test/you.png"]
+    assert sorted(f.name for f in (home.data / "safety").iterdir()) == ["a.kra", "b.kra"]
+    assert (home.data / "safety/b.kra").read_text() == "a drawing"
+    assert [f.name for f in data.rglob("*")] == ["safety", "b.kra"], "no safety copy gets lost"
+
+
+def test_kriter_can_be_removed_too(downloaded):
+    """whoever has fetched the new version, but not installed it, may want to be rid of the old one"""
+    home = downloaded
+    data, _ = kriter(home)
+    r = home.run(f"{HERE} --remove")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "/home/test/.local/share/kriter/safety" in r.stdout and not home.data.exists()
+    assert [f.name for f in data.rglob("*")] == ["safety", "a.kra"] and not list(home.plugins.glob("kriter*"))
+    assert home.kritarc.read_bytes() == SETTINGS
+
+
 def test_krita_has_to_be_closed_only_at_the_end(downloaded):
     home = downloaded
     r = home.run(
