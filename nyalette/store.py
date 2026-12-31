@@ -107,11 +107,12 @@ def open_copy(file):
 PRIVATE, HOLD_IT = "nyalette-private", (".kra", ".krz")
 # Krita saves the mark only in those files. Of all others Nyalette remembers where they lie
 FILES = DATA / "private.json"
+OLD_PRIVATE = "kriter-private"  # until version 1.1 it was called Kriter, and what was private then still is
 NOT_NOTED = "Nyalette can't remember that this file is private. {why}"
 
 
 def marked(doc):
-    return bool(doc.annotation(PRIVATE))
+    return any(doc.annotation(x) for x in (PRIVATE, OLD_PRIVATE))
 
 
 def holds_mark(doc):
@@ -129,7 +130,8 @@ def set_private(doc, on):
     if on:
         doc.setAnnotation(PRIVATE, "Nyalette sends nothing of this drawing", b"yes")
     else:
-        doc.removeAnnotation(PRIVATE)
+        for mark in (PRIVATE, OLD_PRIVATE):
+            doc.removeAnnotation(mark)
     place, files = _place(doc), _private_files()
     if not place or (place in files) == on:
         return ""

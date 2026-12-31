@@ -280,6 +280,29 @@ def a_private_picture(t):
 
 
 @case
+def private_under_the_old_name(t):
+    """until version 1.1 it was called Kriter, and what was private then still is"""
+    yield from t.ready()
+    file = OUT / "old.kra"
+    t.doc.setBatchmode(True)
+    t.doc.setAnnotation("kriter-private", "Kriter sends nothing of this drawing", b"yes")
+    t.doc.saveAs(str(file))
+    yield 500
+    for hidden in (True, False):
+        again, _ = open_drawing(file)
+        yield 400
+        t.check(t.request.doc == again, "Nyalette doesn't know it")
+        t.check(t.request.private is hidden, f"private is {t.request.private}")
+        if hidden:
+            t.check(t.request.ask("copy the bee") == request.PRIVATE, "it is sent")
+            private(t)
+            again.setBatchmode(True)
+            again.save()
+            again.waitForDone()
+        yield from close(again)
+
+
+@case
 def a_private_drawing_goes_back(t):
     """Krita's snapshots bring back what was in the drawing, and there was no mark then"""
     yield from t.ready()
