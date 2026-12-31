@@ -5,7 +5,7 @@ import numpy as np
 
 from cases import case, run_cases
 from inside import box, differences, kids, state
-from kriter.request import NOTHING
+from nyalette.request import NOTHING
 from person import Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]

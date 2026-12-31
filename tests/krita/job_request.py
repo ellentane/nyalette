@@ -32,9 +32,9 @@ from inside import (
     tabs,
     until,
 )
-from kriter import assistants, partner, store
-from kriter import request as r
-from kriter.copies import top_step
+from nyalette import assistants, partner, store
+from nyalette import request as r
+from nyalette.copies import top_step
 from person import LEFT, Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -219,7 +219,7 @@ def change_that_comes_to_nothing(t):
     yield from t.becomes("showing", 3)
     t.like(one, look(), "what you see after Stop between two steps", most=0)
     t.type("one more")
-    yield until(lambda: t.did("Copying the bee") and not t.kriter.busy, 20, every=1)
+    yield until(lambda: t.did("Copying the bee") and not t.nyalette.busy, 20, every=1)
     t.check(t.request.state == "working", "the test came too late")
     t.click(t.panel.go)
     yield from t.becomes("showing", 3)
@@ -282,11 +282,11 @@ def you_drew_there(t):
 
 @case
 def meanwhile(t):
-    """what you do yourself in the same place stays, and Kriter says so"""
+    """what you do yourself in the same place stays, and Nyalette says so"""
     bee = ["remove", {"what": "the bee", "box": [0.672, 0.165, 0.79, 0.325]}]
     petals = ["recolour", {"what": "it", "box": [0.21, 0.11, 0.565, 0.905], "colour": "#3060d0"}]
     name = ["layer", {"layer": "Bee", "rename": "Biene"}]
-    out = "{} Bee, so what Kriter did there is left out."
+    out = "{} Bee, so what Nyalette did there is left out."
     yield from t.ready()
 
     def ends(what, note, keep=False):
@@ -336,7 +336,7 @@ def stop(t):
     yield from t.ask("copy the bee")
     t.click(t.panel.discard)
     yield 1500
-    squares = t.helper.call("kr_squares")
+    squares = t.helper.call("ny_squares")
     for wait in (0, 30, 120, 700):
         t.type("think for long")
         yield wait
@@ -348,7 +348,7 @@ def stop(t):
     t.click(t.panel.discard)
     yield 1500
     t.same(t.before, state(t.doc), "after Stop")
-    left = t.helper.call("kr_squares") - squares
+    left = t.helper.call("ny_squares") - squares
     t.check(left == 0, f"{left} squares of hidden copies are still in the memory")
 
 
@@ -388,7 +388,7 @@ def something_you_have_open(t):
     yield 500
     yield from t.pen([(1170, 300), (1150, 330), (1070, 400)], idle=False)
     yield 500
-    t.check(t.helper.call("kr_idle", t.doc) == 0, "the transformation isn't open")
+    t.check(t.helper.call("ny_idle", t.doc) == 0, "the transformation isn't open")
     began = time.monotonic()
     yield from t.ask("copy the bee")
     t.check(time.monotonic() - began < 15, "it has waited for the transformation")
@@ -488,8 +488,8 @@ def a_late_order(t):
     late = {"job": t.request.job, "what": "do", "n": 7, "order": "state", "details": {}}
     t.click(t.panel.go)
     t.type("copy the bee")
-    t.kriter.link.said.emit(late)
-    t.kriter.link.said.emit({"job": late["job"], "what": "words", "text": "of the one before"})
+    t.nyalette.link.said.emit(late)
+    t.nyalette.link.said.emit({"job": late["job"], "what": "words", "text": "of the one before"})
     t.check(not t.request.turn.words, f"it says {t.request.turn.words!r}")
     yield from t.becomes("showing")
     t.click(t.panel.discard)
@@ -504,7 +504,7 @@ def a_worker_that_hangs(t):
         t.type("think for long")
         yield until(lambda: t.request.job, 5)
         yield 300
-        one = t.kriter.link.process.processId()
+        one = t.nyalette.link.process.processId()
         if hangs:
             os.kill(one, signal.SIGSTOP)
         t.click(t.panel.go)
@@ -515,7 +515,7 @@ def a_worker_that_hangs(t):
         t.type("copy the bee")
         yield from t.becomes("showing", 12)
         yield 0 if hangs else 2000
-        other = t.kriter.link.process.processId()
+        other = t.nyalette.link.process.processId()
         t.check((other != one) == hangs, f"hangs: {hangs}, the worker was {one} and is {other}")
         t.click(t.panel.discard)
         yield from t.becomes("idle")
@@ -554,7 +554,7 @@ def closing_the_panel(t):
     t.panel.close()
     yield 300
     was = look()  # the canvas is wider now
-    t.check(t.helper.call("kr_shown", t.doc) == 1, "the result is gone for good")
+    t.check(t.helper.call("ny_shown", t.doc) == 1, "the result is gone for good")
     t.panel.show()
     yield 300
     t.check(seen(t.was) > 0.002, "it isn't there after opening the panel again")
@@ -597,7 +597,7 @@ def another_drawing(t):
     t.check(t.panel.field.toPlainText() == "copy the bee", "what you typed is gone")
     t.panel.field.clear()
     empty = look()
-    first = t.kriter.of(mine)
+    first = t.nyalette.of(mine)
     yield until(lambda: first.state == "showing", 20)
     yield 300
     t.like(look(), empty, "the other drawing", most=0)
@@ -611,7 +611,7 @@ def another_drawing(t):
     yield 300
     yield from t.ask("copy the bee")
     yield from close(mine)
-    yield until(lambda: first not in t.kriter.requests, 3)
+    yield until(lambda: first not in t.nyalette.requests, 3)
     t.check(first.state == "idle" and not first.copies, "the request of the closed drawing goes on")
     t.click(t.panel.keep)
     yield from t.becomes("idle")
@@ -627,7 +627,7 @@ def closed_in_the_middle(t):
     first = t.request
     yield from close(t.doc)
     yield until(lambda: first.state == "idle", 3)
-    t.check(first.state == "idle" and not t.kriter.busy, "it goes on without the drawing")
+    t.check(first.state == "idle" and not t.nyalette.busy, "it goes on without the drawing")
     t.check(t.panel.request is None and not t.panel.field.isEnabled(), "you can ask without a drawing")
     t.doc, t.view = open_drawing(OUT / "drawing.ora")
     yield 300
@@ -650,7 +650,7 @@ def closed_while_before_is_held(t):
 
 @case
 def the_disk_is_full(t):
-    """what Kriter is busy with is written down for the next start. That is no reason to stop in the middle"""
+    """what it is busy with is written down for the next start. That is no reason to stop in the middle"""
     yield from t.ready()
     real, tried = os.pwrite, []
 
@@ -691,7 +691,7 @@ def words_only_and_mistakes(t):
 
 @contextmanager
 def installed(*names):
-    """these assistants, as far as Kriter can tell, and no choice yet"""
+    """these assistants, as far as Nyalette can tell, and no choice yet"""
     folder = OUT / "assistants"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
@@ -891,7 +891,7 @@ def undo_button(t):
 
 @case
 def strokes_around_keep(t):
-    """you can draw at any moment. Kriter always knows which step is the edit, and whether it is there"""
+    """you can draw at any moment. Nyalette always knows which step is the edit, and whether it is there"""
     yield from t.ready()
     yield from t.ask("copy the bee")
     real = r.idle
@@ -917,12 +917,12 @@ def strokes_around_keep(t):
         (r.KEPT, "edit_redo", 2),
         (r.TAKEN, "edit_undo", 2),
     ):
-        t.kriter.timer.stop()  # both at once, as in Krita's list of all steps
+        t.nyalette.timer.stop()  # both at once, as in Krita's list of all steps
         for _ in range(times):
             yield t.idle()
             press(key)
         yield t.idle()
-        t.kriter.timer.start()
+        t.nyalette.timer.start()
         yield 400
         t.check(t.reads()[-1] == note, f"after {times} times {key}: {t.reads()[-1]}")
     stroke(300)  # what was taken back can't come back now

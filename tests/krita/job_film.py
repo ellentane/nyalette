@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Somebody with a mouse and a keyboard uses Kriter while ffmpeg films the screen. See tests/film.py.
+"""Somebody with a mouse and a keyboard uses Nyalette while ffmpeg films the screen. See tests/film.py.
 
 ACTS is a JSON list of what they do: ["ask", "the words"], ["before"], ["keep"], ["undo"], ["redo"] or
 ["wait", seconds]. If the answer is going to be only words, it is ["ask", "the words", "idle"]. The times of

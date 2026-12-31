@@ -13,12 +13,12 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import kriter_worker.codex as codex
+import nyalette_worker.codex as codex
 from fake_model import QUOTA, FakeModel
-from kriter_worker import assistant
-from kriter_worker.ask import png
-from kriter_worker.codex import Codex, Line
-from kriter_worker.talk import Sorry, Stopped
+from nyalette_worker import assistant
+from nyalette_worker.ask import png
+from nyalette_worker.codex import Codex, Line
+from nyalette_worker.talk import Sorry, Stopped
 
 pytestmark = pytest.mark.skipif(not codex.program(), reason="this computer has no codex")
 
@@ -81,11 +81,11 @@ def test_only_the_question_leaves(start, tmp_path):
     c, model = start()
     picture = png(np.random.default_rng(1).integers(0, 255, (1176, 1568, 3), np.uint8))
     schema = {"type": "object", "additionalProperties": False, "properties": {}, "required": []}
-    c.begin("You are Kriter.", schema)
+    c.begin("You are Nyalette.", schema)
     assert c.ask("They ask: what is it?", picture) == ANSWER
     [request] = model.asked
     texts, pictures = words_of(request)
-    assert texts[0] == ("developer", "You are Kriter.")
+    assert texts[0] == ("developer", "You are Nyalette.")
     assert texts[-1] == ("user", "They ask: what is it?")
     # what you tell every codex comes along, because codex has no switch for it
     assert len(texts) == 3 and YOURS in texts[1][1]
@@ -241,7 +241,7 @@ def test_the_line_breaks_in_the_middle(start):
 def test_it_ends_when_the_worker_is_killed(start, tmp_path):
     _, model = start(pause=0.1)
     code = (
-        "import sys; from kriter_worker.codex import Codex; c = Codex(sys.argv[1]); c.begin('rules');"
+        "import sys; from nyalette_worker.codex import Codex; c = Codex(sys.argv[1]); c.begin('rules');"
         "print(c.line.process.pid, flush=True); c.ask('question')"
     )
     worker = subprocess.Popen(

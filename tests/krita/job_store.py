@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on the computer: safety copies, the log and the mark of a private drawing."""
+"""What Nyalette keeps on the computer: safety copies, the log and the mark of a private drawing."""
 
 import json
 import os
@@ -8,7 +8,7 @@ from PyQt6.QtWidgets import QApplication
 
 from cases import case, run_cases
 from inside import OUT, Pauses, app, close, open_drawing, paint, state, until
-from kriter import request, store
+from nyalette import request, store
 from person import Person
 
 EVER = store.EVERY + 1
@@ -38,7 +38,7 @@ def rows():
 
 
 def forget():
-    """as if Kriter had never saved anything"""
+    """as if Nyalette had never saved anything"""
     for f in store.copies():
         f.unlink()
 
@@ -119,7 +119,7 @@ def never_more_than_ten(t):
         os.utime(f, (1e9 - i, 1e9 - i))
     yours = [store.SAFETY / "mine.kra", store.SAFETY / "mine 2001-01-01 00.00.00.kra"]
     for f in yours:
-        f.write_text("not from Kriter")
+        f.write_text("not from Nyalette")
         os.utime(f, (1e8, 1e8))
     yield from t.ready()
     yield from t.ask("copy the bee")
@@ -192,7 +192,7 @@ def it_cant_be_saved(t):
         yield from t.ask("copy the bee")
         note = t.reads()[-1]
         t.notes[where] = note
-        t.check(note.startswith("Kriter couldn't save a safety copy"), f"{where}: {note!r}")
+        t.check(note.startswith("Nyalette couldn't save a safety copy"), f"{where}: {note!r}")
         yield from decide(t, t.panel.keep)
         t.check(t.reads()[-1] == request.KEPT, f"{where}: {t.reads()[-1]!r}")
     # what goes wrong at the last moment has to be said afterwards, and it doesn't get a tick
@@ -210,7 +210,7 @@ def it_cant_be_saved(t):
     yield from decide(t, t.panel.keep)
     t.check("+ Saving a safety copy" not in seen, f"{seen}")
     note = t.reads()[-1]
-    t.check(note.startswith(request.KEPT) and "Kriter couldn't save a safety copy" in note, note)
+    t.check(note.startswith(request.KEPT) and "Nyalette couldn't save a safety copy" in note, note)
     yield from t.undo(4)
     t.same(t.before, state(t.doc), "after undo")
 
@@ -220,7 +220,7 @@ def a_private_drawing(t):
     yield from t.ready()
     asked = OUT / "asked.jsonl"
     before = asked.read_text() if asked.exists() else ""
-    jobs = t.kriter.jobs
+    jobs = t.nyalette.jobs
     t.panel.more.menu().aboutToShow.emit()
     t.check(not t.panel.private.isChecked(), "it is private from the start")
     t.type("think for long")
@@ -233,7 +233,7 @@ def a_private_drawing(t):
     t.check(heard.count("\n") == before.count("\n") + 1, "the test began with something else")
     t.check(t.request.ask("copy the bee") == request.PRIVATE, "it takes the request")
     yield 500
-    t.check(asked.read_text() == heard and t.kriter.jobs == jobs + 1, "something was sent")
+    t.check(asked.read_text() == heard and t.nyalette.jobs == jobs + 1, "something was sent")
 
     file = OUT / "private.kra"
     t.doc.saveAs(str(file))
@@ -250,7 +250,7 @@ def a_private_drawing(t):
 
 @case
 def a_private_picture(t):
-    """only Krita's own files can hold the mark. Of all others Kriter remembers that they are private"""
+    """only Krita's own files can hold the mark. Of all others Nyalette remembers that they are private"""
     yield from t.ready()
     files = [OUT / f"private.{x}" for x in ("png", "ora")]
     for file in files:
@@ -266,7 +266,7 @@ def a_private_picture(t):
     for file, hidden in ((files[1], True), (moved, True), (files[0], False)):
         again, _ = open_drawing(file)
         yield 400
-        t.check(t.request.doc == again, f"Kriter doesn't know {file.name}")
+        t.check(t.request.doc == again, f"Nyalette doesn't know {file.name}")
         t.check(t.request.private is hidden, f"{file.name}: private is {t.request.private}")
         if hidden:
             t.check(t.request.ask("copy the bee") == request.PRIVATE, f"{file.name}: it takes the request")
@@ -294,7 +294,7 @@ def a_private_drawing_goes_back(t):
 
 @case
 def nothing_is_written_down_about_a_private_drawing(t):
-    t.kriter.log.delete()
+    t.nyalette.log.delete()
     yield from t.ready()
     t.type("think for long")
     yield 600
@@ -315,7 +315,7 @@ def nothing_is_written_down_about_a_private_drawing(t):
 
 @case
 def the_log(t):
-    t.kriter.log.delete()
+    t.nyalette.log.delete()
     yield from t.ready()
     yield from t.ask("copy the bee")
     yield from decide(t, t.panel.keep)
@@ -335,7 +335,7 @@ def the_log(t):
     t.check(t.panel.unlog.isEnabled(), "the log can't be deleted")
     t.panel.unlog.trigger()
     t.panel.more.menu().aboutToShow.emit()
-    t.check(t.kriter.log.empty and not t.panel.unlog.isEnabled(), "the log is still there")
+    t.check(t.nyalette.log.empty and not t.panel.unlog.isEnabled(), "the log is still there")
 
 
 @case
@@ -355,7 +355,7 @@ def opened_from_the_menu(t):
     doc = app.activeDocument()
     t.same(loaded(t.before), loaded(state(doc)), "what has opened")
     t.check(doc.fileName() == "" and doc.modified(), "Ctrl+S would write into the safety copy")
-    t.check(t.request.doc == doc, "Kriter doesn't know the new drawing")
+    t.check(t.request.doc == doc, "Nyalette doesn't know the new drawing")
     yield from close(doc)
     t.check(file.read_bytes() == was, "the safety copy has changed")
 

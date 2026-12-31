@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// Kriter's helper does what Krita's Python interface can't: compare two copies of a drawing, hand a whole
+// Nyalette's helper does what Krita's Python interface can't: compare two copies of a drawing, hand a whole
 // edit over as one undo step, and draw strokes with pressure. Python loads it as a plain library.
 //
-// Every kr_ function is called in Krita's main thread and returns at once. What takes longer runs in the
-// background; it returns a number, and kr_job() tells when it is done.
+// Every ny_ function is called in Krita's main thread and returns at once. What takes longer runs in the
+// background; it returns a number, and ny_job() tells when it is done.
 #pragma once
 
 #include <QByteArray>
@@ -28,7 +28,7 @@ class KUndo2QStack;
 class KisDocument;
 class KisView;
 
-namespace kriter
+namespace nyalette
 {
 // The argument is a Document of Krita's Python interface. An empty id means the finished picture.
 QPointer<KisDocument> document(void *of);

@@ -9,8 +9,8 @@ from scipy import ndimage as ndi
 from start import BEE, start, untouched
 
 import scene
-from kriter_worker import drawing
-from kriter_worker.pixels import kept_inside
+from nyalette_worker import drawing
+from nyalette_worker.pixels import kept_inside
 
 LINE = {"brush": "ink", "size": 0.005, "colour": "#203040", "strokes": ["200,900,2 500,950,8 800,900,2"]}
 

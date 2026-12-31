@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""agy inside a throwaway Krita, which has no network. It hands what Kriter wants to the real one outside, see
+"""agy inside a throwaway Krita, which has no network. It hands what Nyalette wants to the real one outside, see
 relay.py, and puts the picture where the real one would have put it"""
 
 import base64

@@ -1,10 +1,10 @@
 # Architecture
 
-Kriter has four parts, and each has one job.
+Nyalette has four parts, and each has one job.
 
 | Part | Where it runs | Its job |
 |---|---|---|
-| **panel** (`kriter/`, Python) | in Krita | talks with you, and knows what state every drawing is in |
+| **panel** (`nyalette/`, Python) | in Krita | talks with you, and knows what state every drawing is in |
 | **helper** (`helper/`, C++) | in Krita | what Krita's Python can't do: hidden copies, one undo step, strokes with pressure, the preview |
 | **worker** (`worker/`, Python) | a program of its own | finds things, fills holes, mixes colours, paints |
 | **Codex** or **Claude Code** | a program of its own | the way to the model |
@@ -48,9 +48,9 @@ It isn't a window over Krita. The helper adds a decoration to the canvas, the sa
 
 Krita has no stable interface for C++. The helper is compiled on your computer, against the headers of exactly your version, and remembers the build number of the library that it was made for. If that number is another one, it isn't loaded.
 
-Its functions are plain C (`kr_…`), Python calls them with `ctypes`, and each returns at once. What takes longer runs in the background, and the panel asks now and then whether it is done. That way Krita never waits.
+Its functions are plain C (`ny_…`), Python calls them with `ctypes`, and each returns at once. What takes longer runs in the background, and the panel asks now and then whether it is done. That way Krita never waits.
 
-While the helper changes something, a small file says so. If Krita ends before the file is gone, the helper stays off at the next start. Without it Kriter can still add one new layer on top, with Krita's own Python functions only (`ontop.py`).
+While the helper changes something, a small file says so. If Krita ends before the file is gone, the helper stays off at the next start. Without it Nyalette can still add one new layer on top, with Krita's own Python functions only (`ontop.py`).
 
 ## The models on your computer
 
@@ -61,11 +61,11 @@ While the helper changes something, a small file says so. If Krita ends before t
 | [Depth Anything V2 small](https://huggingface.co/onnx-community/depth-anything-v2-small) | 50 MB | telling near from far, for paintings |
 | [U²-Net](https://github.com/xuebinqin/U-2-Net) | 176 MB | telling what a picture is about, for paintings |
 
-All four run on the processor with onnxruntime. Their versions and checksums are fixed in `worker/kriter_worker/models.json`.
+All four run on the processor with onnxruntime. Their versions and checksums are fixed in `worker/nyalette_worker/models.json`.
 
 ## Codex and Claude Code
 
-Kriter has no sign-in of its own and never sees yours. It starts the program that you have installed, as it is, and talks with it in lines of JSON. The model can only look at the picture and answer. The answer has to fit a schema, and Kriter checks it again anyway.
+Nyalette has no sign-in of its own and never sees yours. It starts the program that you have installed, as it is, and talks with it in lines of JSON. The model can only look at the picture and answer. The answer has to fit a schema, and Nyalette checks it again anyway.
 
 | | How it runs | What stays out |
 |---|---|---|
@@ -76,18 +76,18 @@ Both have the same few functions (`assistant.py`), so a third one would be one m
 
 ## Reference pictures
 
-`pictures.py` has two ways to get one. For the address of an image model it sends a form, the way OpenAI's `/images/edits` wants it. For Gemini it starts `agy -p` (`gemini.py`), in a folder that exists only for this one picture and lies in memory. In there are an agent whose only tool makes pictures, a hook that writes the arguments of the call, and a second one that notes where the picture is. As soon as that note is there, Kriter takes the picture and ends the program, because nobody needs what the model would say about it.
+`pictures.py` has two ways to get one. For the address of an image model it sends a form, the way OpenAI's `/images/edits` wants it. For Gemini it starts `agy -p` (`gemini.py`), in a folder that exists only for this one picture and lies in memory. In there are an agent whose only tool makes pictures, a hook that writes the arguments of the call, and a second one that notes where the picture is. As soon as that note is there, Nyalette takes the picture and ends the program, because nobody needs what the model would say about it.
 
-The tool knows seven shapes. If your canvas has another one, it is sent in the middle of a larger sheet, and Kriter cuts it out again afterwards.
+The tool knows seven shapes. If your canvas has another one, it is sent in the middle of a larger sheet, and Nyalette cuts it out again afterwards.
 
-Antigravity retries for minutes when it can't reach its model, and says so only in its log. So Kriter reads that log, and tells you after a few seconds.
+Antigravity retries for minutes when it can't reach its model, and says so only in its log. So Nyalette reads that log, and tells you after a few seconds.
 
 ## Where things are
 
 ```
-kriter/          the plugin: panel, requests, preview, safety copies
+nyalette/        the plugin: panel, requests, preview, safety copies
 helper/          the C++ library and the script that builds it
-worker/          kriter_worker: ask, find, fill, recolour, draw, paint
+worker/          nyalette_worker: ask, find, fill, recolour, draw, paint
 tests/           throwaway Kritas, a stand-in for the model, a simulated person
 docs/examples/   the drawings from the front page
 install.py       puts it into your Krita, and takes it out again

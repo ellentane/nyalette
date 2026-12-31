@@ -22,7 +22,7 @@ from PyQt6.QtWidgets import QApplication, QDialog, QLabel, QMdiArea, QMenu, QMes
 
 from krita import Krita, ManagedColor
 
-OUT = Path(os.environ["KRITER_OUT"])
+OUT = Path(os.environ["NYALETTE_OUT"])
 app = Krita.instance()
 
 
@@ -68,7 +68,7 @@ class Runner(QObject):
         except BaseException:
             log(error=traceback.format_exc()[-3000:])
             end(1)
-        if hasattr(r, "done"):  # until(...), or something that Kriter itself waits for
+        if hasattr(r, "done"):  # until(...), or something that Nyalette itself waits for
             self.waiting, r = r, r.every
         self.timer.start(int(r or 0))
 
@@ -181,13 +181,13 @@ def guides(doc):
     """where the vanishing points of a drawing are, in pixels"""
     import ctypes
 
-    from kriter.partner import kriter
+    from nyalette.partner import nyalette
 
-    if not kriter().helper.on:
+    if not nyalette().helper.on:
         return []
-    n = kriter().helper.call("kr_guided", doc, None, 0)
+    n = nyalette().helper.call("ny_guided", doc, None, 0)
     points = (ctypes.c_double * (2 * n))()
-    kriter().helper.call("kr_guided", doc, points, n)
+    nyalette().helper.call("ny_guided", doc, points, n)
     return [[round(points[2 * i], 3), round(points[2 * i + 1], 3)] for i in range(n)]
 
 
@@ -298,12 +298,12 @@ def press(name):
 
 def settle(doc, seconds=1):
     """waits until nothing goes on in a drawing, and lets nothing new begin meanwhile"""
-    from kriter.partner import kriter
+    from nyalette.partner import nyalette
 
-    helper, end = kriter().helper, time.monotonic() + seconds
+    helper, end = nyalette().helper, time.monotonic() + seconds
     if not helper.on:
         doc.waitForDone()
-    while helper.on and helper.call("kr_idle", doc) == 0 and time.monotonic() < end:
+    while helper.on and helper.call("ny_idle", doc) == 0 and time.monotonic() < end:
         time.sleep(0.002)
 
 

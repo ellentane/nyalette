@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The worker as a program. Krita starts it when you begin to type, see kriter/link.py. Its argument is who is
-going to think, so that this one can get ready."""
+"""The worker as a program. Krita starts it when you begin to type, see nyalette/link.py. Its argument is who
+is going to think, so that this one can get ready."""
 
 import sys
 import threading

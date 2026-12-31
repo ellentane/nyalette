@@ -8,10 +8,10 @@ import time
 import numpy as np
 import pytest
 
-import kriter_worker.pictures as module
+import nyalette_worker.pictures as module
 from fake_model import FakeModel
-from kriter_worker.pictures import Pictures, fitting, source
-from kriter_worker.talk import Sorry, Stopped
+from nyalette_worker.pictures import Pictures, fitting, source
+from nyalette_worker.talk import Sorry, Stopped
 
 W, H = 900, 600
 
@@ -64,7 +64,7 @@ def test_only_the_description_leaves(start):
     assert fields["image"] == "canvas.png"
     assert (np.asarray(canvas) == 255).all() and canvas.size == fitting(W, H)
     assert set(headers) == {"Host", "Accept-Encoding", "Content-Length", "Content-Type", "User-Agent"}
-    assert headers["User-Agent"] == "kriter"
+    assert headers["User-Agent"] == "nyalette"
     assert guide.shape[1] / guide.shape[0] == pytest.approx(W / H, abs=0.002)
     assert guide[10, 10, 0] < 9 and guide[-10, -10, 0] > 246, "the whole of it, not turned or cut"
     assert pictures.used["output_tokens"] == 1000

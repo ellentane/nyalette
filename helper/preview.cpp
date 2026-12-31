@@ -3,7 +3,7 @@
 // Shows over the canvas what the drawing would look like with an edit, also while the edit is still being made.
 // Krita's canvas draws it itself, like its reference pictures, so it stays under the outline of the brush and moves
 // with every turn and zoom. Only what really differs is drawn. Where you go on painting, it gives way at once.
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QHash>
 #include <QJsonArray>
@@ -33,11 +33,11 @@
 #include <kis_default_bounds.h>
 #include <kis_group_layer.h>
 
-namespace kriter
+namespace nyalette
 {
 constexpr int BLOCK = 4 * SQUARE; // a part of the preview has this many pixels in each direction
 constexpr int SIZES = 5; // each part is kept whole, at a half, a quarter, ... for looking from further away
-static const QString NAME = QStringLiteral("kriter");
+static const QString NAME = QStringLiteral("nyalette");
 
 // What the filter of the docker "LUT Management" makes of n × n × n colours
 static QVector<float> filtered(KisDisplayFilter *filter, int n)
@@ -308,7 +308,7 @@ public:
 
     QPointer<KisImage> image;
     std::atomic<int> updates{0};
-    QSet<QPoint> yours; // blocks in which something has changed since kr_watch
+    QSet<QPoint> yours; // blocks in which something has changed since ny_watch
     bool veiled = false; // while you look at the drawing as it was
     PictureSP next, shown;
 };
@@ -353,29 +353,29 @@ static void fill(Part &p, KisPaintDeviceSP from, const Look &look)
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
-// How often has the finished picture changed since Kriter looks at this drawing? -1 if it was closed.
+// How often has the finished picture changed since Nyalette looks at this drawing? -1 if it was closed.
 // Asked while the drawing is locked, it tells later whether a copy is still up to date.
-int kr_updates(void *document)
+int ny_updates(void *document)
 {
     Watch *w = watcher(document);
     return w ? w->updates.load() : -1;
 }
 
-// From now on, what you paint counts as done in the meantime. Returns the same as kr_updates.
-int kr_watch(void *document)
+// From now on, what you paint counts as done in the meantime. Returns the same as ny_updates.
+int ny_watch(void *document)
 {
     Watch *w = watcher(document);
     if (w) w->yours.clear();
-    return kr_updates(document);
+    return ny_updates(document);
 }
 
 // Prepares what to show over `document`: where the finished pictures of `now` and `after` differ. Both have to be
 // at rest. growing: `after` isn't finished yet. Then only what is new since the last time is prepared, and nothing
 // where you have painted in the meantime. Returns a job. Report: {"rects": [[x, y, w, h], ...]}
-int kr_compare(void *document, void *now, void *after, int growing)
+int ny_compare(void *document, void *now, void *after, int growing)
 {
     Watch *w = watcher(document);
     KisImageSP a = image(now), b = image(after);
@@ -423,7 +423,7 @@ int kr_compare(void *document, void *now, void *after, int growing)
 
 // Shows it, in all windows of the drawing. 0 if the drawing has changed since `updates`: then it has to be
 // prepared again.
-int kr_show(void *document, int updates)
+int ny_show(void *document, int updates)
 {
     Watch *w = watcher(document);
     if (!w || !w->next || w->updates != updates) return 0;
@@ -437,7 +437,7 @@ int kr_show(void *document, int updates)
 }
 
 // 0 if nothing is shown, 1 if it is up to date, 2 if the drawing or the look of your canvas has changed since then
-int kr_shown(void *document)
+int ny_shown(void *document)
 {
     Watch *w = watcher(document);
     if (!w || !w->shown) return 0;
@@ -446,7 +446,7 @@ int kr_shown(void *document)
 }
 
 // for a look at the drawing as it was, now and with everything that is shown later
-int kr_veil(void *document, int on)
+int ny_veil(void *document, int on)
 {
     Watch *w = watcher(document);
     if (!w) return 0;
@@ -457,7 +457,7 @@ int kr_veil(void *document, int on)
     return 1;
 }
 
-int kr_hide(void *document)
+int ny_hide(void *document)
 {
     Watch *w = watcher(document);
     if (!w) return 0;

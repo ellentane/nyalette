@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Puts Kriter into the Krita on this computer.
+"""Puts Nyalette into the Krita on this computer.
 
-    python3 install.py            the first time, and after every update of Kriter
+    python3 install.py            the first time, and after every update of Nyalette
     python3 install.py --remove   takes all of it out again, except the safety copies of your drawings
 
 It needs no root. The plugin goes where Krita looks for plugins, and everything else into
-~/.local/share/kriter: the helper, which is built for exactly your Krita, a Python of its own, and the models
-that run on this computer. You can go on drawing. Only at the end Krita has to be closed for a moment.
+~/.local/share/nyalette: the helper, which is built for exactly your Krita, a Python of its own, and the
+models that run on this computer. You can go on drawing. Only at the end Krita has to be closed for a moment.
 """
 
 import argparse
@@ -25,24 +25,24 @@ sys.path.insert(0, str(HERE / "helper"))
 import build  # noqa: E402
 
 SHARE = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
-DATA = SHARE / "kriter"
+DATA = SHARE / "nyalette"
 KRITARC = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "kritarc"
-PLUGIN = "kriter", "kriter.desktop"
+PLUGIN = "nyalette", "nyalette.desktop"
 # with these it can be installed again, built for the next Krita or removed, wherever this folder has gone
 SOURCE = *PLUGIN, "worker", "helper", "install.py", "pyproject.toml", "uv.lock", "LICENSE"
 PROGRAMS = {"cmake": "cmake", "c++": "gcc", "git": "git", "uv": "uv"}  # and the packages that they are in
 
-NO_ROOT = "Start it without sudo. Kriter goes into your own home folder."
+NO_ROOT = "Start it without sudo. Nyalette goes into your own home folder."
 NO_KRITA = (
-    "There is no Krita here that Kriter fits into. It has to be the one from the packages of Arch Linux or "
+    "There is no Krita here that Nyalette fits into. It has to be the one from the packages of Arch Linux or "
     "CachyOS. With the AppImage and the Flatpak it doesn't work yet."
 )
 NO_PROGRAMS = (
-    "Something that Kriter is built with is missing. Install it first:\n\n    sudo pacman -S --needed {}"
+    "Something that Nyalette is built with is missing. Install it first:\n\n    sudo pacman -S --needed {}"
 )
 NOBODY = (
-    "Kriter thinks with Codex or Claude Code, and I can't find either of them. Install one and sign in: run "
-    "`codex login`, or `claude`."
+    "Nyalette thinks with Codex or Claude Code, and I can't find either of them. Install one and sign in: "
+    "run `codex login`, or `claude`."
 )
 GEMINI = (
     "When you ask for a painting, Gemini makes a reference picture for it, through your Antigravity. It gets "
@@ -50,8 +50,8 @@ GEMINI = (
     "that."
 )
 NO_PICTURES = (
-    "For paintings Kriter needs somebody who makes a reference picture. Install Google's Antigravity and run "
-    "`agy` once to sign in, then Gemini does. docs/using.md tells what else is possible."
+    "For paintings Nyalette needs somebody who makes a reference picture. Install Google's Antigravity and "
+    "run `agy` once to sign in, then Gemini does. docs/using.md tells what else is possible."
 )
 
 
@@ -80,7 +80,7 @@ def nobody_thinks():
     return "" if assistants() else NOBODY
 
 
-# ---- getting everything ready, beside a Kriter that may be there already
+# ---- getting everything ready, beside a Nyalette that may be there already
 def copy(what, to):
     if what.is_dir():
         shutil.copytree(what, to, ignore=shutil.ignore_patterns("__pycache__"))
@@ -117,13 +117,13 @@ def prepare(new):
     if not build.fits(DATA / "helper"):
         build.build(new / "helper")
 
-    print("Setting up Kriter's own Python", flush=True)
+    print("Setting up Nyalette's own Python", flush=True)
     env = {"UV_PROJECT_ENVIRONMENT": str(new / "env"), "UV_PYTHON_INSTALL_DIR": str(DATA / "python")}
     env = python(new / "source", env | {"UV_PYTHON_PREFERENCE": "only-managed"})
 
     env |= {"PYTHONPATH": str(new / "worker"), "PYTHONDONTWRITEBYTECODE": "1"}
-    env |= {"KRITER_MODELS": str(new / "models")}
-    fetch = [new / "env/bin/python", "-m", "kriter_worker.models", DATA / "models"]
+    env |= {"NYALETTE_MODELS": str(new / "models")}
+    fetch = [new / "env/bin/python", "-m", "nyalette_worker.models", DATA / "models"]
     subprocess.run(fetch, env=env, check=True)
 
 
@@ -183,16 +183,16 @@ def plugins():
 
 
 def switched(rows, on):
-    """Krita's settings with Kriter switched on, or without a trace of it"""
+    """Krita's settings with Nyalette switched on, or without a trace of it"""
     kept, section = [], ""
     for row in rows:
         section = row if row.startswith("[") else section
-        if section != "[python]" or not row.startswith("enable_kriter="):
+        if section != "[python]" or not row.startswith("enable_nyalette="):
             kept.append(row)
     if on:
         if "[python]" not in kept:
             kept += [""] * bool(kept and kept[-1]) + ["[python]", ""]
-        kept.insert(kept.index("[python]") + 1, "enable_kriter=true")
+        kept.insert(kept.index("[python]") + 1, "enable_nyalette=true")
     elif "[python]" in kept:
         at = kept.index("[python]")
         if not any(kept[at + 1 : at + 2]):  # there is no other plugin
@@ -207,7 +207,7 @@ def switch(on):
     now = switched(was, on)
     if now != was:
         file.parent.mkdir(parents=True, exist_ok=True)
-        new = file.with_name("kritarc.kriter")
+        new = file.with_name("kritarc.nyalette")
         with open(new, "wb") as f:
             f.write("\n".join(now).encode(errors="surrogateescape"))
             f.flush()
@@ -222,7 +222,7 @@ def install():
     DATA.mkdir(parents=True, exist_ok=True)
     DATA.chmod(0o700)  # copies of your drawings will be in there
     prepare(DATA / "new")
-    wait_until_closed("add Kriter to it")
+    wait_until_closed("add Nyalette to it")
     signal.signal(signal.SIGINT, signal.SIG_IGN)  # it takes only a moment now, and half of it would be bad
     exchange(DATA / "new")
     folder = plugins()
@@ -233,7 +233,7 @@ def install():
 
 
 def remove():
-    wait_until_closed("take Kriter out of it")
+    wait_until_closed("take Nyalette out of it")
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     folder = plugins()
     switch(False)
@@ -261,11 +261,11 @@ def main():
     except (OSError, subprocess.CalledProcessError) as e:
         sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
     if out:
-        print("Kriter is gone.")
+        print("Nyalette is gone.")
         if (DATA / "safety").exists():
             print(f"The safety copies of your drawings are still in {DATA / 'safety'}")
         return
-    print("\nKriter is in your Krita. Its panel comes by itself when you open a drawing.")
+    print("\nNyalette is in your Krita. Its panel comes by itself when you open a drawing.")
     if why := nobody_thinks():
         print(why)
     print(GEMINI if gemini() else NO_PICTURES)

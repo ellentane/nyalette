@@ -16,11 +16,11 @@ from .talk import Sorry
 
 THREADS = 4  # more isn't faster when Krita and other programs are busy as well
 LIST = Path(__file__).with_name("models.json")
-DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "kriter"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "nyalette"
 
 
 def folder() -> Path:
-    return Path(os.environ.get("KRITER_MODELS") or DATA / "models")
+    return Path(os.environ.get("NYALETTE_MODELS") or DATA / "models")
 
 
 def wanted():
@@ -37,7 +37,9 @@ def wanted():
 def path(model, file) -> Path:
     p = folder() / model / file
     if not p.exists():
-        raise Sorry("A file that Kriter needs to find things in a drawing is missing. Run install.py again.")
+        raise Sorry(
+            "A file that Nyalette needs to find things in a drawing is missing. Run install.py again."
+        )
     return p
 
 
@@ -70,7 +72,7 @@ def alone(folder):
 
 
 def fetch(older=None):
-    """gets whatever isn't there yet, or isn't as it should be: from the folder of an older Kriter, or else
+    """gets whatever isn't there yet, or isn't as it should be: from the folder of an older Nyalette, or else
     from the network. When several ask for it at a time, one fetches for all"""
     folder().mkdir(parents=True, exist_ok=True)
     with alone(folder()):

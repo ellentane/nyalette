@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""How long does Krita stand still, and how long does the pen have to wait, while Kriter works on a page for
+"""How long does Krita stand still, and how long does the pen have to wait, while Nyalette works on a page for
 print? On an invisible desktop, drawn by the graphics chip. Let nothing else run at the same time.
 
 usage: uv run python tests/pauses.py [copy remove move ...] [--most 250]
@@ -40,7 +40,7 @@ if __name__ == "__main__":
     a.add_argument("edits", nargs="*")
     a.add_argument("--most", type=float, default=250)
     x = a.parse_args()
-    with tempfile.TemporaryDirectory(prefix="pauses-", dir=Path.home() / ".cache/kriter/tests") as out:
+    with tempfile.TemporaryDirectory(prefix="pauses-", dir=Path.home() / ".cache/nyalette/tests") as out:
         r = measure(x.edits, out)
         over = table(r.rows, x.most)
         for row in r.rows:

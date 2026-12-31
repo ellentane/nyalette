@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Hundreds of edits in a row, while somebody paints, adds and deletes layers. Run by tests/endurance.py.
 
-What has to come out is worked out here with numpy from the pixels alone, not with Kriter's own library.
+What has to come out is worked out here with numpy from the pixels alone, not with Nyalette's own library.
 Needs numpy for Krita's own Python.
 """
 
@@ -27,8 +27,8 @@ from inside import (
     uid,
     until,
 )
-from kriter.copies import Copies
-from kriter.helper import Helper
+from nyalette.copies import Copies
+from nyalette.helper import Helper
 
 EDITS, SEED = int(os.environ.get("EDITS", 12)), int(os.environ.get("SEED", 1))
 r = random.Random(SEED)
@@ -74,7 +74,7 @@ def spot(doc, largest):
     return r.randrange(0, doc.width() - w), r.randrange(0, doc.height() - h), w, h
 
 
-def kriter_edits(helper, copies, i, spots):
+def nyalette_edits(helper, copies, i, spots):
     """a random edit in the hidden copy. spots: where it painted"""
     work = copies.work
     mine = list(layers(work).values())
@@ -90,7 +90,7 @@ def kriter_edits(helper, copies, i, spots):
             pixels = np.where(np.random.default_rng(i).random((h, w)) < 0.3, pixels, old)
         node.setPixelData(pixels.tobytes(), x, y, w, h)
     if r.random() < 0.5:
-        new = work.createNode(f"Kriter {i}", "paintlayer")
+        new = work.createNode(f"Nyalette {i}", "paintlayer")
         work.rootNode().addChildNode(new, r.choice(mine))
         x, y, w, h = spot(work, 700)
         new.setPixelData(np.full((h, w), 0xC0408020 + i, "<u4").tobytes(), x, y, w, h)
@@ -100,11 +100,11 @@ def kriter_edits(helper, copies, i, spots):
         r.choice(mine).setOpacity(r.randrange(60, 256))
     if r.random() < 0.2:
         a, b = r.sample(mine, 2)
-        yield helper.start("kr_put", work, uid(a), uid(b), "")
+        yield helper.start("ny_put", work, uid(a), uid(b), "")
 
 
 def you_paint(doc, view, spots):
-    """a stroke with one of your brushes, often right where Kriter works. It may outlast this function"""
+    """a stroke with one of your brushes, often right where Nyalette works. It may outlast this function"""
     free = {i: n for i, n in layers(doc).items() if not n.locked() and n.visible()}
     n = r.choice(list(free.values()))
     x, y = r.randrange(doc.width()), r.randrange(doc.height())
@@ -172,15 +172,15 @@ def everything(doc):
 
 def run():
     dialogs, pauses, helper = Dialogs(), Pauses(), Helper()
-    empty = helper.call("kr_squares")
+    empty = helper.call("ny_squares")
     doc, view = open_drawing(OUT / "drawing.ora")
     yield 1000
     problems, waits = [], {"copy": [], "show": [], "keep": [], "close": []}
     count = {"edits": 0, "clashes": 0, "gone": 0, "kept": 0, "strokes": 0}
 
     def quiet():
-        helper.call("kr_settle", doc, 0)
-        return until(lambda: helper.call("kr_idle", doc))
+        helper.call("ny_settle", doc, 0)
+        return until(lambda: helper.call("ny_idle", doc))
 
     def timed(what, steps):
         yield 10
@@ -190,12 +190,12 @@ def run():
         waits[what].append((pauses.longest(), (time.perf_counter() - began) * 1000))
         return result
 
-    started = helper.call("kr_squares")
+    started = helper.call("ny_squares")
     for i in range(EDITS):
         copies = yield from timed("copy", Copies.make(helper, doc))
         spots = []
-        yield from kriter_edits(helper, copies, i, spots)
-        yield until(lambda: helper.call("kr_idle", copies.work))  # noqa: B023
+        yield from nyalette_edits(helper, copies, i, spots)
+        yield until(lambda: helper.call("ny_idle", copies.work))  # noqa: B023
         start, work = everything(copies.start), everything(copies.work)
 
         for _ in range(r.randrange(0, 3)):
@@ -220,7 +220,7 @@ def run():
         if late:  # you are still painting when Keep is pressed
             you_paint(doc, view, spots)
             count["strokes"] += 1
-        report = yield from timed("keep", copies.keep(f"Kriter: edit {i}"))
+        report = yield from timed("keep", copies.keep(f"Nyalette: edit {i}"))
         yield quiet()
         kept, after = whole(doc), everything(doc)
         if not late and kept["picture"] != picture:
@@ -248,11 +248,11 @@ def run():
             log(
                 "round",
                 edit=i + 1,
-                squares=helper.call("kr_squares"),
+                squares=helper.call("ny_squares"),
                 layers=len(layers(doc)),
                 wrong=len(problems),
             )
-    held = helper.call("kr_squares")
+    held = helper.call("ny_squares")
     yield from close(doc)
     yield 1500
     middle = lambda x: round(sorted(x)[len(x) // 2], 1)  # noqa: E731
@@ -267,7 +267,7 @@ def run():
             "without a drawing": empty,
             "at first": started,
             "at the end": held,
-            "after closing": helper.call("kr_squares"),
+            "after closing": helper.call("ny_squares"),
         },
         pause_ms={k: [middle([a for a, _ in v]), max(a for a, _ in v)] for k, v in waits.items()},
         takes_ms={k: [middle([b for _, b in v]), round(max(b for _, b in v), 1)] for k, v in waits.items()},

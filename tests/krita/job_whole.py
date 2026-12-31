@@ -12,14 +12,14 @@ import time
 import numpy as np
 
 from inside import OUT, log, look, save, until
-from kriter.link import command
-from kriter.partner import kriter
+from nyalette.link import command
+from nyalette.partner import nyalette
 from person import INSTALLED, Person
 
 
 def run():
     t = Person("whole", command if os.environ.get("WORKER") == "installed" else INSTALLED)
-    log("start", helper=kriter().helper.why)
+    log("start", helper=nyalette().helper.why)
     yield from t.make_room()
     yield from t.ready()
     save("before.png", t.was)

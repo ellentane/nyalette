@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The one Kriter that all windows of Krita share. It has the helper and the worker, and does one thing at a
+"""The one Nyalette that all windows of Krita share. It has the helper and the worker, and does one thing at a
 time. Every drawing has a request of its own."""
 
 import os
@@ -18,12 +18,12 @@ from .request import Request
 
 BUILD, BUILD_LOG = DATA / "source/helper/build.py", DATA / "log/helper.txt"
 PATIENCE = "This takes about a minute. You can go on drawing."
-FAILED = f"That didn't work. Perhaps this Krita needs a newer Kriter. What went wrong is in {BUILD_LOG}"
+FAILED = f"That didn't work. Perhaps this Krita needs a newer Nyalette. What went wrong is in {BUILD_LOG}"
 LATEST = 10  # seconds after Stop. A worker that hasn't come to an end by then hangs
 RESTART = "It is ready, but for the Krita that was installed in the meantime. Start Krita again to use it."
 
 
-class Kriter(QObject):
+class Nyalette(QObject):
     def __init__(self):
         super().__init__()
         self.helper, self.link, self.log = Helper(), Link(self), store.Log()
@@ -55,7 +55,7 @@ class Kriter(QObject):
 
     @property
     def can_build(self):
-        """doesn't it fit, and does its source code lie here? Not if Kriter is only being tried"""
+        """doesn't it fit, and does its source code lie here? Not if Nyalette is only being tried"""
         return self.helper.why in (MISSING, UPDATED) and BUILD.exists()
 
     def build(self):
@@ -162,7 +162,7 @@ class Kriter(QObject):
 _one = None
 
 
-def kriter():
+def nyalette():
     global _one
-    _one = _one or Kriter()
+    _one = _one or Nyalette()
     return _one

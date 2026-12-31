@@ -6,7 +6,7 @@ import pytest
 from start import start, untouched
 
 import scene
-from kriter_worker import drawing
+from nyalette_worker import drawing
 
 LEFT, RIGHT, INSIDE = [-0.4, 0.25], [1.5, 0.25], [0.5, 0.4]
 

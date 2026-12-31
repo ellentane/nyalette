@@ -36,14 +36,14 @@ def files(folder):
 
 
 def test_the_first_time_it_gets_what_it_needs(trial, monkeypatch, tmp_path):
-    """in there is no network, and a Kriter without its models can't find anything in a drawing"""
+    """in there is no network, and a Nyalette without its models can't find anything in a drawing"""
     done, fitting = [], [False, True]
     monkeypatch.setattr(sandbox, "HELPER", tmp_path / "helper")
     monkeypatch.setattr(sandbox, "MODELS", tmp_path / "models")
     monkeypatch.setattr(trial.build, "fits", lambda folder: fitting.pop(0))
     monkeypatch.setattr(trial.build, "build", lambda folder: done.append(folder.name))
     monkeypatch.setattr(trial.models, "fetch", lambda: done.append(trial.models.folder().name))
-    monkeypatch.setenv("KRITER_MODELS", "somewhere else")
+    monkeypatch.setenv("NYALETTE_MODELS", "somewhere else")
     trial.prepare()
     assert done == ["helper", "models"]
     trial.prepare()
@@ -71,7 +71,7 @@ def test_it_only_reads_your_folders(trial, tmp_path, linked):
     home.mkdir()
     trial.furnish(home, driver=False)
     there = home / ".local/share/krita"
-    assert sorted(os.listdir(there / "pykrita")) == ["kriter", "kriter.desktop"]
+    assert sorted(os.listdir(there / "pykrita")) == ["nyalette", "nyalette.desktop"]
     assert not (there / "sessions").exists() and (there / "brushes/mine.gbr").exists()
     assert {f: x for f, x in files(tmp_path).items() if not f.startswith("trial/")} == before
 
@@ -85,7 +85,7 @@ def test_brushes_in_a_folder_of_your_choice(trial, tmp_path):
     trial.furnish(home, driver=False)
     assert (home / ".local/share/krita/brushes/mine.gbr").exists()
     now = (home / ".config/kritarc").read_bytes()
-    assert now.split() == [b"[Yours]", b"a=1", b"b=\xff", b"[python]", b"enable_kriter=true"]
+    assert now.split() == [b"[Yours]", b"a=1", b"b=\xff", b"[python]", b"enable_nyalette=true"]
 
 
 @pytest.fixture
@@ -95,8 +95,8 @@ def ended(trial, tmp_path):
     write(out / "flower.ora", "saved where it was opened")
     write(home / "lock", "")
     (home / "out").symlink_to(out)
-    write(home / ".local/share/kriter/log/requests.jsonl", "{}")
-    write(home / ".local/share/kriter/safety/flower 2026-12-29 12.00.00.kra", "a safety copy")
+    write(home / ".local/share/nyalette/log/requests.jsonl", "{}")
+    write(home / ".local/share/nyalette/safety/flower 2026-12-29 12.00.00.kra", "a safety copy")
     write(home / ".krita-12-1-autosave.kra", "never saved")
     write(home / "new.kra", "in the home folder")
     write(home / "flower.ora", "in the home folder, too")

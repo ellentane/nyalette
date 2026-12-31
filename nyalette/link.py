@@ -18,13 +18,13 @@ from . import assistants
 from .helper import DATA
 
 MEMORY = Path("/dev/shm")
-MISSING = "Kriter's worker isn't installed. Run install.py again."
-BROKE = "Kriter's worker stopped by itself. Your drawing is as it was. Send it again to start over."
+MISSING = "Nyalette's worker isn't installed. Run install.py again."
+BROKE = "Nyalette's worker stopped by itself. Your drawing is as it was. Send it again to start over."
 
 
 def command():
     """the worker's own Python, and where its code lies"""
-    return [str(DATA / "env/bin/python"), "-m", "kriter_worker"], str(DATA / "worker")
+    return [str(DATA / "env/bin/python"), "-m", "nyalette_worker"], str(DATA / "worker")
 
 
 class Link(QObject):
@@ -65,14 +65,14 @@ class Link(QObject):
 
     def _start(self):
         clean()
-        self.folder = Path(tempfile.mkdtemp(prefix=f"kriter-{os.getpid()}-", dir=MEMORY))
+        self.folder = Path(tempfile.mkdtemp(prefix=f"nyalette-{os.getpid()}-", dir=MEMORY))
         self.log.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         (program, *rest), code = self.start()
         around = QProcessEnvironment.systemEnvironment()
         around.remove("PYTHONHOME")
         around.insert("PYTHONPATH", code)  # Krita puts its own Python folders here
         around.insert("PATH", assistants.path())
-        around.insert("KRITER_FOLDER", str(self.folder))
+        around.insert("NYALETTE_FOLDER", str(self.folder))
         p = self.process = QProcess(self)
         p.setProcessEnvironment(around)
         p.setStandardErrorFile(str(self.log))
@@ -90,7 +90,7 @@ class Link(QObject):
             try:
                 message = json.loads(line)
             except ValueError:
-                print(f"Kriter's worker wrote something strange: {line[:200]!r}", file=sys.stderr)
+                print(f"Nyalette's worker wrote something strange: {line[:200]!r}", file=sys.stderr)
                 continue
             self.said.emit(message)
             if not self.process:
@@ -111,7 +111,7 @@ class Link(QObject):
 
 def clean():
     """pixels that a Krita left in the memory when it ended in the middle"""
-    for f in MEMORY.glob("kriter-*-*"):
+    for f in MEMORY.glob("nyalette-*-*"):
         pid = f.name.split("-")[1]
         if pid.isdigit() and not Path(f"/proc/{pid}").exists() and f.stat().st_uid == os.getuid():
             shutil.rmtree(f, ignore_errors=True)

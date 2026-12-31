@@ -67,9 +67,9 @@ def test_it_is_built_only_when_it_has_to(cache, tmp_path, monkeypatch):
     assert not build.fits(out)
     build.build(out)
     assert build.fits(out)
-    assert (out / "kriter-helper.so").read_text() == "the library"
-    assert json.loads((out / "kriter-helper.json").read_text())["krita"] == build.krita_version()
-    assert sorted(os.listdir(out)) == ["kriter-helper.json", "kriter-helper.so"]
+    assert (out / "nyalette-helper.so").read_text() == "the library"
+    assert json.loads((out / "nyalette-helper.json").read_text())["krita"] == build.krita_version()
+    assert sorted(os.listdir(out)) == ["nyalette-helper.json", "nyalette-helper.so"]
 
     source = build.HERE / "keep.cpp"
     was = source.read_text()
@@ -80,9 +80,9 @@ def test_it_is_built_only_when_it_has_to(cache, tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         m.setattr(build, "build_number", lambda _: "another Krita")
         assert not build.fits(out)
-    (out / "kriter-helper.so").write_text("the lib")
+    (out / "nyalette-helper.so").write_text("the lib")
     assert not build.fits(out), "it is damaged"
-    (out / "kriter-helper.so").unlink()
+    (out / "nyalette-helper.so").unlink()
     assert not build.fits(out)
 
 

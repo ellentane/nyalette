@@ -2,7 +2,7 @@
 """Pictures from Gemini, through agy, the command line program of Google's Antigravity, with your sign-in.
 
 agy is made for coding, and its agents open files and run commands. So it gets one here that can't: all that
-one has is the tool that makes pictures. What goes into that tool Kriter writes itself, in a hook that agy
+one has is the tool that makes pictures. What goes into that tool Nyalette writes itself, in a hook that agy
 runs before the call. So no model can ask for another picture or add a file of yours, and only the one that
 makes the picture reads what it should show. Everything else is forbidden on top of that.
 
@@ -25,7 +25,7 @@ from .assistant import Pipe
 from .talk import Sorry, Stopped
 
 MODEL = "gemini-4-hydrogen-low"  # it only has to press the button. If it is gone, it is the one you use
-AGENT, TOOL = "kriter-pictures", "generate_image"
+AGENT, TOOL = "nyalette-pictures", "generate_image"
 SHAPES = (1, 1), (2, 3), (3, 2), (3, 4), (4, 3), (9, 16), (16, 9)  # width and height; the tool has no others
 BEGINS, LIMIT = 45, 180  # seconds until it is on it, and for all of it; most take 15
 
@@ -48,7 +48,7 @@ MISSING = (
     "once to sign in, then send it again."
 )
 SIGNED_OUT = "Antigravity isn't signed in. Run “agy” in a terminal and sign in, then send it again."
-TOO_OLD = "This Antigravity is too old for Kriter. Run “agy update”, then send it again."
+TOO_OLD = "This Antigravity is too old for Nyalette. Run “agy update”, then send it again."
 OFFLINE = "Antigravity can't reach Gemini. Are you online?"
 QUOTA = "Your quota for Gemini is used up. It says: {text}"
 BUSY = "Gemini has too much to do right now. Send it again in a minute."
@@ -100,7 +100,7 @@ def prepare(folder, words, shape, canvas):
         when: [{"matcher": TOOL, "hooks": [{"command": command}]}]
         for when, command in (("PreToolUse", before), ("PostToolUse", after))
     }
-    (folder / ".agents/hooks.json").write_text(json.dumps({"kriter": hooks}))
+    (folder / ".agents/hooks.json").write_text(json.dumps({"nyalette": hooks}))
 
 
 def options(folder, model=""):
@@ -211,7 +211,7 @@ class Gemini:
         return files[0].read_bytes() if files else None
 
     def _tidy(self, path, line):
-        """a program of its own does it, so that it gets done even if Kriter ends in this moment"""
+        """a program of its own does it, so that it gets done even if Nyalette ends in this moment"""
         if NUMBER.fullmatch(self.number):
             quiet = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
             what = ["sh", "-c", TIDY, "tidy", str(line.process.pid), path, self.number, str(self._where())]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Films Kriter for its page: somebody with a mouse and a keyboard, in a throwaway Krita. The panel, the
-helper, the worker and codex are the real ones, so what the film shows is what Kriter does.
+"""Films Nyalette for its page: somebody with a mouse and a keyboard, in a throwaway Krita. The panel, the
+helper, the worker and codex are the real ones, so what the film shows is what Nyalette does.
 
     uv run python tests/film.py record NAME OUT --live           asks the real model, for a cent or ten
     uv run python tests/film.py record NAME OUT --answer LOG     what it answered in that log (requests.jsonl)
@@ -30,7 +30,7 @@ from fake_model import FakeModel
 from relay import Relay, on_this_computer
 
 sys.path.insert(0, str(sandbox.REPO / "worker"))
-from kriter_worker.pictures import codex_settings, source
+from nyalette_worker.pictures import codex_settings, source
 
 EXAMPLES = sandbox.REPO / "docs/examples"
 BACK, WORDS, DIM, PINK = (27, 25, 31), (244, 238, 246), (128, 120, 134), (226, 112, 214)
@@ -134,7 +134,7 @@ def record(film, out, *, live, answer, picture, timeout):
             job, drawing = sandbox.REPO / "tests/krita/job_film.py", EXAMPLES / film["drawing"]
             how = {"timeout": timeout, "env": env, "screen": screen, "keep_home": home}
             r = sandbox.krita(job, out, drawing=drawing, **how)
-        log = home / ".local/share/kriter/log/requests.jsonl"
+        log = home / ".local/share/nyalette/log/requests.jsonl"
         if log.exists():
             shutil.copy(log, out)
     finally:

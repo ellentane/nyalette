@@ -11,11 +11,11 @@ from start import start
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker.ask import LEFT_OUT, Partner, about, message_so_far, question
-from kriter_worker.drawing import Drawing
-from kriter_worker.pictures import Pictures
-from kriter_worker.talk import Sorry
-from kriter_worker.tools import GUIDE
+from nyalette_worker.ask import LEFT_OUT, Partner, about, message_so_far, question
+from nyalette_worker.drawing import Drawing
+from nyalette_worker.pictures import Pictures
+from nyalette_worker.talk import Sorry
+from nyalette_worker.tools import GUIDE
 from script import Script, plan
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -284,7 +284,7 @@ def test_the_drawing_in_words():
 
 def test_a_longer_conversation():
     drawing = Drawing(FakeKrita(scene.read(scene.make("flower"))))
-    before = [{"you": "copy the bee", "kriter": "I copied it.", "became": "not decided yet"}]
+    before = [{"you": "copy the bee", "nyalette": "I copied it.", "became": "not decided yet"}]
     text = question(drawing, {"words": "further down", "before": before, "change": True})
     assert "They asked: copy the bee\nYou answered: I copied it. (not decided yet)" in text
     assert "already contain your last edit" in text

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Who can think for Kriter, and who makes the pictures that its paintings follow: programs that you have
+"""Who can think for Nyalette, and who makes the pictures that its paintings follow: programs that you have
 installed and signed in to. The worker starts them."""
 
 import os

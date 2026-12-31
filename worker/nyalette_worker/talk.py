@@ -54,7 +54,7 @@ class Job(threading.Thread):
             tell("sorry", why=str(e))
         except Exception as e:
             traceback.print_exc()
-            why = "Something in Kriter went wrong. Your drawing is as it was."
+            why = "Something in Nyalette went wrong. Your drawing is as it was."
             tell("sorry", why=why, error=repr(e))
 
 
@@ -65,7 +65,7 @@ class Krita:
             going = os.fdopen(os.dup(1), "w", encoding="utf-8")
             os.dup2(2, 1)
         self.coming, self.going = coming or sys.stdin, going
-        self.folder = Path(os.environ.get("KRITER_FOLDER", "/nonexistent"))
+        self.folder = Path(os.environ.get("NYALETTE_FOLDER", "/nonexistent"))
         self.at_stop = []  # functions that end what is going on right now
         self.at_end = []  # functions that end what would outlive this program
         self.writing = threading.Lock()
@@ -136,7 +136,7 @@ class Krita:
                 f()
             except Exception:
                 traceback.print_exc()
-        if self.folder.name.startswith("kriter-"):
+        if self.folder.name.startswith("nyalette-"):
             shutil.rmtree(self.folder, ignore_errors=True)
         sys.stderr.flush()
         os._exit(0)

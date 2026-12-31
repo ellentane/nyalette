@@ -25,15 +25,15 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "helper"))
 import build  # noqa: E402
 
-CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests"))
-HELPER = Path(os.environ.get("KRITER_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
+CACHE = Path(os.environ.get("NYALETTE_TEST_CACHE", Path.home() / ".cache/nyalette/tests"))
+HELPER = Path(os.environ.get("NYALETTE_TEST_HELPER", CACHE / "helper"))  # made with helper/build.py
 MODELS = CACHE / "models"  # fetched by the tests of the worker
 AT_ONCE = 3  # one Krita takes about 1 GB
 SKIP = shutil.ignore_patterns("__pycache__")
 
 KRITARC = """[python]
-enable_kriter=true
-enable_kriter_test=true
+enable_nyalette=true
+enable_nyalette_test=true
 [theme]
 Theme=Krita dark
 """
@@ -112,19 +112,19 @@ def template() -> Path:
 def add_driver(home: Path):
     """the plugin that carries out the jobs"""
     py = home / ".local/share/krita/pykrita"
-    shutil.copytree(REPO / "tests/driver/kriter_test", py / "kriter_test", ignore=SKIP)
-    shutil.copy(REPO / "tests/driver/kriter_test.desktop", py)
+    shutil.copytree(REPO / "tests/driver/nyalette_test", py / "nyalette_test", ignore=SKIP)
+    shutil.copy(REPO / "tests/driver/nyalette_test.desktop", py)
 
 
 def install(home: Path, driver=True):
-    """the plugin and the test driver, the way an installed Kriter lies in a home folder"""
+    """the plugin and the test driver, the way an installed Nyalette lies in a home folder"""
     py = home / ".local/share/krita/pykrita"
     py.mkdir(parents=True)
-    shutil.copytree(REPO / "kriter", py / "kriter", ignore=SKIP)
-    shutil.copy(REPO / "kriter.desktop", py)
+    shutil.copytree(REPO / "nyalette", py / "nyalette", ignore=SKIP)
+    shutil.copy(REPO / "nyalette.desktop", py)
     if driver:
         add_driver(home)
-    data = home / ".local/share/kriter"
+    data = home / ".local/share/nyalette"
     shutil.rmtree(data / "helper", ignore_errors=True)
     if HELPER.exists():
         shutil.copytree(HELPER, data / "helper")
@@ -186,7 +186,7 @@ def command(home: Path, out: Path, env, wayland=None, also=(), models=True):
     for folder in [REPO, *pythons]:
         cmd += ["--ro-bind", str(folder), str(folder)]
     if models and MODELS.exists():
-        cmd += ["--ro-bind", str(MODELS), "/home/test/.local/share/kriter/models"]
+        cmd += ["--ro-bind", str(MODELS), "/home/test/.local/share/nyalette/models"]
     for there, here in also:
         cmd += ["--ro-bind", str(there), here]
     cmd += ["--chdir", "/home/test", "--clearenv"]
@@ -221,7 +221,7 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland, installed
     home.mkdir(parents=True, exist_ok=True)
     if not installed:
         install(home)
-    job = {"KRITER_JOB": Path(job).resolve(), "KRITER_TESTS": REPO / "tests", "KRITER_OUT": "/home/out"}
+    job = {"NYALETTE_JOB": Path(job).resolve(), "NYALETTE_TESTS": REPO / "tests", "NYALETTE_OUT": "/home/out"}
     cmd = command(home, out, job | env, wayland, models=not installed)
     if not wayland:
         cmd += ["xvfb-run", "-a", "-s", f"-screen 0 {screen}x24"]
@@ -244,7 +244,7 @@ def _run(job, out: Path, home: Path, *, timeout, env, screen, wayland, installed
             if why:
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
-    said = home / ".local/share/kriter/log/worker.txt"  # what went wrong in the worker, if anything
+    said = home / ".local/share/nyalette/log/worker.txt"  # what went wrong in the worker, if anything
     if said.exists() and said.stat().st_size:
         shutil.copy(said, out / "worker.txt")
     code = end.read_text().strip() if end.exists() else None

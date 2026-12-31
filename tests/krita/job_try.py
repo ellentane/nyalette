@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Somebody has started try.py. Kriter has to be there without a search, and what they keep can be saved."""
+"""Somebody has started try.py. Nyalette has to be there without a search, and what they keep can be saved."""
 
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtTest import QTest
@@ -24,11 +24,11 @@ def ask(p, words):
 def run():
     yield until(lambda: app.activeDocument() is not None, 40)
     yield 2500
-    p = next(d for d in app.dockers() if d.objectName() == "kriter")
+    p = next(d for d in app.dockers() if d.objectName() == "nyalette")
     size = [p.widget().width(), p.widget().height()]
     drawing = app.activeDocument().fileName()
     seen = not p.visibleRegion().isEmpty()
-    log("start", seen=seen, size=size, helper=p.kriter.helper.why, drawing=drawing)
+    log("start", seen=seen, size=size, helper=p.nyalette.helper.why, drawing=drawing)
     yield desktop(picture="1-start")
     yield from ask(p, "copy the bee")
     yield 700

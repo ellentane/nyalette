@@ -32,7 +32,7 @@ QUIET = {  # it asks nobody but the model, and doesn't try for minutes when that
 MISSING = "I can't find Claude Code. Install it and run “claude” once to sign in, then send it again."
 SIGNED_OUT = "Claude Code isn't signed in. Run “claude” in a terminal and sign in, then send it again."
 OFFLINE = "Claude Code can't reach its model. Are you online?"
-TOO_OLD = "This Claude Code is too old for Kriter. Run “claude update”, then send it again."
+TOO_OLD = "This Claude Code is too old for Nyalette. Run “claude update”, then send it again."
 
 
 def program():

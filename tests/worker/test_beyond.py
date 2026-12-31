@@ -8,9 +8,9 @@ from start import shifted
 
 import scene
 from fake_krita import Wider
-from kriter_worker import drawing
-from kriter_worker.drawing import Drawing
-from kriter_worker.tools import Tools
+from nyalette_worker import drawing
+from nyalette_worker.drawing import Drawing
+from nyalette_worker.tools import Tools
 
 EDGE = 384
 SEEN = np.s_[EDGE : EDGE + 1200, EDGE : EDGE + 1600]  # the picture, a part of what is drawn

@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from kriter_worker import models
+from nyalette_worker import models
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def there(tmp_path, monkeypatch):
             for name, data in files.items()
         }
     monkeypatch.setattr(models, "wanted", lambda: about)
-    monkeypatch.setenv("KRITER_MODELS", str(tmp_path / "here"))
+    monkeypatch.setenv("NYALETTE_MODELS", str(tmp_path / "here"))
     return there
 
 
@@ -61,14 +61,14 @@ def test_a_damaged_one_is_fetched_again(there, capsys):
     assert models.path("brush", "c").read_bytes() == b"c" * 5_000_000
 
 
-def test_what_an_older_kriter_has_is_not_fetched_again(there, monkeypatch, tmp_path, capsys):
+def test_what_an_older_nyalette_has_is_not_fetched_again(there, monkeypatch, tmp_path, capsys):
     """and it stays with the older one as it was"""
     models.fetch()
     old = tmp_path / "here"
     (old / "eye/a").write_bytes(b"wrong")
     (old / "not used any more").mkdir()
     (old / "not used any more/x").write_bytes(b"x")
-    monkeypatch.setenv("KRITER_MODELS", str(tmp_path / "new"))
+    monkeypatch.setenv("NYALETTE_MODELS", str(tmp_path / "new"))
     capsys.readouterr()
     models.fetch(old)
     assert capsys.readouterr().out == "Fetching eye, 0 MB\n"

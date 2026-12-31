@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QHash>
 #include <QJsonDocument>
@@ -26,7 +26,7 @@ public:
     QPointer<KisDocument> document() const;
 };
 
-namespace kriter
+namespace nyalette
 {
 static QHash<int, JobSP> s_jobs;
 static int s_last = 0;
@@ -117,14 +117,14 @@ int alone(KisImageSP image, std::function<bool(QJsonObject &)> work)
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Called once, before anything else. Whenever a drawing is closed while fewer than a hundred tiles are in use, Krita
 // gives back the memory that all tiles come from. It looks whether one of them is being used, but not whether a new one
-// is just being made. You could be painting in a tiny drawing while Kriter closes a hidden copy of it, so Kriter always
+// is just being made. You could be painting in a tiny drawing while Nyalette closes a hidden copy of it, so Nyalette always
 // keeps a hundred tiles of its own. They take 1.6 MB, and stay until Krita has ended
-void kr_ready()
+void ny_ready()
 {
     static KisPaintDevice *own = nullptr;
     if (own) return;
@@ -135,7 +135,7 @@ void kr_ready()
 }
 
 // 0 while it runs, 1 when it is done, -1 if it failed or was never started
-int kr_job(int number)
+int ny_job(int number)
 {
     JobSP job = s_jobs.value(number);
     if (!job) return -1;
@@ -152,7 +152,7 @@ int kr_job(int number)
 }
 
 // what a finished job has to say, as JSON. Returns how long it is, and forgets the job once it fits into `size`
-int kr_report(int number, char *text, int size)
+int ny_report(int number, char *text, int size)
 {
     JobSP job = s_jobs.value(number);
     if (!job) return 0;
@@ -165,7 +165,7 @@ int kr_report(int number, char *text, int size)
 }
 
 // is nothing being painted or put together in this drawing?
-int kr_idle(void *document)
+int ny_idle(void *document)
 {
     KisImageSP i = image(document);
     return i ? i->isIdle() : -1;
@@ -174,7 +174,7 @@ int kr_idle(void *document)
 // Finishes what Krita keeps open for a while: a layer you have just moved or deleted, because another one could
 // follow. With `tools` also a transformation or a move that you haven't applied yet, as Krita does before it saves.
 // Not every tool may be asked for that: the crop tool would cut the drawing to the frame that you are still drawing.
-int kr_settle(void *document, int tools)
+int ny_settle(void *document, int tools)
 {
     KisImageSP i = image(document);
     if (!i) return 0;
@@ -185,13 +185,13 @@ int kr_settle(void *document, int tools)
 }
 
 // Copying needs a drawing at rest. Never waits: 0 if something is being painted. Always unlock again.
-int kr_lock(void *document)
+int ny_lock(void *document)
 {
     KisImageSP i = image(document);
     return i && i->tryBarrierLock(true);
 }
 
-int kr_unlock(void *document)
+int ny_unlock(void *document)
 {
     image(document)->unlock();
     return 1;

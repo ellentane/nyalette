@@ -1,4 +1,4 @@
--- Hyprland for the tests, set up like the desktop on which Kriter has to work: windows stand side by side
+-- Hyprland for the tests, set up like the desktop on which Nyalette has to work: windows stand side by side
 hl.config({
     general = { gaps_in = 4, gaps_out = 5, border_size = 1, no_focus_fallback = true, allow_tearing = true },
     decoration = { rounding = 18 },

@@ -85,26 +85,26 @@ class Host:
 
     def state(self, of="work"):
         doc = self._copy(of)
-        layers = (yield from self._job("kr_layers", self.copies.start, doc))["layers"]
+        layers = (yield from self._job("ny_layers", self.copies.start, doc))["layers"]
         return {"w": doc.width(), "h": doc.height(), "active": self.copies.active, "layers": layers}
 
     def read(self, rect, id="", step=1, of="work"):
         """a part of a layer, or of the finished picture. step 3 makes one pixel of every 3 x 3"""
         file = self.folder / f"read-{next(NUMBERS)}"
         self.files.append(file)
-        yield from self._job("kr_read", self._copy(of), id, *map(int, rect), int(step), file)
+        yield from self._job("ny_read", self._copy(of), id, *map(int, rect), int(step), file)
         return {"file": str(file)}
 
     def write(self, id, rect, file):
         file = self.folder / Path(file).name
         try:
-            yield from self._job("kr_write", self.copies.work, id, *map(int, rect), file)
+            yield from self._job("ny_write", self.copies.work, id, *map(int, rect), file)
         finally:
             file.unlink(missing_ok=True)
 
     def brushes(self):
         """those of BRUSHES that this Krita has; you may have deleted some"""
-        return {"there": [name for name, full in BRUSHES.items() if self.helper.call("kr_brush", full)]}
+        return {"there": [name for name, full in BRUSHES.items() if self.helper.call("ny_brush", full)]}
 
     def strokes(self, id, brush, size, opacity, colour, counts, file):
         """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds
@@ -115,7 +115,7 @@ class Host:
         file.unlink()
         if len(points) != POINT * sum(counts):
             raise Refused("points are missing")
-        if not self.helper.call("kr_brush", BRUSHES[brush]):
+        if not self.helper.call("ny_brush", BRUSHES[brush]):
             raise Refused(f"Krita's brush {BRUSHES[brush]!r} isn't there")
         colours = [colour] * len(counts) if isinstance(colour, int) else colour
         sizes = size if isinstance(size, list) else [size] * len(counts)
@@ -128,7 +128,7 @@ class Host:
             paint = (ctypes.c_int * len(few))(*colours[drawn : drawn + len(few)])
             wide = (ctypes.c_double * len(few))(*sizes[drawn : drawn + len(few)])
             how = opacity, paint, wide, part, (ctypes.c_int * len(few))(*few), len(few)
-            yield from self._job("kr_strokes", self.copies.work, id, BRUSHES[brush], *how)
+            yield from self._job("ny_strokes", self.copies.work, id, BRUSHES[brush], *how)
             done += len(part) * ctypes.sizeof(ctypes.c_double)
             drawn += len(few)
 
@@ -136,21 +136,21 @@ class Host:
         """vanishing points, as x and y in pixels, instead of those that this edit has added before"""
         numbers = [float(v) for x, y in points for v in (x, y)]
         part = (ctypes.c_double * len(numbers))(*numbers)
-        if not self.helper.call("kr_guides", self.copies.start, self.copies.work, part, len(points)):
+        if not self.helper.call("ny_guides", self.copies.start, self.copies.work, part, len(points)):
             raise Refused("this Krita has no vanishing points")
 
     def add(self, name, above="", into=""):
         """a new layer right above another one; without one, at the bottom of a group or of everything"""
         new = ctypes.create_string_buffer(64)
-        yield from self._job("kr_add", self.copies.work, name, above, into, new)
+        yield from self._job("ny_add", self.copies.work, name, above, into, new)
         return {"id": new.value.decode()}
 
     def set(self, id, name=None, opacity=None, visible=None, locked=None):
         numbers = [-1 if x is None else int(x) for x in (opacity, visible, locked)]
-        yield from self._job("kr_set", self.copies.work, id, name, *numbers)
+        yield from self._job("ny_set", self.copies.work, id, name, *numbers)
 
     def put(self, id, above="", into=""):
-        yield from self._job("kr_put", self.copies.work, id, above, into)
+        yield from self._job("ny_put", self.copies.work, id, above, into)
 
     def mark(self):
         return self.copies.mark()
@@ -162,7 +162,7 @@ class Host:
         return self.copies.restart()
 
     def changed(self):
-        return (yield from self._job("kr_changed", self.copies.before, self.copies.work))
+        return (yield from self._job("ny_changed", self.copies.before, self.copies.work))
 
     def _copy(self, of):
         return self.copies.before if of == "before" else self.copies.work

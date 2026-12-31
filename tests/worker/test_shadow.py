@@ -7,7 +7,7 @@ from scipy import ndimage as ndi
 from start import start
 
 import scene
-from kriter_worker import find, tools
+from nyalette_worker import find, tools
 
 W, H, FOOT = 1000, 750, 480  # where the ball stands
 BALL, WHERE = scene.ring(480, 370, 110, 110), [0.366, 0.342, 0.594, 0.644]

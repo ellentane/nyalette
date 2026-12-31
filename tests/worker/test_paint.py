@@ -6,7 +6,7 @@ import pytest
 from start import BEE, FLOWER, THERE, start, untouched
 
 import scene
-from kriter_worker.pixels import filled, rounded
+from nyalette_worker.pixels import filled, rounded
 
 SQUARE = [[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]]  # 400 to 800, 300 to 600
 

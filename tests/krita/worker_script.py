@@ -10,13 +10,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import scene
-from kriter_worker.ask import Partner
-from kriter_worker.find import Eye
-from kriter_worker.pictures import Pictures, fitting
-from kriter_worker.talk import Krita, Unable
+from nyalette_worker.ask import Partner
+from nyalette_worker.find import Eye
+from nyalette_worker.pictures import Pictures, fitting
+from nyalette_worker.talk import Krita, Unable
 from script import Script, plan
 
-OUT = Path(os.environ["KRITER_OUT"])
+OUT = Path(os.environ["NYALETTE_OUT"])
 BEE = [0.672, 0.165, 0.79, 0.325]
 
 
@@ -34,7 +34,7 @@ ANSWERS = {
     "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
     "what is it?": plan("It is a flower with a bee."),
     "what only claude knows": plan("It is a bee."),
-    "remove the bee": plan("I can't take anything away now, because Kriter's helper is off."),
+    "remove the bee": plan("I can't take anything away now, because Nyalette's helper is off."),
     "copy the moon": plan("Done.", NOTHING_THERE),
     "copy both": plan("Done.", copy(-0.62, 0.55), NOTHING_THERE),
     "only the bee": plan("Done.", copy(0.1, 0.5), ELSEWHERE),

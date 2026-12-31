@@ -10,14 +10,14 @@ from start import BEE
 
 import scene
 from fake_krita import Bare, FakeKrita
-from kriter_worker import drawing
-from kriter_worker.ask import Partner
-from kriter_worker.pictures import Pictures
-from kriter_worker.pixels import on_white
-from kriter_worker.talk import Sorry
+from nyalette_worker import drawing
+from nyalette_worker.ask import Partner
+from nyalette_worker.pictures import Pictures
+from nyalette_worker.pixels import on_white
+from nyalette_worker.talk import Sorry
 from script import Script, plan
 
-WHY = "Kriter's helper isn't installed. Without it Kriter can only add new layers."
+WHY = "Nyalette's helper isn't installed. Without it Nyalette can only add new layers."
 COPY = "copy", {"what": "the bee", "box": BEE, "places": [{"by": [0.1, 0.5]}, {"by": [-0.62, -0.02]}]}
 SHADE = (
     "paint",

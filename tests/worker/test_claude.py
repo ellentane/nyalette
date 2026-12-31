@@ -16,13 +16,13 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import kriter_worker.claude as claude
+import nyalette_worker.claude as claude
 import scene
 from fake_model import FakeModel
-from kriter_worker import assistant
-from kriter_worker.ask import png
-from kriter_worker.claude import Claude, Pipe
-from kriter_worker.talk import Sorry, Stopped, Unable
+from nyalette_worker import assistant
+from nyalette_worker.ask import png
+from nyalette_worker.claude import Claude, Pipe
+from nyalette_worker.talk import Sorry, Stopped, Unable
 
 pytestmark = pytest.mark.skipif(not claude.program(), reason="this computer has no claude")
 
@@ -111,13 +111,13 @@ def words_of(request):
 def test_only_the_question_leaves(start, tmp_path):
     c, model = start()
     picture = png(scene.flat(scene.read(scene.make("flower")))[..., :3])
-    c.begin("You are Kriter.", SHAPE)
+    c.begin("You are Nyalette.", SHAPE)
     assert json.loads(c.ask("They ask: what is it?", picture)) == json.loads(ANSWER)
     [request] = model.asked
     texts, pictures = words_of(request)
     assert texts[0] == ("user", "They ask: what is it?")
     assert pictures == [base64.b64encode(picture).decode()]
-    assert request["system"][-1]["text"] == "You are Kriter."
+    assert request["system"][-1]["text"] == "You are Nyalette."
     # claude has no switch for this: the date, your system and your shell
     [(_, more)] = texts[1:]
     assert more.startswith("# Environment") and "Primary working directory: /\n" in more
@@ -139,7 +139,7 @@ def test_these_traps_snap(start, tmp_path, monkeypatch):
     monkeypatch.setattr(claude, "SETTINGS", {})
     monkeypatch.setattr(claude, "options", lambda *args: [x for x in all_of_it(*args) if x not in ours])
     c, model = start()
-    c.begin("You are Kriter.", SHAPE)
+    c.begin("You are Nyalette.", SHAPE)
     c.ask("They ask: what is it?")
     c.done()
     assert {f.name for f in (tmp_path / "traps").iterdir()} == {*HOOKS, "plugin", "server"}
@@ -369,7 +369,7 @@ def test_an_answer_of_another_shape(start):
 def test_it_ends_when_the_worker_is_killed(start):
     _, model = start(pause=0.1)
     code = (
-        "from kriter_worker import claude; c = claude.Claude(); c.begin('rules');"
+        "from nyalette_worker import claude; c = claude.Claude(); c.begin('rules');"
         "print(c.line.process.pid, flush=True); c.ask('question')"
     )
     path = f"{Path(claude.program()).parent}:{os.environ['PATH']}"

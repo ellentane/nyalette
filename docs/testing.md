@@ -1,10 +1,10 @@
 # Testing
 
-Something that changes drawings has to be tested in the program that holds them. So Kriter's tests start real Kritas: throwaway ones, on a screen that nobody sees, each with its own home folder and no network. A simulated person types into the panel, draws with a simulated pen, and looks at the canvas, pixel by pixel.
+Something that changes drawings has to be tested in the program that holds them. So Nyalette's tests start real Kritas: throwaway ones, on a screen that nobody sees, each with its own home folder and no network. A simulated person types into the panel, draws with a simulated pen, and looks at the canvas, pixel by pixel.
 
 ```sh
 uv sync
-python3 helper/build.py ~/.cache/kriter/tests/helper    # again after every change in helper/
+python3 helper/build.py ~/.cache/nyalette/tests/helper    # again after every change in helper/
 uv run pytest -n 3                                       # everything
 uv run pytest -n 7 tests/worker                          # only what runs outside of Krita, a few minutes
 ```
@@ -37,15 +37,15 @@ uv run python tests/pauses.py               # how long Krita and the pen have to
 
 Tests with known answers can't tell. For this there are 22 requests on 18 drawings, worded the way people type, like *hes turning 5!! copy my candle so theres 5 on the cake*. Six of them are about private drawings, and the other sixteen are in [docs/examples](examples). For each, a script knows from the layers of the drawing what has to change and what must not: the right shape in the right place, every other pixel as it was, and the identical drawing after one Ctrl+Z. No model has a say in the verdict.
 
-Before 1.0 all 22 were asked live in a real Krita, with `claude-opus-5-6`. 21 were right at once. In the last one the mast of a boat stayed, because Kriter had misread the answer. That is repaired, but the script still counts it as wrong: beside the boat's reflection, 6,178 pixels of water have changed by at most 5 of 255 steps. You can't see that, but the rule allows none. All of the edits had the pixels of the preview and were gone after one Ctrl+Z.
+Before 1.0 all 22 were asked live in a real Krita, with `claude-opus-5-6`. 21 were right at once. In the last one the mast of a boat stayed, because Nyalette had misread the answer. That is repaired, but the script still counts it as wrong: beside the boat's reflection, 6,178 pixels of water have changed by at most 5 of 255 steps. You can't see that, but the rule allows none. All of the edits had the pixels of the preview and were gone after one Ctrl+Z.
 
 Half of the results were there within 20 seconds, and the longest took 57. That is for the whole way, from Enter to the preview, and depends mostly on how much the model has to write. A request cost 6 cents on average at API prices.
 
-These requests were used while Kriter was built, so they show that it holds what it has reached. They are no proof for requests that it has never seen.
+These requests were used while Nyalette was built, so they show that it holds what it has reached. They are no proof for requests that it has never seen.
 
 ## Nobody is told
 
-`tests/nobody.py` stands in for the network and writes down every name that a program looks up. That is how the programs were found that report home, see [safety](safety.md#what-kriter-switches-off). Now a whole session with Kriter asks for nothing but the model, whether Codex or Claude does the thinking. Only for a painting Antigravity also looks up two addresses of Google, [which Kriter can't switch off](safety.md#what-leaves-your-computer).
+`tests/nobody.py` stands in for the network and writes down every name that a program looks up. That is how the programs were found that report home, see [safety](safety.md#what-nyalette-switches-off). Now a whole session with Nyalette asks for nothing but the model, whether Codex or Claude does the thinking. Only for a painting Antigravity also looks up two addresses of Google, [which Nyalette can't switch off](safety.md#what-leaves-your-computer).
 
 ## The films on the front page
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What goes on between you and Kriter about one drawing, from your words to Keep or Discard.
+"""What goes on between you and Nyalette about one drawing, from your words to Keep or Discard.
 
 Nothing here waits in a loop: what takes longer is a Flow, and whatever you press ends the Flow that is
 running and starts another one.
@@ -21,30 +21,30 @@ from .host import Host
 from .preview import Preview
 
 FOREVER = float("inf")
-PLAIN = "RGBA", "U8"  # the colours that Kriter can work with
+PLAIN = "RGBA", "U8"  # the colours that Nyalette can work with
 PAUSE = 300  # milliseconds without a change, after which you are taken to have finished a stroke
 REMEMBERED = 5  # so many of your last questions does the model hear about
 
 COLOURS = (
-    "Kriter can only work with RGB colours in 8 bits so far, and this drawing has {colours}. "
+    "Nyalette can only work with RGB colours in 8 bits so far, and this drawing has {colours}. "
     "Image > Convert Image Color Space changes that."
 )
-BUSY = "Kriter is still busy with {name}. Wait for it, or stop it there."
-PRIVATE = "This drawing is private, so Kriter sends nothing of it. You can change that in the menu."
+BUSY = "Nyalette is still busy with {name}. Wait for it, or stop it there."
+PRIVATE = "This drawing is private, so Nyalette sends nothing of it. You can change that in the menu."
 ONLY_HERE = (
-    "Krita can save that only in .kra files, so Kriter remembers it for this file, as long as it stays where "
-    "it is."
+    "Krita can save that only in .kra files, so Nyalette remembers it for this file, as long as it stays "
+    "where it is."
 )
-WRONG = "Something in Kriter went wrong. Your drawing is as it was."
+WRONG = "Something in Nyalette went wrong. Your drawing is as it was."
 KEPT = "Kept. One Ctrl+Z takes all of it back."
 SNAPS = "Your brush now snaps to the vanishing points; {how} switches that off."
 TAKEN = "Taken back."
 NOTHING = "Nothing changed. It was like that already."
-MEANWHILE = {  # what you did while Kriter was working, and what became of its part
+MEANWHILE = {  # what you did while Nyalette was working, and what became of its part
     "clash": "Where you have painted since, yours stays.",
-    "gone": "You deleted {names}, so what Kriter did there is left out.",
-    "locked": "You locked {names}, so what Kriter did there is left out.",
-    "moved": "You moved {names}, so what Kriter did there is left out.",
+    "gone": "You deleted {names}, so what Nyalette did there is left out.",
+    "locked": "You locked {names}, so what Nyalette did there is left out.",
+    "moved": "You moved {names}, so what Nyalette did there is left out.",
     "yours": "What you have changed about {names} stays.",
 }
 UNDECIDED = "not decided yet"
@@ -72,7 +72,7 @@ class Turn:
 
     you: str
     steps: list[Step] = field(default_factory=lambda: [Step("Looking at the drawing")])
-    words: str = ""  # Kriter's answer
+    words: str = ""  # Nyalette's answer
     hints: list[str] = field(default_factory=list)  # what the worker has found out about it
     note: str = ""  # what you should know at the moment
     picture: object = None  # what it would look like, if that can't be shown over the canvas
@@ -84,9 +84,9 @@ class Request(QObject):
     changed = pyqtSignal()  # there is something new to see: a step, words, another state
     over_canvas = True  # that is where you see the result
 
-    def __init__(self, kriter, doc):
-        super().__init__(kriter)
-        self.kriter, self.helper, self.doc = kriter, kriter.helper, doc
+    def __init__(self, nyalette, doc):
+        super().__init__(nyalette)
+        self.nyalette, self.helper, self.doc = nyalette, nyalette.helper, doc
         self.preview, self.safety = Preview(self.helper, doc), store.Safety(self.helper, doc)
         self.private, self.known_as = store.private(doc), ""  # and under which name that is remembered
         self.state = "idle"  # working, showing (you decide), keeping
@@ -102,7 +102,7 @@ class Request(QObject):
     @property
     def open(self):
         """is the drawing still open?"""
-        return bool(self.helper.call("kr_fits", self.doc, self.doc)) if self.helper.on else True
+        return bool(self.helper.call("ny_fits", self.doc, self.doc)) if self.helper.on else True
 
     @property
     def file(self):
@@ -120,13 +120,13 @@ class Request(QObject):
     def ask(self, words):
         """something new, or what should be different about what you see. Returns why it isn't possible"""
         if self.state not in ("idle", "showing"):
-            return "Kriter is still working on this."
+            return "Nyalette is still working on this."
         if problem := self._problem():
             return problem
         change = self.state == "showing"
         self._settle()
         self._log("asked", drawing=self.file, words=words, change=change)
-        self.kriter.busy = self
+        self.nyalette.busy = self
         self.turns.append(Turn(words))
         self.edit = [*(self.edit if change else []), self.turn]
         self._go("working", self._ask(words, change))
@@ -136,7 +136,7 @@ class Request(QObject):
         """what you saw before comes back"""
         if self.state != "working":
             return
-        self.kriter.free(self, stop=True)
+        self.nyalette.free(self, stop=True)
         self.turn.hints = ["Stopped."]
         self._came_to(self.turn, "they stopped you")
         self._finish()
@@ -186,7 +186,7 @@ class Request(QObject):
     def cover(self):
         """your drawing as it is, while you hold Before, have put away the panel with the buttons, or are in
         another frame of your animation"""
-        panels = [p for p in self.kriter.panels if not isdeleted(p) and p.request is self]
+        panels = [p for p in self.nyalette.panels if not isdeleted(p) and p.request is self]
         away = bool(panels) and all(p.put_away for p in panels)
         elsewhere = bool(self.copies) and self.copies.frame is not None
         self.preview.before(away or elsewhere or any(p.was.isDown() for p in panels))
@@ -203,14 +203,14 @@ class Request(QObject):
     def closed(self):
         """the drawing isn't there any more"""
         if self.state != "idle":
-            self.kriter.free(self, stop=True)
+            self.nyalette.free(self, stop=True)
             self._over()
 
     # ---- what the worker says
     def hear(self, message):
         what, turn = message["what"], self.turn
         if what == "do":
-            self.host.answer(self.kriter.link, message, self._failed)
+            self.host.answer(self.nyalette.link, message, self._failed)
         elif what == "step":
             n = message["n"]
             del turn.steps[n + 1 :]
@@ -237,7 +237,7 @@ class Request(QObject):
         if there is None or not self._now_reads(self.kept_in, self.kept_note if there else TAKEN):
             return
         if self.snaps:
-            self.helper.call("kr_snap", self.doc, there)
+            self.helper.call("ny_snap", self.doc, there)
 
     def _there(self):
         """is what you have kept in the drawing at the moment? None if nobody can tell any more"""
@@ -247,7 +247,7 @@ class Request(QObject):
         return None if where == LOST else where != TAKEN_BACK
 
     def _look_for_it(self):
-        now = self.helper.call("kr_step", self.doc, self.kept)
+        now = self.helper.call("ny_step", self.doc, self.kept)
         if now != UNKNOWN:  # somebody can only tell while you aren't drawing
             self.where = now
         return self.where
@@ -266,7 +266,7 @@ class Request(QObject):
         """ends a transformation that is still open, because the drawing can't be copied or changed before.
         Only for the moment in which you press something in the panel: then you aren't dragging anything"""
         if self.helper.on:
-            self.helper.call("kr_settle", self.doc, 1)
+            self.helper.call("ny_settle", self.doc, 1)
 
     def _busy(self):
         """nothing can be copied or kept at the moment, because you have something open in your drawing or are
@@ -294,7 +294,7 @@ class Request(QObject):
             bits = {"U8": "8 bits", "U16": "16 bits", "F16": "16 bits", "F32": "32 bits"}
             colours = f"{self.doc.colorModel()} in {bits.get(self.doc.colorDepth(), self.doc.colorDepth())}"
             return COLOURS.format(colours=colours)
-        busy = self.kriter.busy
+        busy = self.nyalette.busy
         return BUSY.format(name=busy.name) if busy and busy is not self else ""
 
     def _go(self, state, steps):
@@ -316,11 +316,11 @@ class Request(QObject):
     def _ask(self, words, change, **more):
         yield from self._copy(change)
         self._goes_on()
-        before = [{"you": t.you, "kriter": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
+        before = [{"you": t.you, "nyalette": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
         self.end = None
-        self.kriter.ask(self, words=words, change=change, before=before[-REMEMBERED:], **more)
+        self.nyalette.ask(self, words=words, change=change, before=before[-REMEMBERED:], **more)
         yield Until(lambda: self.end, FOREVER)
-        self.kriter.free(self)
+        self.nyalette.free(self)
         if self.end["what"] == "done":
             self.turn.words, self.turn.hints = self.end["message"], self.end["notes"]
             if self.end["edit"]:
@@ -341,7 +341,7 @@ class Request(QObject):
 
     def _log(self, what, **more):
         if not self.private:
-            self.kriter.log.add(what, **more)
+            self.nyalette.log.add(what, **more)
 
     def _finish(self):
         """nothing new came of it. If you were looking at an edit, you are again"""
@@ -372,7 +372,7 @@ class Request(QObject):
                 self.changed.emit()
                 yield Until(lambda: self.preview.old, FOREVER, every=40)
             last = None
-            while last != (now := self.helper.call("kr_updates", self.doc)):
+            while last != (now := self.helper.call("ny_updates", self.doc)):
                 last = now
                 yield PAUSE
 
@@ -412,10 +412,10 @@ class Request(QObject):
         unsaved = yield from self._secure()
         name = " ".join(self.edit[0].you.split())
         name = name if len(name) <= 40 else name[:39] + "…"
-        report = yield from self.copies.keep(f"Kriter: {name}")
+        report = yield from self.copies.keep(f"Nyalette: {name}")
         yield idle(self.helper, self.doc)
         self.kept, self.layer, self.kept_in, self.where = report["step"], None, self.turn, BELOW
-        self.snaps = bool(report["guides"]) and self.helper.call("kr_snap", self.doc, 1) == 1
+        self.snaps = bool(report["guides"]) and self.helper.call("ny_snap", self.doc, 1) == 1
         said = [KEPT] if arrived(report) else []
         said += self._meanwhile(report)
         if self.snaps:
@@ -447,7 +447,7 @@ class Request(QObject):
         self.changed.emit()
 
     def _failed(self, error):
-        self.kriter.free(self, stop=True)
+        self.nyalette.free(self, stop=True)
         self._over(str(error) if isinstance(error, Changed) else WRONG)
 
     def _tidy(self, *rest):

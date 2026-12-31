@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What the models once said about a picture, for the tests of everything that comes after them. The same
-picture, question, program and model always give the same answer. KRITER_TEST_FRESH=1 asks them anyway."""
+picture, question, program and model always give the same answer. NYALETTE_TEST_FRESH=1 asks them anyway."""
 
 import hashlib
 import inspect
@@ -12,9 +12,9 @@ import onnxruntime
 import PIL
 
 import scene
-from kriter_worker import fill as filling
-from kriter_worker import find
-from kriter_worker import models as list_of_models
+from nyalette_worker import fill as filling
+from nyalette_worker import find
+from nyalette_worker import models as list_of_models
 
 FOLDER = scene.CACHE.parent / "answers"
 
@@ -33,7 +33,7 @@ def remembered(source, ask, *question):
         x = np.ascontiguousarray(x)
         sha.update(f"{x.shape} {x.dtype} ".encode() + x.tobytes())
     file = FOLDER / f"{source.__name__}-{version(source)}" / f"{sha.hexdigest()}.npz"
-    if file.exists() and not os.environ.get("KRITER_TEST_FRESH"):
+    if file.exists() and not os.environ.get("NYALETTE_TEST_FRESH"):
         with np.load(file) as f:
             return f["answer"]
     answer = ask(*question)

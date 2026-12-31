@@ -23,7 +23,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "kriter"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "nyalette"
 KRITA, UI = Path("/usr/bin/krita"), Path("/usr/lib/libkritaui.so.21")
 SOURCE = "https://invent.kde.org/graphics/krita.git"
 ARCHIVE = "https://archive.archlinux.org/packages"
@@ -40,8 +40,8 @@ PACKAGES = {
         "headers": "usr/include/eigen3",
     },
 }
-WAITING = "Kriter is already being installed, built or removed. I go on when that is done."
-sys.path.insert(0, str(HERE.parent / "kriter"))
+WAITING = "Nyalette is already being installed, built or removed. I go on when that is done."
+sys.path.insert(0, str(HERE.parent / "nyalette"))
 from elf import build_number, checksum  # noqa: E402
 
 
@@ -63,15 +63,15 @@ def wanted():
 
 def fits(folder):
     try:
-        about = json.loads((folder / "kriter-helper.json").read_text())
-        return about == about | wanted() | {"sha256": checksum(folder / "kriter-helper.so")}
+        about = json.loads((folder / "nyalette-helper.json").read_text())
+        return about == about | wanted() | {"sha256": checksum(folder / "nyalette-helper.so")}
     except (OSError, ValueError, TypeError):
         return False
 
 
 @contextlib.contextmanager
 def alone():
-    """one after the other: whoever installs, builds or removes Kriter at the same time would be in the way"""
+    """one after the other: whoever installs, builds or removes it at the same time would be in the way"""
     CACHE.mkdir(parents=True, exist_ok=True)
     place = os.open(CACHE, os.O_RDONLY)
     try:
@@ -143,12 +143,12 @@ def build(out):
         out.mkdir(parents=True, exist_ok=True)
         # a new file instead of an overwritten one: a Krita that is open goes on using the old one. As long as
         # only one of the two is in its place, the checksum doesn't fit
-        new = out / "kriter-helper.new"
-        shutil.copy(folder / "build/kriter-helper.so", new)
+        new = out / "nyalette-helper.new"
+        shutil.copy(folder / "build/nyalette-helper.so", new)
         about = {"krita": version, **made_for, "sha256": checksum(new)}
-        new.rename(out / "kriter-helper.so")
+        new.rename(out / "nyalette-helper.so")
         new.write_text(json.dumps(about, indent=1) + "\n")
-        new.rename(out / "kriter-helper.json")
+        new.rename(out / "nyalette-helper.json")
 
 
 def main():

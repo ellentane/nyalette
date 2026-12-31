@@ -4,8 +4,8 @@
 import numpy as np
 import pytest
 
-from kriter_worker.drawing import Rect
-from kriter_worker.hand import PEN, Area, Hand, Way, seen
+from nyalette_worker.drawing import Rect
+from nyalette_worker.hand import PEN, Area, Hand, Way, seen
 
 W, H, WIDTH = 160, 120, 10.0
 RED, BLUE, WHITE = (200, 40, 30), (30, 60, 190), (255, 255, 255)

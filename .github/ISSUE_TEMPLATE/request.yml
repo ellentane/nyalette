@@ -1,5 +1,5 @@
 name: A request that went wrong
-description: Kriter did something else than what you asked for, or nothing
+description: Nyalette did something else than what you asked for, or nothing
 labels: [request]
 body:
   - type: textarea
@@ -24,5 +24,5 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Kriter
+      label: Version of Nyalette
       placeholder: 1.1.0

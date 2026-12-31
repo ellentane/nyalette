@@ -8,7 +8,7 @@ import pytest
 from start import FLOWER, THERE, start, untouched
 
 import scene
-from kriter_worker.recolour import NewColour
+from nyalette_worker.recolour import NewColour
 
 PETALS = [0.23, 0.15, 0.56, 0.72]
 

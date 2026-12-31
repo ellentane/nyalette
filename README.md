@@ -1,9 +1,4 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/kriter-still.webp">
-    <img src="docs/assets/kriter.webp" alt="Kriter" width="640">
-  </picture>
-</h1>
+<h1 align="center">Nyalette</h1>
 
 <p align="center">
   <b>Tell Krita what you want. See it on your canvas. Then decide.</b>
@@ -13,20 +8,20 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0--or--later-e270d6" alt="Licence: GPL-3.0-or-later"></a>
   <a href="https://krita.org"><img src="https://img.shields.io/badge/Krita-6.0.5-9a7ae0" alt="Krita 6.0.5"></a>
   <img src="https://img.shields.io/badge/platform-Arch%20%7C%20CachyOS-5c5068" alt="Platform: Arch Linux and CachyOS">
-  <a href="https://github.com/ellentane/kriter/actions/workflows/ci.yml"><img src="https://github.com/ellentane/kriter/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
+  <a href="https://github.com/ellentane/nyalette/actions/workflows/ci.yml"><img src="https://github.com/ellentane/nyalette/actions/workflows/ci.yml/badge.svg" alt="Tests"></a>
 </p>
 
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hats-still.webp">
-    <img src="docs/assets/hats.webp" alt="A Krita window with a drawing of two gnomes in the snow, one with a yellow hat and one with a purple hat. Somebody types “swap the colors of their hats” into the Kriter panel. First the left hat turns purple on the canvas, then the right one turns yellow. They hold Before to compare and press Keep. Ctrl+Z brings the old hats back, and Ctrl+Shift+Z the new ones." width="100%">
+    <img src="docs/assets/hats.webp" alt="A Krita window with a drawing of two gnomes in the snow, one with a yellow hat and one with a purple hat. Somebody types “swap the colors of their hats” into the Nyalette panel. First the left hat turns purple on the canvas, then the right one turns yellow. They hold Before to compare and press Keep. Ctrl+Z brings the old hats back, and Ctrl+Shift+Z the new ones." width="100%">
   </picture>
 </p>
 <p align="center"><sub>One take in a real Krita. The model gave its answer on another day, and it comes after as long as it took then. Only the wait is faster than it was.</sub></p>
 
-Kriter is a drawing partner that lives in [Krita](https://krita.org). You type what you would like to have changed or painted, in your own words, and go on drawing. Kriter tries it on a hidden copy, with your layers and Krita's own brushes, and lays the exact result over your canvas. You keep it, say what should be different, or throw it away. Whatever you keep is one step in Krita's history, so one Ctrl+Z takes all of it back.
+Nyalette is a drawing partner that lives in [Krita](https://krita.org). You type what you would like to have changed or painted, in your own words, and go on drawing. Nyalette tries it on a hidden copy, with your layers and Krita's own brushes, and lays the exact result over your canvas. You keep it, say what should be different, or throw it away. Whatever you keep is one step in Krita's history, so one Ctrl+Z takes all of it back.
 
-Your drawing is never made again by an image model. If you ask for a blue balloon, the paint of that balloon turns blue, on the layer that it is on, with its light and shadow. Everything around it stays the same to the pixel, and Kriter checks that before it shows you anything.
+Your drawing is never made again by an image model. If you ask for a blue balloon, the paint of that balloon turns blue, on the layer that it is on, with its light and shadow. Everything around it stays the same to the pixel, and Nyalette checks that before it shows you anything.
 
 ## What people typed, and what they got
 
@@ -85,15 +80,15 @@ You need:
 
 - Arch Linux or CachyOS, with Krita 6.0.5 from their packages
 - `sudo pacman -S --needed cmake gcc git uv`
-- [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Kriter thinks with it, and what you ask counts towards your quota there. If you have both, you can switch between them at any time.
+- [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Nyalette thinks with it, and what you ask counts towards your quota there. If you have both, you can switch between them at any time.
 - for paintings also Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), signed in. Gemini makes the reference pictures through it. Everything else works without.
 - about 900 MB of disk. No graphics card is needed.
 
 Then:
 
 ```sh
-git clone https://github.com/ellentane/kriter
-cd kriter
+git clone https://github.com/ellentane/nyalette
+cd nyalette
 python3 install.py
 ```
 
@@ -106,7 +101,7 @@ sudo pacman -S --needed bubblewrap
 python3 try.py docs/examples/lighthouse.ora
 ```
 
-`python3 install.py --remove` takes all of it out again. [Using Kriter](docs/using.md) has the rest: updates, settings, and what to do when Krita gets a new version.
+`python3 install.py --remove` takes all of it out again. [Using Nyalette](docs/using.md) has the rest: updates, settings, and what to do when Krita gets a new version.
 
 ## A tour
 
@@ -118,18 +113,18 @@ python3 try.py docs/examples/lighthouse.ora
     <img src="docs/assets/paint.webp" alt="A speedpaint in Krita. The canvas is toned, a loose sketch appears, large shapes are blocked in from back to front, then light, fur and whiskers follow, stroke by stroke." width="100%">
   </picture>
 </p>
-<p align="center"><sub>“paint a cat at a window on a rainy evening.” One take in a real Krita, with Claude and Gemini. The painting runs 12 times faster than it was, the wait before it 40 times. Without a camera, Kriter paints one like this in a bit more than a minute, and Claude and Gemini need half a minute before that.</sub></p>
+<p align="center"><sub>“paint a cat at a window on a rainy evening.” One take in a real Krita, with Claude and Gemini. The painting runs 12 times faster than it was, the wait before it 40 times. Without a camera, Nyalette paints one like this in a bit more than a minute, and Claude and Gemini need half a minute before that.</sub></p>
 
-Ask for a painting and Kriter paints one, with Krita's brushes, on a layer in your drawing. It works the way people do when they paint fast: tone the canvas, sketch what goes where, block in what is far away and then what is near, find the light, and spend most of the time where people will look first. The brush stays in one place until that place is good enough, and only then goes on to the next.
+Ask for a painting and Nyalette paints one, with Krita's brushes, on a layer in your drawing. It works the way people do when they paint fast: tone the canvas, sketch what goes where, block in what is far away and then what is near, find the light, and spend most of the time where people will look first. The brush stays in one place until that place is good enough, and only then goes on to the next.
 
-Gemini or another image model makes a picture first, and Kriter uses it the way a painter uses a reference. It looks at it, but nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) shows the steps.
+Gemini or another image model makes a picture first, and Nyalette uses it the way a painter uses a reference. It looks at it, but nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) shows the steps.
 
 <p align="center">
   <img src="docs/assets/painting-cat.webp" alt="A ginger cat on a windowsill between a warm lamp and a blue evening street" width="32.5%">
   <img src="docs/assets/painting-lighthouse.webp" alt="A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea." width="32.5%">
   <img src="docs/assets/painting-girl.webp" alt="A girl with a pearl earring and a blue headscarf, looking over her shoulder" width="32.5%">
 </p>
-<p align="center"><sub>Three more. Every stroke in them was made with one of Krita's brushes. Click one to see it large, or watch how they come about in the <a href="https://github.com/ellentane/kriter/releases/latest">videos of the release</a>.</sub></p>
+<p align="center"><sub>Three more. Every stroke in them was made with one of Krita's brushes. Click one to see it large, or watch how they come about in the <a href="https://github.com/ellentane/nyalette/releases/latest">videos of the release</a>.</sub></p>
 
 ### Things go as a whole
 
@@ -137,7 +132,7 @@ Gemini or another image model makes a picture first, and Kriter uses it the way 
   <img src="docs/assets/boat.webp" alt="A harbour with a lighthouse, a small white boat and a large boat with striped sails. Afterwards the large boat is gone with its mast, its pennant and its reflection, and the hills and the horizon go on where it was." width="100%">
 </p>
 
-Drawings aren't photos. A mast is a few pixels wide, the boat has a reflection, and a line runs on behind the thing that you want gone. Kriter finds the ink and paint of what you mean, down to the pennant, and takes the shadow or reflection along. What was behind it is filled in on the layer where it belongs, and a line that it had interrupted is drawn on in its own width and colour.
+Drawings aren't photos. A mast is a few pixels wide, the boat has a reflection, and a line runs on behind the thing that you want gone. Nyalette finds the ink and paint of what you mean, down to the pennant, and takes the shadow or reflection along. What was behind it is filled in on the layer where it belongs, and a line that it had interrupted is drawn on in its own width and colour.
 
 ### New colours keep the light
 
@@ -156,7 +151,7 @@ A new colour isn't poured over the old one. Highlights stay highlights, folds st
       <sub><b>“my lines have little gaps and the paint bucket spills everywhere, can u close them pls”</b> The rings are only here, to show the gaps.</sub>
     </td>
     <td width="34%" valign="top">
-      <img src="docs/assets/locked.webp" alt="The Kriter panel. The question is “why cant i draw on this??”, and the answer: The selected ‘Lines’ layer is locked. Click the padlock next to it in the Layers panel to unlock it and draw." width="100%"><br>
+      <img src="docs/assets/locked.webp" alt="The Nyalette panel. The question is “why cant i draw on this??”, and the answer: The selected ‘Lines’ layer is locked. Click the padlock next to it in the Layers panel to unlock it and draw." width="100%"><br>
       <sub>Sometimes the answer is only a sentence.</sub>
     </td>
   </tr>
@@ -198,8 +193,8 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 ## Limits
 
 - **Arch Linux and CachyOS only.** The helper is built for exactly your Krita. The AppImage and the Flatpak don't work yet, and other systems haven't been tried.
-- **8-bit RGB and paint layers only.** Kriter says so when a drawing has other colours. It leaves vector and file layers alone.
-- **It plans without a second look.** The model sees your drawing once, before the change. Kriter measures the result, but nobody judges whether it is pretty. That is up to you.
+- **8-bit RGB and paint layers only.** Nyalette says so when a drawing has other colours. It leaves vector and file layers alone.
+- **It plans without a second look.** The model sees your drawing once, before the change. Nyalette measures the result, but nobody judges whether it is pretty. That is up to you.
 - **Large holes are filled softly.** What was behind a big thing in a painting comes back without brushwork.
 - **Shadows stay behind when a thing is moved.** They only go along when it is removed. If a shadow or a beam of light from somewhere else falls on a part of the thing, it gets a gap there.
 - **Fur, single hairs and busy patterns** like brick walls can leave a few pixels behind.
@@ -209,18 +204,18 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 
 | | |
 |---|---|
-| [Using Kriter](docs/using.md) | what you can ask for, every button, settings, updates, and what the messages mean |
+| [Using Nyalette](docs/using.md) | what you can ask for, every button, settings, updates, and what the messages mean |
 | [How a painting comes about](docs/speedpaint.md) | the stages of a speedpaint, and what was learned from people who paint them |
 | [How your drawing stays safe](docs/safety.md) | copies, undo, crashes, and exactly what leaves your computer |
 | [Architecture](docs/architecture.md) | panel, helper, worker and models, and the way of a request through them |
 | [Testing](docs/testing.md) | throwaway Kritas, a thousand tests, and 600 edits while somebody paints |
 | [How it got here](docs/story.md) | what was tried, what was measured, and what went wrong |
 
-[CONTRIBUTING.md](CONTRIBUTING.md) tells how to work on Kriter without risking your own Krita, and [CHANGELOG.md](CHANGELOG.md) what is in each version.
+[CONTRIBUTING.md](CONTRIBUTING.md) tells how to work on Nyalette without risking your own Krita, and [CHANGELOG.md](CHANGELOG.md) what is in each version.
 
 ## Credits and licence
 
-Kriter is made for [Krita](https://krita.org) and paints with its brushes. It thinks with [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs), and its reference pictures come from Gemini, through [Antigravity](https://antigravity.google/). On your computer it finds things with [SAM 2.1](https://github.com/facebookresearch/sam2), fills holes with [LaMa](https://github.com/advimman/lama), judges distances with [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), and sees what a picture is about with [U²-Net](https://github.com/xuebinqin/U-2-Net). The cat is a cousin of the one in [Meowcode](https://github.com/ellentane/meowcode) and descends from [oneko](https://en.wikipedia.org/wiki/Neko_(software)).
+Nyalette is made for [Krita](https://krita.org) and paints with its brushes. It thinks with [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs), and its reference pictures come from Gemini, through [Antigravity](https://antigravity.google/). On your computer it finds things with [SAM 2.1](https://github.com/facebookresearch/sam2), fills holes with [LaMa](https://github.com/advimman/lama), judges distances with [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2), and sees what a picture is about with [U²-Net](https://github.com/xuebinqin/U-2-Net). The cat in the panel is a cousin of the one in [Meowcode](https://github.com/ellentane/meowcode) and descends from [oneko](https://en.wikipedia.org/wiki/Neko_(software)).
 
 It is an independent project. The Krita Foundation, OpenAI, Anthropic and Google have nothing to do with it.
 

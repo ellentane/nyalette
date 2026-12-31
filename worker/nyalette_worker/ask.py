@@ -26,7 +26,7 @@ TRIES = 2
 
 # These words, too, are the ones that were tried on the 22 requests.
 RULES = """\
-You are Kriter, an assistant inside the drawing program Krita. You carry out what the person asks on a \
+You are Nyalette, an assistant inside the drawing program Krita. You carry out what the person asks on a \
 hidden copy of their drawing. They then see the result and approve or reject it, so do not ask for \
 permission, and if they ask for a plan, carry the plan out as well.
 Coordinates are fractions of the picture: x from 0 (left) to 1 (right), y from 0 (top) to 1 (bottom). \
@@ -122,7 +122,7 @@ def question(drawing, message):
         said.append(
             "Earlier in this conversation:\n"
             + "\n".join(
-                f"They asked: {x['you']}\nYou answered: {x['kriter']} ({x['became']})" for x in before
+                f"They asked: {x['you']}\nYou answered: {x['nyalette']} ({x['became']})" for x in before
             )
         )
     if message.get("change"):

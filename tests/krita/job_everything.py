@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Hundreds of requests in a row with all of Kriter's tools, the real panel and the real worker, while
+"""Hundreds of requests in a row with all of Nyalette's tools, the real panel and the real worker, while
 somebody paints. Run by tests/endurance.py --tools. Only the model is missing: what it would answer is made up
 here, by chance."""
 
@@ -115,7 +115,7 @@ class Endurance:
         self.used, self.took = dict.fromkeys(TOOLS, 0), []
 
     def quiet(self):
-        self.t.helper.call("kr_settle", self.t.doc, 0)
+        self.t.helper.call("ny_settle", self.t.doc, 0)
         return self.t.idle()
 
     def you_paint(self):
@@ -138,7 +138,7 @@ class Endurance:
         extra = [n for n in kids(doc.rootNode()) if n.type() == "paintlayer" and n.name() not in YOURS]
         if len(extra) > 4:
             chosen = r.choice(extra)
-            chosen.setLocked(False)  # Krita deletes no locked ones, and Kriter's guides are
+            chosen.setLocked(False)  # Krita deletes no locked ones, and Nyalette's guides are
             doc.setActiveNode(chosen)
             extra = chosen = None  # as long as Python holds a layer, its pixels stay
             yield 60
@@ -214,7 +214,7 @@ class Endurance:
 
     def memory(self):
         """of Krita and of the worker, in MB"""
-        process = self.t.kriter.link.process
+        process = self.t.nyalette.link.process
         ids = {"krita": "self", "worker": process.processId() if process else None}
         return {k: int(Path(f"/proc/{i}/statm").read_text().split()[1]) // 256 for k, i in ids.items() if i}
 
@@ -233,7 +233,7 @@ def run():
         yield from e.edit(i)
         yield from e.tidy()
         if i % 25 == 24 or i == 4:
-            squares, wrong = t.helper.call("kr_squares"), len(e.problems) + len(t.problems)
+            squares, wrong = t.helper.call("ny_squares"), len(e.problems) + len(t.problems)
             log(
                 "round",
                 edit=i + 1,

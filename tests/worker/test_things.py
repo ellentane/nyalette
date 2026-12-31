@@ -10,9 +10,9 @@ from scipy import ndimage as ndi
 from start import BEE, FLOWER
 
 import scene
-from kriter_worker import things
-from kriter_worker.pixels import on_white
-from kriter_worker.talk import Stopped
+from nyalette_worker import things
+from nyalette_worker.pixels import on_white
+from nyalette_worker.talk import Stopped
 
 W, H = 320, 240
 

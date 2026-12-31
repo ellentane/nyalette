@@ -6,7 +6,7 @@ import pytest
 from start import THERE, start
 
 import scene
-from kriter_worker import find
+from nyalette_worker import find
 
 BY = [0.2, -0.2]
 BALLOON = [0.4, 0.35, 0.575, 0.71]

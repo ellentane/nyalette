@@ -38,7 +38,7 @@ LIKE = "Keep what the attached drawing shows: the same things in the same places
 NOWHERE = (
     "For a painting I need a picture to follow, and I don't know who could make one. Install Google's "
     "Antigravity and run “agy” once to sign in, then Gemini does. Or put the address of another image model "
-    "into Kriter's settings.json, as “pictures”."
+    "into Nyalette's settings.json, as “pictures”."
 )
 OFFLINE = "I can't reach the image model at {url}."
 NO_KEY = "The image model at {url} doesn't let me in. It wants a key."
@@ -49,7 +49,7 @@ PROBLEMS = {401: NO_KEY, 403: NO_KEY, 404: NO_MODEL, 405: NO_MODEL, 429: BUSY}
 
 
 def source(mine, config):
-    """where pictures come from: Gemini, or an address without /images and a key. The address is in Kriter's
+    """where pictures come from: Gemini, or an address without /images and a key. The address is in Nyalette's
     own settings, or else it is the provider that codex uses, if that has them as well"""
     if mine.get("pictures_from") == GEMINI:
         return GEMINI, ""
@@ -148,7 +148,7 @@ class Pictures:
     def _ask(self, url, key, body, kind, stopped):
         there = urllib.parse.urlsplit(url)
         make = http.client.HTTPSConnection if there.scheme == "https" else http.client.HTTPConnection
-        headers = {"Content-Type": kind, "User-Agent": "kriter"}
+        headers = {"Content-Type": kind, "User-Agent": "nyalette"}
         headers |= {"Authorization": f"Bearer {key}"} if key else {}
         with contextlib.closing(make(there.netloc, timeout=LIMIT)) as line:
             line.connect()
@@ -170,7 +170,7 @@ class Pictures:
             with contextlib.suppress(OSError):  # it is closed already
                 self.socket.shutdown(socket.SHUT_RDWR)  # wakes up whoever is waiting for an answer
         if self.gemini:
-            self.gemini.over.wait(1)  # if Kriter ends now, agy has to end as well
+            self.gemini.over.wait(1)  # if Nyalette ends now, agy has to end as well
 
 
 def png(picture):

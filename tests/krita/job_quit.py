@@ -7,7 +7,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from inside import OUT, app, log, until
-from kriter import store
+from nyalette import store
 from person import Person
 
 
@@ -42,7 +42,7 @@ def run():
         if stage in ("keeping", "in the edit"):
             t.click(t.panel.keep)
         if stage == "in the edit":
-            yield until(lambda: t.helper.running == ["kr_keep"], 5, every=0)
+            yield until(lambda: t.helper.running == ["ny_keep"], 5, every=0)
     log("before", state=t.request.state, running=t.helper.running, problems=t.problems)
     (OUT / "exit").write_text("0")
     answers = QTimer(t.panel)

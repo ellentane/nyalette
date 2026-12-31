@@ -9,20 +9,20 @@ The first version of this went over the whole picture again and again, with a sm
 
 So before the second version, there was a lot of watching: about a hundred pages and videos in which painters explain how they work, some thirty studies, and eight recordings that were measured step by step.
 
-## What people do, and Kriter does now
+## What people do, and Nyalette does now
 
-1. **Get rid of the white.** [James Gurney](https://www.internationalartist.com/issues/166/The-Blast-Rule), [Amir Zand](https://web.archive.org/web/20191209053827/https://3dtotal.com/tutorials/t/speed-painting-a-cyberpunk-city-amir-zand-photoshop-2d) and many others begin with a stain or a fill. Kriter tones the canvas with about twenty very large strokes.
+1. **Get rid of the white.** [James Gurney](https://www.internationalartist.com/issues/166/The-Blast-Rule), [Amir Zand](https://web.archive.org/web/20191209053827/https://3dtotal.com/tutorials/t/speed-painting-a-cyberpunk-city-amir-zand-photoshop-2d) and many others begin with a stain or a fill. Nyalette tones the canvas with about twenty very large strokes.
 2. **Sketch loosely**, only to see what goes where. The sketch disappears later.
 3. **Block in big shapes, from far to near.** The sky goes right through behind the tree, and the tree is painted over it. In [294 recorded acrylic paintings](https://arxiv.org/abs/2409.20556) that is the usual order.
 4. **Stay in one place.** People work on one or two areas at a time, and the next stroke begins close to the last one and runs in the same direction.
 5. **Hold the contrast back.** The strongest lights and darks come last. Until then all colours are at about 70% of their strength.
-6. **Detail where people look**, and nowhere else. [David Revoy](https://www.davidrevoy.com/article829/krita-speedpainting-timelapse-the-run) about one of these paintings: "only a small part of the artwork was detailed: the characters". Kriter never works out more than a third of the picture.
-7. **Use brushes that feel too big**, and only a few of them. Kriter has six.
+6. **Detail where people look**, and nowhere else. [David Revoy](https://www.davidrevoy.com/article829/krita-speedpainting-timelapse-the-run) about one of these paintings: "only a small part of the artwork was detailed: the characters". Nyalette never works out more than a third of the picture.
+7. **Use brushes that feel too big**, and only a few of them. Nyalette has six.
 8. **Accents at the end:** the brightest and the darkest spots, whiskers, a glint in the eye.
 
 ## The guide
 
-Kriter doesn't compose. Gemini or [another image model](using.md#paintings) makes a picture from your description first, and Kriter paints after it, the way a painter works from a reference. Three small models look at that picture and tell what is in it, how far away everything is, and what it is about. That is how Kriter knows what lies behind what, and where the detail belongs.
+Nyalette doesn't compose. Gemini or [another image model](using.md#paintings) makes a picture from your description first, and Nyalette paints after it, the way a painter works from a reference. Three small models look at that picture and tell what is in it, how far away everything is, and what it is about. That is how Nyalette knows what lies behind what, and where the detail belongs.
 
 **Nothing of the guide gets into your drawing.** All that arrives there are strokes of Krita's own brushes, 1,600 to 5,000 of them. If the guide is dull, the painting is dull.
 
@@ -44,7 +44,7 @@ Three measures tell people from machines: how often a stroke leads away from the
 
 So it is on the way and not there yet: five of the nine new numbers are within the range of the people. The lighthouse stands in a dark evening, and there a toned canvas is already close to the finished picture. **A face that fills everything is the hardest.** It is right too early, because there is no far and near to work through.
 
-One thing is left out on purpose. People make mistakes in view of the camera, move an arm and paint it again. Kriter could pretend to do that, but it doesn't.
+One thing is left out on purpose. People make mistakes in view of the camera, move an arm and paint it again. Nyalette could pretend to do that, but it doesn't.
 
 ## Four of them
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.0 (not out yet)
+
+- **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. Its files have moved to `~/.local/share/nyalette`, and a drawing that was private under the old name still is. If you have Kriter installed, take it out first with its own `python3 install.py --remove`.
+
 ## 1.1.0 (2026-12-31)
 
 - **Paintings with Gemini.** Kriter paints after a reference picture, and until now that took the address of an image model. Now it asks Gemini, if Google's Antigravity CLI is installed. It gets the description and, if the painting is to follow your drawing, a picture of that. **Reference pictures from** in the menu switches back.

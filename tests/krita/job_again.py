@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Krita was updated, so the helper doesn't fit any more. Kriter builds it again while you go on. What takes
+"""Krita was updated, so the helper doesn't fit any more. Nyalette builds it again while you go on. What takes
 the part of build.py here fails as long as there is a file with the name `fail`."""
 
 import shutil
@@ -8,9 +8,9 @@ from pathlib import Path
 import cases
 from cases import case, run_cases
 from inside import OUT, app, log, until
-from kriter import helper, panel, partner
-from kriter.helper import DATA, FOLDER, Helper
-from kriter.request import KEPT, Request
+from nyalette import helper, panel, partner
+from nyalette.helper import DATA, FOLDER, Helper
+from nyalette.request import KEPT, Request
 from person import Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -18,7 +18,7 @@ COPY = "copy", {"what": "the bee", "box": BEE, "places": [{"by": [0.1, 0.5]}]}
 
 
 def built(t):
-    return until(lambda: not t.kriter.building, 10)
+    return until(lambda: not t.nyalette.building, 10)
 
 
 @case
@@ -44,7 +44,7 @@ def it_says_where_to_look_if_that_fails(t):
     t.check(t.panel.news.text() == partner.FAILED, t.panel.news.text())
     said = Path(t.panel.news.text().split()[-1]).read_text()
     t.check(said == "building\nno network\n", said)
-    t.check(t.panel.again.isEnabled() and not t.kriter.helper.on, "it can't be tried again")
+    t.check(t.panel.again.isEnabled() and not t.nyalette.helper.on, "it can't be tried again")
     t.panel.grab().save(str(OUT / "panel-failed.png"))
     (DATA / "fail").unlink()
 
@@ -69,8 +69,8 @@ def it_was_updated_while_it_is_open(t):
     yield built(t)
     yield 300
     helper.krita_library = real
-    t.check(not t.kriter.helper.on and t.panel.news.text() == partner.RESTART, t.panel.news.text())
-    (FOLDER / "kriter-helper.json").write_text("{}")
+    t.check(not t.nyalette.helper.on and t.panel.news.text() == partner.RESTART, t.panel.news.text())
+    (FOLDER / "nyalette-helper.json").write_text("{}")
 
 
 @case
@@ -78,9 +78,9 @@ def it_is_damaged(t):
     """a power cut can do that. Its end isn't needed to load it, so Krita wouldn't notice"""
     folder = OUT / "damaged"
     folder.mkdir()
-    shutil.copy(FOLDER / "right.json", folder / "kriter-helper.json")
-    whole = (FOLDER / "kriter-helper.so").read_bytes()
-    (folder / "kriter-helper.so").write_bytes(whole[:-1000] + bytes(1000))
+    shutil.copy(FOLDER / "right.json", folder / "nyalette-helper.json")
+    whole = (FOLDER / "nyalette-helper.so").read_bytes()
+    (folder / "nyalette-helper.so").write_bytes(whole[:-1000] + bytes(1000))
     damaged = Helper(folder, OUT / "state")
     t.check(not damaged.on and damaged.why == helper.UPDATED, f"it is used: {damaged.why}")
     yield 1
@@ -91,7 +91,7 @@ def what_is_on_offer_stays(t):
     """in every window and drawing it is there as soon as nothing goes on without it"""
     second = app.openWindow()
     yield 1000
-    other = next(d for d in second.dockers() if d.objectName() == "kriter")
+    other = next(d for d in second.dockers() if d.objectName() == "nyalette")
     other.show()
     app.activeWindow().qwindow().activateWindow()
     yield from t.ready()
@@ -100,7 +100,7 @@ def what_is_on_offer_stays(t):
     lags = other.again.text() != panel.BUILDING or other.again.isEnabled()
     t.check(not lags, "the other window lags behind")
     yield from t.have(COPY, keep=False)
-    yield until(lambda: t.kriter.helper.on, 10)
+    yield until(lambda: t.nyalette.helper.on, 10)
     yield 600
     t.check(t.request.state == "showing", "the result is gone")
     for p in (t.panel, other):
@@ -123,8 +123,8 @@ def run():
     # to look into Krita, the test uses the same library, only with the right number beside it
     own = OUT / "helper"
     own.mkdir()
-    (own / "kriter-helper.so").symlink_to(FOLDER / "kriter-helper.so")
-    shutil.copy(FOLDER / "right.json", own / "kriter-helper.json")
+    (own / "nyalette-helper.so").symlink_to(FOLDER / "nyalette-helper.so")
+    shutil.copy(FOLDER / "right.json", own / "nyalette-helper.json")
     cases._own = Helper(own, OUT / "state")
     log("its own", on=cases._own.on, why=cases._own.why)
     yield from run_cases(Person)

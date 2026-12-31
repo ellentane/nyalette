@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QFile>
 
@@ -7,14 +7,14 @@
 #include <KisImportExportErrorCode.h>
 #include <KisImportExportUtils.h>
 
-static const char SAVED[] = "kriter_saved", WHY[] = "kriter_why";
+static const char SAVED[] = "nyalette_saved", WHY[] = "nyalette_why";
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Saves a hidden copy as a .kra file, in the background and in Krita's own way. The file appears when it is
-// complete. Until kr_saved() says so, the copy mustn't be closed, because Krita would wait for the file.
-int kr_save(void *copy, const char *file)
+// complete. Until ny_saved() says so, the copy mustn't be closed, because Krita would wait for the file.
+int ny_save(void *copy, const char *file)
 {
     QPointer<KisDocument> d = document(copy);
     if (!d) return 0;
@@ -35,7 +35,7 @@ int kr_save(void *copy, const char *file)
 }
 
 // 0 while it is being saved, 1 when the file is there, -1 if that didn't work; then `text` is Krita's reason
-int kr_saved(void *copy, char *text, int size)
+int ny_saved(void *copy, char *text, int size)
 {
     QPointer<KisDocument> d = document(copy);
     if (!d) return -1;

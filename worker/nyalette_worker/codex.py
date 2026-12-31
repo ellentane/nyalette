@@ -114,7 +114,7 @@ class Codex(Assistant):
 
     def _start(self, path, *options):
         line = self.line = Line(path, self.folder, options)
-        about = {"name": "kriter", "title": "Kriter", "version": "0"}
+        about = {"name": "nyalette", "title": "Nyalette", "version": "0"}
         self._call(line, "initialize", clientInfo=about, capabilities={"experimentalApi": True})
         line.send(method="initialized")
         return line

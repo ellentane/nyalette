@@ -8,7 +8,7 @@ import pytest
 from start import start
 
 import scene
-from kriter_worker import find
+from nyalette_worker import find
 
 W, H, INK = 1000, 750, (40, 30, 40)
 BODY, BOX = np.s_[320:500, 400:600], (400, 205, 600, 500)  # of a hut with something on its roof

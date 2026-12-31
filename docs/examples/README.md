@@ -26,4 +26,4 @@ python3 try.py docs/examples/gnomes.ora
 | [yard.ora](yard.ora) | rename the layer with the house to House, put it on top and set the sky layer to 60% opacity |
 | [canvas.ora](canvas.ora) | nothing is on it yet. Ask for a painting |
 
-They were made for [testing](../testing.md#does-it-do-what-was-asked) Kriter, so for each of them it is known exactly which pixels belong to what.
+They were made for [testing](../testing.md#does-it-do-what-was-asked) Nyalette, so for each of them it is known exactly which pixels belong to what.

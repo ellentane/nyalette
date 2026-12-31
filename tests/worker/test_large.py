@@ -10,10 +10,10 @@ import pytest
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker import drawing
-from kriter_worker.drawing import Drawing, Rect
-from kriter_worker.pixels import Placing, light
-from kriter_worker.tools import Tools
+from nyalette_worker import drawing
+from nyalette_worker.drawing import Drawing, Rect
+from nyalette_worker.pixels import Placing, light
+from nyalette_worker.tools import Tools
 
 W, H, LAYERS = 3000, 2000, 5
 BOX = [0.05, 0.05, 0.95, 0.95]

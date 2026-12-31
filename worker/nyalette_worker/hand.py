@@ -3,7 +3,7 @@
 
 People who paint fast make about fifty strokes a minute. The next one starts only a few hundredths of the
 picture away from the last, runs almost the same way and mostly has the same colour. They stay with one place
-until it is good enough, and only then go to another one. The numbers are in docs/speedpaint.md of Kriter's
+until it is good enough, and only then go to another one. The numbers are in docs/speedpaint.md of Nyalette's
 laboratory.
 """
 

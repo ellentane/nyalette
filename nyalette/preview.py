@@ -20,32 +20,32 @@ class Preview:
         the last look isn't ready yet, this one is left out"""
         if self.growing and self.growing.running:
             return
-        job = self.helper.start("kr_compare", self.doc, copies.start, copies.work, 1)
+        job = self.helper.start("ny_compare", self.doc, copies.start, copies.work, 1)
 
         def steps():
             if (yield job):
-                self.helper.call("kr_show", self.doc, self.helper.call("kr_updates", self.doc))
+                self.helper.call("ny_show", self.doc, self.helper.call("ny_updates", self.doc))
 
         self.growing = Flow(steps())
 
     def show(self, shown):
         """False if you have painted while it was being prepared: then it needs a new `shown`"""
         self.stop()
-        job = self.helper.start("kr_compare", self.doc, shown.now, shown.after, 0)
+        job = self.helper.start("ny_compare", self.doc, shown.now, shown.after, 0)
         if not (yield job):
             return False
         self.rects = job.report()["rects"]
-        return bool(self.helper.call("kr_show", self.doc, shown.updates))
+        return bool(self.helper.call("ny_show", self.doc, shown.updates))
 
     @property
     def old(self):
         """has the drawing changed since?"""
-        return self.helper.call("kr_shown", self.doc) == 2
+        return self.helper.call("ny_shown", self.doc) == 2
 
     def before(self, on):
         """the drawing as it is, as long as `on`"""
         if self.helper.on:
-            self.helper.call("kr_veil", self.doc, int(on))
+            self.helper.call("ny_veil", self.doc, int(on))
 
     def stop(self):
         """it doesn't grow any more"""
@@ -55,4 +55,4 @@ class Preview:
     def close(self):
         self.stop()
         if self.helper.on:
-            self.helper.call("kr_hide", self.doc)
+            self.helper.call("ny_hide", self.doc)

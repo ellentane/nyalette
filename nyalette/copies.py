@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Hidden copies of a drawing.
 
-Kriter never works on your drawing. It changes `work`, a copy, and compares it with `start`, which stays as
+Nyalette never works on your drawing. It changes `work`, a copy, and compares it with `start`, which stays as
 the drawing was when you asked. Copies share everything that nobody has changed, so they cost almost nothing.
 
 The functions here are generators, to be run by a Flow: while they wait, Krita goes on.
@@ -12,7 +12,7 @@ import ctypes
 from .flow import Flow, Until, otherwise
 
 PATIENCE = 60  # seconds for what Krita still has to do in a hidden copy
-TOPMOST, BELOW, TAKEN_BACK, LOST, UNKNOWN = 2, 1, 0, -1, -2  # where a step is, as kr_step says
+TOPMOST, BELOW, TAKEN_BACK, LOST, UNKNOWN = 2, 1, 0, -1, -2  # where a step is, as ny_step says
 GONE = "The drawing was closed."
 RESIZED = "The size or the colours of the drawing changed, or it was closed."
 
@@ -36,19 +36,19 @@ def at_rest(helper, doc, what, busy=None, start=None):
     animation as that"""
 
     def lock():
-        if not helper.call("kr_lock", doc):
+        if not helper.call("ny_lock", doc):
             return False
-        if start is None or helper.call("kr_here", doc, start):
+        if start is None or helper.call("ny_here", doc, start):
             return True
-        helper.call("kr_unlock", doc)
+        helper.call("ny_unlock", doc)
         return False
 
-    helper.call("kr_settle", doc, 0)
-    yield from locked(lock, lambda: helper.call("kr_idle", doc) != -1, busy)
+    helper.call("ny_settle", doc, 0)
+    yield from locked(lock, lambda: helper.call("ny_idle", doc) != -1, busy)
     try:
         return what()
     finally:
-        helper.call("kr_unlock", doc)
+        helper.call("ny_unlock", doc)
 
 
 def hidden(doc):
@@ -66,7 +66,7 @@ def copy(helper, doc, count, busy=None):
 
 
 def idle(helper, doc):
-    return Until(lambda: helper.call("kr_idle", doc), PATIENCE)
+    return Until(lambda: helper.call("ny_idle", doc), PATIENCE)
 
 
 def _text(helper, function, doc):
@@ -78,12 +78,12 @@ def _text(helper, function, doc):
 def top_step(helper, doc):
     """which step Ctrl+Z would take back next, or None if nobody can tell while something goes on. Two steps
     never have the same name here"""
-    return _text(helper, "kr_top", doc)
+    return _text(helper, "ny_top", doc)
 
 
 def active_layer(helper, doc):
     """the id of the layer that you are on"""
-    return _text(helper, "kr_active", doc)
+    return _text(helper, "ny_active", doc)
 
 
 def close(helper, *docs):
@@ -92,7 +92,7 @@ def close(helper, *docs):
             lambda d=d: not helper.reads(d), PATIENCE
         )  # Krita takes it apart at once, and would crash
         yield idle(helper, d)  # closing a drawing that is still being worked on would make Krita wait
-        if helper.call("kr_idle", d) != -1:  # closing one a second time would crash it
+        if helper.call("ny_idle", d) != -1:  # closing one a second time would crash it
             d.close()
 
 
@@ -124,13 +124,13 @@ class Copies:
     @classmethod
     def make(cls, helper, doc, busy=None):
         start, work = yield from copy(helper, doc, 2, busy)
-        helper.call("kr_watch", doc)
+        helper.call("ny_watch", doc)
         return cls(helper, doc, start, work, active_layer(helper, doc), busy)
 
     @property
     def frame(self):
         """the one of an animation that this belongs to, if you are in another one"""
-        here = self.helper.call("kr_here", self.doc, self.start)
+        here = self.helper.call("ny_here", self.doc, self.start)
         return None if here else self.start.currentTime()
 
     def go_on(self, shown):
@@ -178,7 +178,7 @@ class Copies:
 
         def take():
             self._check()
-            return self.helper.call("kr_watch", self.doc), hidden(self.doc), hidden(self.doc)
+            return self.helper.call("ny_watch", self.doc), hidden(self.doc), hidden(self.doc)
 
         yield idle(self.helper, self.work)
         updates, now, after = yield from at_rest(self.helper, self.doc, take, self.busy, self.start)
@@ -202,12 +202,12 @@ class Copies:
         return close(self.helper, *filter(None, (self.start, self.work, self.marked, self.safe)))
 
     def _check(self):
-        if not self.helper.call("kr_fits", self.doc, self.start):
+        if not self.helper.call("ny_fits", self.doc, self.start):
             raise Changed(RESIZED)
 
     def _start(self, target, name="", active=""):
         """carries the edit over"""
-        return self.helper.start("kr_keep", target, self.start, self.work, name, active)
+        return self.helper.start("ny_keep", target, self.start, self.work, name, active)
 
     def _end(self, job):
         if not (yield job):

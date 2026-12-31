@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter keeps on this computer, in a folder of its own: safety copies of your drawings, a log of what
+"""What Nyalette keeps on this computer, in a folder of its own: safety copies of your drawings, a log of what
 was asked, and settings. Nothing of it is sent anywhere."""
 
 import contextlib
@@ -26,11 +26,11 @@ EVERY = 300  # seconds of painting that a crash may cost at most
 COPIES, SPACE = 10, 2_000_000_000  # so many are kept, unless they need more bytes than that together
 OURS = re.compile(r".+ \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.kra")
 SAVING = set()  # a drawing can be closed while its copy is still being written
-NOT_SAVED = "Kriter couldn't save a safety copy of your drawing in {folder}. {why}"
+NOT_SAVED = "Nyalette couldn't save a safety copy of your drawing in {folder}. {why}"
 
 
 class Safety:
-    """copies of one drawing from before Kriter changed it, in case Krita ends in the middle of that"""
+    """copies of one drawing from before Nyalette changed it, in case Krita ends in the middle of that"""
 
     def __init__(self, helper, doc, folder=SAFETY):
         self.helper, self.doc, self.folder = helper, doc, Path(folder)
@@ -57,9 +57,9 @@ class Safety:
         file = self.folder / f"{name or 'Unnamed'} {datetime.now():%Y-%m-%d %H.%M.%S}.kra"
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
         why = ctypes.create_string_buffer(400)
-        self.helper.call("kr_save", own, file)
-        yield Until(lambda: self.helper.call("kr_saved", own, why, len(why)), float("inf"), every=20)
-        saved = self.helper.call("kr_saved", own, why, len(why)) == 1
+        self.helper.call("ny_save", own, file)
+        yield Until(lambda: self.helper.call("ny_saved", own, why, len(why)), float("inf"), every=20)
+        saved = self.helper.call("ny_saved", own, why, len(why)) == 1
         yield from close(self.helper, own)
         if not saved:
             raise OSError(why.value.decode(errors="replace"))
@@ -76,7 +76,7 @@ class Safety:
         size = 0
         for i, f in enumerate(copies(self.folder)):
             size += f.stat().st_size
-            yours = f.stat().st_mode & 0o200  # Kriter's can't be written to
+            yours = f.stat().st_mode & 0o200  # Nyalette's can't be written to
             if i and (i >= COPIES or size > SPACE) and not yours:
                 f.unlink()
 
@@ -104,10 +104,10 @@ def open_copy(file):
 
 # ---- private drawings
 # a mark inside the drawing says so, and it stays when you rename the file or give it away
-PRIVATE, HOLD_IT = "kriter-private", (".kra", ".krz")
-# Krita saves the mark only in those files. Of all others Kriter remembers where they lie
+PRIVATE, HOLD_IT = "nyalette-private", (".kra", ".krz")
+# Krita saves the mark only in those files. Of all others Nyalette remembers where they lie
 FILES = DATA / "private.json"
-NOT_NOTED = "Kriter can't remember that this file is private. {why}"
+NOT_NOTED = "Nyalette can't remember that this file is private. {why}"
 
 
 def marked(doc):
@@ -127,7 +127,7 @@ def private(doc):
 def set_private(doc, on):
     """returns what went wrong, if anything did"""
     if on:
-        doc.setAnnotation(PRIVATE, "Kriter sends nothing of this drawing", b"yes")
+        doc.setAnnotation(PRIVATE, "Nyalette sends nothing of this drawing", b"yes")
     else:
         doc.removeAnnotation(PRIVATE)
     place, files = _place(doc), _private_files()
@@ -160,7 +160,7 @@ def _private_files():
     except FileNotFoundError:
         pass
     except (OSError, ValueError, TypeError) as e:
-        print(f"Kriter can't read {FILES}: {e}", file=sys.stderr)
+        print(f"Nyalette can't read {FILES}: {e}", file=sys.stderr)
     return set()
 
 
@@ -198,14 +198,14 @@ class Log:
 # ---- settings
 TESTED = {
     "thinks_with": "",  # see assistants.py
-    "model": "",  # of codex; without one it is the one that Kriter was tested with
+    "model": "",  # of codex; without one it is the one that Nyalette was tested with
     "claude_model": "",  # the same for claude
     "effort": "medium",
     "pictures_from": "",  # see assistants.py as well
     "pictures": "",  # the address of an image model; without one it is the provider that codex uses
     "pictures_key": "",
 }
-NOT_CHANGED = "Kriter can't change its settings in {file}. {why}"
+NOT_CHANGED = "Nyalette can't change its settings in {file}. {why}"
 
 
 def settings(file=SETTINGS):
@@ -216,7 +216,7 @@ def settings(file=SETTINGS):
     except FileNotFoundError:
         pass
     except (OSError, ValueError, AttributeError) as e:
-        print(f"Kriter can't read {file}: {e}", file=sys.stderr)
+        print(f"Nyalette can't read {file}: {e}", file=sys.stderr)
     return dict(TESTED)
 
 

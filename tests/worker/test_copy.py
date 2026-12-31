@@ -6,8 +6,8 @@ import pytest
 from start import BEE, FLOWER, shifted, start, untouched
 
 import scene
-from kriter_worker.pixels import lay
-from kriter_worker.tools import short
+from nyalette_worker.pixels import lay
+from nyalette_worker.tools import short
 
 
 def test_copies_are_exact(eye):

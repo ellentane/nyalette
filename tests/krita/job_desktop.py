@@ -8,7 +8,7 @@ from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from inside import OUT, canvas, desktop, log, look, numbers, state, until
-from kriter.copies import top_step
+from nyalette.copies import top_step
 from person import Person
 
 

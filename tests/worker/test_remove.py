@@ -6,7 +6,7 @@ import pytest
 from start import BEE, FLOWER, THERE, start, untouched
 
 import scene
-from kriter_worker import find
+from nyalette_worker import find
 
 
 def apart(a, b):

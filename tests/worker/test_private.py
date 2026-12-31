@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What the programs that Kriter is made of would tell others about you."""
+"""What the programs that Nyalette is made of would tell others about you."""
 
 import json
 import os
@@ -8,15 +8,15 @@ import sys
 
 import pytest
 
-from kriter_worker import claude, codex, gemini, models
 from nobody import reached
+from nyalette_worker import claude, codex, gemini, models
 
-LOAD = "from kriter_worker import models; models.start('depth-anything-v2-small', 'model_fp16.onnx')"
+LOAD = "from nyalette_worker import models; models.start('depth-anything-v2-small', 'model_fp16.onnx')"
 ASK_CODEX = """
 import os, sys, time
 from pathlib import Path
 from fake_model import FakeModel
-from kriter_worker.codex import Codex
+from nyalette_worker.codex import Codex
 model = FakeModel(["It is a flower."])
 Path(os.environ["CODEX_HOME"], "config.toml").write_text(model.settings())
 c = Codex(sys.argv[1])
@@ -28,7 +28,7 @@ c.stop()
 ASK_CLAUDE = """
 import os, time
 from fake_model import FakeModel
-from kriter_worker.claude import Claude
+from nyalette_worker.claude import Claude
 model = FakeModel(["It is a flower."])
 os.environ |= model.for_claude()
 c = Claude()
@@ -41,8 +41,8 @@ c.stop()
 ASK_GEMINI = """
 import os, sys, threading, time
 from fake_model import FakeModel
-from kriter_worker.gemini import Gemini
-from kriter_worker.pictures import png
+from nyalette_worker.gemini import Gemini
+from nyalette_worker.pictures import png
 from PIL import Image
 model = FakeModel(lambda _: {"call": "generate_image", "args": {"Prompt": "x", "ImageName": "x"}})
 os.environ |= model.for_agy()
@@ -64,7 +64,7 @@ def alone(home, **more):
 def test_onnxruntime_reports_nothing(tmp_path):
     """as it comes, it tells Microsoft where its Python lies, so your name, and what computer you have. The
     number that it gives your computer for that lands in the home folder, before anything is sent"""
-    env = alone(tmp_path, KRITER_MODELS=str(models.folder()))
+    env = alone(tmp_path, NYALETTE_MODELS=str(models.folder()))
     subprocess.run([sys.executable, "-c", LOAD], env=env, check=True)
     assert [str(f) for f in tmp_path.rglob("*")] == []
 
@@ -89,7 +89,7 @@ def test_claude_reaches_only_the_model(tmp_path):
 
 @pytest.mark.skipif(not gemini.program(), reason="this computer has no agy")
 def test_agy_reaches_only_google(tmp_path):
-    """it does these two whenever you use it, and Kriter can't switch them off. docs/safety.md says so"""
+    """it does these two whenever you use it, and Nyalette can't switch them off. docs/safety.md says so"""
     settings = tmp_path / ".gemini/antigravity-cli/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"modelProvider": "gemini"}))

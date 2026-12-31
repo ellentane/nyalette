@@ -24,8 +24,8 @@ from inside import (
     until,
 )
 from krita import Document
-from kriter.copies import Copies, idle
-from kriter.preview import Preview
+from nyalette.copies import Copies, idle
+from nyalette.preview import Preview
 
 
 class Over(Case):
@@ -64,7 +64,7 @@ class Over(Case):
         yield from self.show()
 
     def keep(self):
-        yield from self.copies.keep("Kriter: a test")
+        yield from self.copies.keep("Nyalette: a test")
         self.preview.close()
         yield from self.settle()
 
@@ -316,11 +316,11 @@ def you_paint_while_it_is_about_to_grow(t):
     t.copies.work.refreshProjection()
     yield idle(t.helper, t.copies.work)
     # what grow() does, only that preparing it takes longer than your stroke
-    job = t.helper.start("kr_compare", t.doc, t.copies.start, t.copies.work, 1)
+    job = t.helper.start("ny_compare", t.doc, t.copies.start, t.copies.work, 1)
     paint(t.view, t.doc.nodeByName("Lines"), [(320, 720), (480, 760)], size=30, colour="#e01010")
     yield from t.settle()
     yield job
-    t.helper.call("kr_show", t.doc, t.helper.call("kr_updates", t.doc))
+    t.helper.call("ny_show", t.doc, t.helper.call("ny_updates", t.doc))
     yield 150
     now = look()
     red = (now[..., 0] > 180) & (now[..., 1] < 90) & (now[..., 2] < 90)
@@ -332,10 +332,10 @@ def closed_while_it_is_read(t):
     """Krita takes a drawing apart when it is closed, and a job in the background would read what is gone"""
     yield from t.begin(lambda doc: box(doc.nodeByName("Lines"), "#3060c0", 0, 0, 1600, 1200))
     for _ in range(20):  # they wait for each other, so the last one takes a while
-        job = t.helper.start("kr_compare", t.doc, t.copies.start, t.copies.work, 0)
+        job = t.helper.start("ny_compare", t.doc, t.copies.start, t.copies.work, 0)
     running = []
     for d in (t.copies.start, t.copies.work):
-        d.close = lambda d=d: (running.append(t.helper.library.kr_job(job.number) == 0), Document.close(d))
+        d.close = lambda d=d: (running.append(t.helper.library.ny_job(job.number) == 0), Document.close(d))
     yield from t.copies.close()
     t.check(running == [False, False], f"closed while a job was reading it: {running}")
 
@@ -349,14 +349,14 @@ def nothing_left_in_memory(t):
     yield from close(t.doc)
     yield 500
     t.preview.close()
-    left = t.helper.call("kr_squares")
+    left = t.helper.call("ny_squares")
     t.doc, _ = open_drawing(OUT / "drawing.ora")
-    t.helper.call("kr_watch", t.doc)  # with this, Kriter looks at another drawing
+    t.helper.call("ny_watch", t.doc)  # with this, Nyalette looks at another drawing
     yield 500
     yield from close(t.doc)
     t.doc = None
     yield 500
-    now = t.helper.call("kr_squares")
+    now = t.helper.call("ny_squares")
     t.check(left == now, f"{left - now} squares were still there")
 
 
@@ -428,7 +428,7 @@ def you_paint_while_it_is_prepared(t):
     paint(t.view, t.doc.nodeByName("Lines"), [(320, 720), (480, 760)], size=30)
     yield from t.settle()
     t.check(not (yield from t.preview.show(t.shown)), "it would have hidden your stroke")
-    t.check(t.helper.call("kr_shown", t.doc) == 0, "nothing may be shown")
+    t.check(t.helper.call("ny_shown", t.doc) == 0, "nothing may be shown")
 
 
 @case

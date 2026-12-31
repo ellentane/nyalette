@@ -14,11 +14,11 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import kriter_worker.gemini as gemini
+import nyalette_worker.gemini as gemini
 from fake_model import FakeModel
-from kriter_worker.gemini import Gemini
-from kriter_worker.pictures import Pictures, cut, png, sheet, source
-from kriter_worker.talk import Sorry, Stopped
+from nyalette_worker.gemini import Gemini
+from nyalette_worker.pictures import Pictures, cut, png, sheet, source
+from nyalette_worker.talk import Sorry, Stopped
 
 real = pytest.mark.skipif(not gemini.program(), reason="this computer has no agy")
 WORDS = "A red boat on a lake.\n\nIt fills “the whole canvas”, up to 'every' edge; $HOME `id`"
@@ -235,7 +235,7 @@ def test_stop(start, tmp_path):
 
 ENDS = """
 import os, sys, threading, time
-from kriter_worker.pictures import Pictures
+from nyalette_worker.pictures import Pictures
 p = Pictures(sys.argv[1])
 p.begin("gemini")
 threading.Thread(target=p.make, args=["a red boat", 300, 200], daemon=True).start()
@@ -321,7 +321,7 @@ def test_every_canvas_fits(size, shape):
 
 @real
 def test_a_painting_that_follows_a_drawing(start, tmp_path):
-    """from Kriter's side: whatever shape the drawing has, the picture lies on it"""
+    """from Nyalette's side: whatever shape the drawing has, the picture lies on it"""
     _, model = start()
     pictures, mine = Pictures(tmp_path / "in memory"), drawing(620, 877)
     pictures.begin(*source({"pictures_from": "gemini", "pictures": "http://127.0.0.1:9"}, {}))

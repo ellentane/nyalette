@@ -12,12 +12,12 @@ from start import start
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker import speedpaint, things
-from kriter_worker.drawing import ERASE, Drawing, Rect
-from kriter_worker.hand import seen
-from kriter_worker.pixels import on_white
-from kriter_worker.talk import Refused, Sorry
-from kriter_worker.things import Scene, Thing
+from nyalette_worker import speedpaint, things
+from nyalette_worker.drawing import ERASE, Drawing, Rect
+from nyalette_worker.hand import seen
+from nyalette_worker.pixels import on_white
+from nyalette_worker.talk import Refused, Sorry
+from nyalette_worker.things import Scene, Thing
 
 W, H = 420, 300
 ROUGH = ["Toning the canvas", "Sketching", "Blocking in the big shapes"]

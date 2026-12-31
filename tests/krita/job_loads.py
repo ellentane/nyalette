@@ -9,7 +9,7 @@ from inside import app, log
 def run():
     yield 500
     window = app.activeWindow().qwindow()
-    dock = window.findChild(QDockWidget, "kriter")
+    dock = window.findChild(QDockWidget, "nyalette")
     if dock:
         dock.show()
         dock.raise_()

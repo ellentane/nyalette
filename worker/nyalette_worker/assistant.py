@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter thinks with: a program that you have installed and signed in to, like codex or claude. Each
+"""What Nyalette thinks with: a program that you have installed and signed in to, like codex or claude. Each
 has a module of its own. Here is what they have in common: both sides write one JSON message per line, and
 whatever goes wrong is told in a sentence.
 """
@@ -17,7 +17,7 @@ from .talk import Stopped, Unable
 EFFORT = "medium"
 LIMIT = 240  # seconds for one answer; the longest one that was any good took 57
 
-OURS = "PYTHONPATH", "KRITER_FOLDER"  # what only the worker needs to know
+OURS = "PYTHONPATH", "NYALETTE_FOLDER"  # what only the worker needs to know
 
 QUOTA = "Your quota for {name} is used up. It says: {text}"
 BUSY = "The model has too much to do right now. Send it again in a minute."
@@ -89,12 +89,12 @@ class Assistant:
     and ask(text, picture, words) goes on with it. shape: a JSON schema that every answer has to fit"""
 
     name = ""  # for people
-    setting = ""  # where another model of it stands in Kriter's settings
+    setting = ""  # where another model of it stands in Nyalette's settings
 
     def __init__(self):
         self.line = None
         self.model = self.effort = ""
-        self.settings = {}  # what stands in its own settings, as far as Kriter can use it
+        self.settings = {}  # what stands in its own settings, as far as Nyalette can use it
         self.calls, self.tokens = 0, {}  # for the last answer
         self.stopped = threading.Event()
 

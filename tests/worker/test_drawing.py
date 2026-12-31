@@ -4,8 +4,8 @@ import pytest
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker.drawing import Drawing, Rect
-from kriter_worker.talk import Stopped
+from nyalette_worker.drawing import Drawing, Rect
+from nyalette_worker.talk import Stopped
 
 
 def small_scene(w=200, h=120):

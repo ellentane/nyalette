@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Try Kriter without installing it.
+"""Try Nyalette without installing it.
 
     python3 try.py                      with a small drawing that is made for this
     python3 try.py ~/Pictures/cat.kra   with a copy of yours
@@ -15,7 +15,7 @@ Without agy it is the image model that comes with your codex, if that has one.
 What you save there is still in the folder that it names at the end.
 
 The first time it gets what it needs, about 900 MB, and builds a small library for your Krita. That takes
-about a minute. None of it is installed. It lies in this folder, in ~/.cache/kriter and in the cache of uv.
+about a minute. None of it is installed. It lies in this folder, in ~/.cache/nyalette and in the cache of uv.
 """
 
 import argparse
@@ -41,8 +41,8 @@ if Path(sys.prefix) != HERE / ".venv":
     if why := install.problem({"bwrap": "bubblewrap"}) or install.nobody_thinks():
         sys.exit(why)
     if not PYTHON.exists():
-        print("Setting up Kriter's own Python", flush=True)
-    try:  # inexact: whoever works on Kriter has more in there
+        print("Setting up Nyalette's own Python", flush=True)
+    try:  # inexact: whoever works on Nyalette has more in there
         install.python(HERE, {}, "--inexact", *["--quiet"] * PYTHON.exists())
     except subprocess.CalledProcessError as e:
         sys.exit(f"\n{e}\n\nThat didn't work. Start it again, and it goes on with what is still missing.")
@@ -52,11 +52,11 @@ import build  # noqa: E402
 import relay  # noqa: E402
 import sandbox  # noqa: E402
 import scene  # noqa: E402
-from kriter_worker import models  # noqa: E402
-from kriter_worker.pictures import codex_settings, source  # noqa: E402
+from nyalette_worker import models  # noqa: E402
+from nyalette_worker.pictures import codex_settings, source  # noqa: E402
 
 YOURS = Path.home()
-KEPT = YOURS / ".cache/kriter/try"
+KEPT = YOURS / ".cache/nyalette/try"
 # so that it looks like the Krita you know
 LIKE_YOURS = "LANG", "LC_NUMERIC", "LC_TIME", "QT_QPA_PLATFORMTHEME", "XDG_CURRENT_DESKTOP", "QT_SCALE_FACTOR"
 LOOKS = ".config/kdeglobals", ".config/fontconfig", ".local/share/fonts", ".local/share/color-schemes"
@@ -64,7 +64,7 @@ LOOKS = ".config/kdeglobals", ".config/fontconfig", ".local/share/fonts", ".loca
 
 def prepare():
     """what the first trial needs, and what doesn't fit any more after an update"""
-    os.environ["KRITER_MODELS"] = str(sandbox.MODELS)
+    os.environ["NYALETTE_MODELS"] = str(sandbox.MODELS)
     with build.alone():
         if not build.fits(sandbox.HELPER):
             build.build(sandbox.HELPER)
@@ -72,18 +72,18 @@ def prepare():
 
 
 def settings():
-    """your kritarc, but with Kriter as the only plugin, and without opening what you had open"""
+    """your kritarc, but with Nyalette as the only plugin, and without opening what you had open"""
     rows, section = [], ""
     for line in install.rows(install.KRITARC):
         section = line if line.startswith("[") else section
         elsewhere = line.startswith(("sessionOnStartup=", "ResourceDirectory="))
         if section not in ("[python]", "[RecentFiles]") and not elsewhere:
             rows.append(line)
-    return "\n".join([*rows, "[python]", "enable_kriter=true", ""])
+    return "\n".join([*rows, "[python]", "enable_nyalette=true", ""])
 
 
 def furnish(home, driver):
-    """a home folder in which Kriter is installed"""
+    """a home folder in which Nyalette is installed"""
     yours, share = install.plugins().parent, home / ".local/share/krita"
     share.mkdir(parents=True)
     all_of_it = yours.iterdir() if yours.exists() else ()  # somebody who has never opened Krita
@@ -91,10 +91,10 @@ def furnish(home, driver):
         # -H: some of it may be links, and then this has to be a copy of what is behind them
         subprocess.run(["cp", "-rH", "--reflink=auto", *needed, share], check=True)
     (home / ".config").mkdir()
-    more = "enable_kriter_test=true\n" if driver else ""
+    more = "enable_nyalette_test=true\n" if driver else ""
     (home / ".config/kritarc").write_bytes((settings() + more).encode(errors="surrogateescape"))
     sandbox.install(home, driver)
-    data = home / ".local/share/kriter"
+    data = home / ".local/share/nyalette"
     (data / "env").symlink_to(HERE / ".venv")
     shutil.copytree(HERE / "worker", data / "worker")  # so that you can go on changing the original
 
@@ -114,18 +114,18 @@ def bring(file, to):
 
 def tidy(home, out, crashed):
     """brings what somebody may want to have from the home folder, and deletes the rest"""
-    kriter = home / ".local/share/kriter"
+    nyalette = home / ".local/share/nyalette"
     for x in home.iterdir():  # saved beside the folder that was meant for it, or in a new one
         if not x.name.startswith(".") and x.name not in ("lock", "out"):
             for f in x.rglob("*") if x.is_dir() else [x]:
                 if f.is_file():
                     bring(f, out / f.relative_to(home))
-    for f in kriter.glob("log/*"):
+    for f in nyalette.glob("log/*"):
         bring(f, out / f.name)
     if crashed:
         for f in home.glob(".*-autosave.kra"):  # Krita's own copies of what was never saved
             bring(f, out / f.name.lstrip("."))
-        for f in kriter.glob("safety/*"):
+        for f in nyalette.glob("safety/*"):
             bring(f, out / "safety copies" / f.name)
     shutil.rmtree(home)
 
@@ -157,7 +157,7 @@ def session(drawing, out, thinks="", driver=None):
         url, key = ("", "") if gemini else source({}, codex_settings())
         pictures = relay.on_this_computer(url)
         yours = {"thinks_with": thinks} | ({"pictures": url, "pictures_key": key} if pictures else {})
-        (home / ".local/share/kriter/settings.json").write_text(json.dumps(yours))
+        (home / ".local/share/nyalette/settings.json").write_text(json.dumps(yours))
         env = {x: os.environ[x] for x in LIKE_YOURS if x in os.environ} | (driver or {})
         also = [(YOURS / x, f"/home/test/{x}") for x in LOOKS if (YOURS / x).exists()]
         krita = ["/usr/bin/krita", "--nosplash", f"/home/out/{mine.name}"]
@@ -198,9 +198,11 @@ def main():
     ended = session(drawing.resolve() if drawing else scene.make("flower"), out, thinks)
     with contextlib.suppress(OSError):  # there may be no terminal any more
         print(
-            "Closed." if ended == 0 else f"Krita ended with {ended}. That is a mistake in Kriter, not yours."
+            "Closed."
+            if ended == 0
+            else f"Krita ended with {ended}. That is a mistake in Nyalette, not yours."
         )
-        print(f"What you have saved, and what Kriter has noted, is in {out}")
+        print(f"What you have saved, and what Nyalette has noted, is in {out}")
 
 
 if __name__ == "__main__":

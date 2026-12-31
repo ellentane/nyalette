@@ -6,7 +6,7 @@ import pytest
 from start import BEE, FLOWER, THERE, start
 
 import scene
-from kriter_worker import checks, drawing
+from nyalette_worker import checks, drawing
 
 
 @pytest.fixture(params=[3000, 800], ids=["full", "half"])

@@ -2,13 +2,13 @@
 //
 // How an edit gets from the hidden copy into a drawing.
 //
-// There are three versions of the drawing: `start` as it was when you asked, `work` with Kriter's changes, and
+// There are three versions of the drawing: `start` as it was when you asked, `work` with Nyalette's changes, and
 // `target`, on which you may have gone on in the meantime. Whatever differs between start and work is carried
 // over, down to the single pixel. Whatever you have changed yourself stays as you made it, and the report says so.
 //
 // All of it is one job in Krita's own queue. Nothing else runs at the same time, nobody sees a half-finished
 // state, and one undo takes everything back. The preview is the same job on a fresh copy.
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QJsonArray>
 #include <QSet>
@@ -33,7 +33,7 @@
 
 #include <cstring>
 
-namespace kriter
+namespace nyalette
 {
 using Children = QVector<QUuid>; // of one group, from the bottom to the top
 
@@ -460,7 +460,7 @@ private:
 };
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Carries everything that differs between start and work over to target, as one undo step with this name.
@@ -468,11 +468,11 @@ extern "C" {
 // Report, always with ids of layers:
 //   tiles   how many squares were written        added, changed   what it did
 //   clash   {id: pixels that both of us changed; yours stayed}
-//   gone, locked, moved    layers that Kriter wanted to paint on, but you deleted, locked or moved them
+//   gone, locked, moved    layers that Nyalette wanted to paint on, but you deleted, locked or moved them
 //   yours   layers with a setting or a place that both of us changed; yours stayed
 //   guides  how many there are more
-//   step    how kr_step() knows it
-int kr_keep(void *target, void *start, void *work, const char *name, const char *active)
+//   step    how ny_step() knows it
+int ny_keep(void *target, void *start, void *work, const char *name, const char *active)
 {
     KisImageSP t = image(target), s = image(start), w = image(work);
     if (!t || !s || !w) return 0;
@@ -497,7 +497,7 @@ int kr_keep(void *target, void *start, void *work, const char *name, const char 
 
 // Which step Ctrl+Z would take back next. Returns 0 if there is nothing to take back, and -2 if nobody can tell
 // at the moment, because something goes on in the drawing.
-int kr_top(void *document, char *name, int size)
+int ny_top(void *document, char *name, int size)
 {
     *name = 0;
     const Rest rest(image(document));
@@ -510,7 +510,7 @@ int kr_top(void *document, char *name, int size)
 
 // What has become of a step: 2 if Ctrl+Z would take it back next, 1 if there are later ones on top of it, 0 if it
 // is taken back, -1 if it is gone for ever, and -2 if nobody can tell at the moment.
-int kr_step(void *document, const char *step)
+int ny_step(void *document, const char *step)
 {
     const Rest rest(image(document));
     if (!rest) return -2;
@@ -523,7 +523,7 @@ int kr_step(void *document, const char *step)
 
 // The id of the layer you are on. Krita's own Document.activeNode() can't be used: it first lets everything run
 // that waits for its turn, even Krita's end, in the middle of the function that has asked.
-int kr_active(void *document, char *id, int size)
+int ny_active(void *document, char *id, int size)
 {
     *id = 0;
     KisView *v = view(image(document));

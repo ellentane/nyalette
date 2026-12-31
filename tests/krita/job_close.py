@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A mistake in Krita 6.0.5, without any Kriter: closing a drawing less than 0.1 s after a change can crash
+"""A mistake in Krita 6.0.5, without any Nyalette: closing a drawing less than 0.1 s after a change can crash
 it. KisNodeModel::setDummiesFacade() forgets the drawing, but not the queue of its changed layers.
 
 That is why inside.close() waits. By hand, once with WAIT=0 and once with WAIT=200:

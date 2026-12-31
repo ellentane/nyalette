@@ -8,8 +8,8 @@ import numpy as np
 
 from cases import Case
 from inside import OUT, close, differences, state
-from kriter.copies import Copies
-from kriter.host import Host, Refused
+from nyalette.copies import Copies
+from nyalette.host import Host, Refused
 
 
 class Orders(Case):

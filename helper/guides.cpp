@@ -2,7 +2,7 @@
 //
 // Vanishing points that the pen snaps to. Krita calls them assistants. They belong to a drawing, but not to any
 // of its layers, and nothing in the picture shows them.
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -18,7 +18,7 @@
 #include <kis_painting_assistant.h>
 #include <kundo2command.h>
 
-namespace kriter
+namespace nyalette
 {
 using Guides = QList<KisPaintingAssistantSP>;
 
@@ -88,12 +88,12 @@ KUndo2Command *addGuides(void *target, void *start, void *work, int &count)
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Gives a copy vanishing points, as x and y in pixels. They replace those that this edit has added before; the
 // guides that were there at the start stay.
-int kr_guides(void *start, void *copy, const double *points, int n)
+int ny_guides(void *start, void *copy, const double *points, int n)
 {
     QPointer<KisDocument> s = document(start), d = document(copy);
     const auto *kind = KisPaintingAssistantFactoryRegistry::instance()->get("vanishing point");
@@ -114,7 +114,7 @@ int kr_guides(void *start, void *copy, const double *points, int n)
 }
 
 // How many guides does a drawing have? Their first points are written to `points`, x and y in pixels.
-int kr_guided(void *of, double *points, int most)
+int ny_guided(void *of, double *points, int most)
 {
     QPointer<KisDocument> d = document(of);
     if (!d) return 0;
@@ -130,7 +130,7 @@ int kr_guided(void *of, double *points, int most)
 // Without "Snap to Assistants", an option of Krita's brush, guides are nothing but lines. It is off whenever
 // Krita starts. This switches it for a drawing that is in front: 1 if that was needed, 0 if not, -1 if it isn't
 // in front or the option can't be found.
-int kr_snap(void *of, int on)
+int ny_snap(void *of, int on)
 {
     KisView *v = view(image(of));
     KoToolManager *tools = KoToolManager::instance();

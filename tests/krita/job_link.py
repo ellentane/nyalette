@@ -5,12 +5,12 @@ import os
 from pathlib import Path
 
 from inside import OUT, differences, kids, log, open_drawing, state, until
-from kriter import link as line
-from kriter.copies import Copies
-from kriter.helper import Helper
-from kriter.host import Host
+from nyalette import link as line
+from nyalette.copies import Copies
+from nyalette.helper import Helper
+from nyalette.host import Host
 
-REPO = Path(os.environ["KRITER_TESTS"]).parent
+REPO = Path(os.environ["NYALETTE_TESTS"]).parent
 
 
 def worker(name="worker_echo.py"):

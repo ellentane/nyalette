@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What you see of Kriter and what you press: the Request of the drawing in front, in Krita's own colours."""
+"""What you see and what you press: the Request of the drawing in front, in Krita's own colours."""
 
 import time
 
@@ -23,7 +23,7 @@ from krita import DockWidget, Krita
 
 from . import assistants, store
 from .helper import CRASHED
-from .partner import kriter
+from .partner import nyalette
 
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
@@ -31,12 +31,12 @@ CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
 TALL = 430  # pixels that a conversation needs
 
 START = (
-    "Say what you would like to have changed in this drawing, or what Kriter should paint, and go on drawing "
-    "while it works. Nothing changes until you have seen it and pressed Keep."
+    "Say what you would like to have changed in this drawing, or what Nyalette should paint, and go on "
+    "drawing while it works. Nothing changes until you have seen it and pressed Keep."
 )
 ON_TOP = "You can ask for a copy of something in the drawing, or for colour over a part of it."
-NO_DRAWING = "Open a drawing, then you can ask Kriter for a change."
-ASK, CHANGE = "Ask Kriter for a change", "What should be different?"
+NO_DRAWING = "Open a drawing, then you can ask Nyalette for a change."
+ASK, CHANGE = "Ask Nyalette for a change", "What should be different?"
 HUSH = "This drawing is private"
 AGAIN, BUILDING = "Build it again", "Building it…"
 INSTEAD = "Ask {} instead"
@@ -70,7 +70,7 @@ class Words(QLabel):
 
 
 class StepLine(QWidget):
-    """one thing that Kriter does: dots while it is at it, then a tick, and on the right what came of it"""
+    """one thing that Nyalette does: dots while it is at it, then a tick, and on the right what came of it"""
 
     def __init__(self):
         super().__init__()
@@ -253,7 +253,7 @@ class Field(QPlainTextEdit):
 
 
 def drawn(paint):
-    """an icon in Kriter's pink"""
+    """an icon in Nyalette's pink"""
     pixels = QPixmap(48, 48)
     pixels.fill(Qt.GlobalColor.transparent)
     p = QPainter(pixels)
@@ -289,9 +289,9 @@ def only_canvas():
 class Panel(DockWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Kriter")
-        self.kriter, self.request = kriter(), None
-        self.kriter.panels.append(self)
+        self.setWindowTitle("Nyalette")
+        self.nyalette, self.request = nyalette(), None
+        self.nyalette.panels.append(self)
         self.put_away = True  # until Krita shows it
         body = QWidget(self)
         rows = QVBoxLayout(body)
@@ -321,7 +321,7 @@ class Panel(DockWidget):
 
         self.back = self.button("Take it back", "The same as Ctrl+Z", lambda: self.request.undo())
         rows.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
-        self.on = self.button("Switch it on again", "", lambda: self.kriter.switch_on())
+        self.on = self.button("Switch it on again", "", lambda: self.nyalette.switch_on())
         self.again = self.button(AGAIN, "", self.build)
         self.instead = self.button("", FROM_NOW, self.ask_instead)
         for x in (self.on, self.again, self.instead):
@@ -383,7 +383,7 @@ class Panel(DockWidget):
         self.private.triggered.connect(lambda on: self.hint.say(self.request.keep_private(on)))
         self.saved = menu.addMenu("Open a safety copy")
         self.unlog = menu.addAction("Delete the log")
-        self.unlog.triggered.connect(lambda: self.kriter.log.delete())
+        self.unlog.triggered.connect(lambda: self.nyalette.log.delete())
         self.thinks = self.one_of(menu.addMenu("Think with"), assistants.NAMES, assistants.choose)
         pictures = menu.addMenu("Reference pictures from")
         self.makes = self.one_of(pictures, assistants.PICTURES, assistants.choose_pictures)
@@ -407,7 +407,7 @@ class Panel(DockWidget):
         for f in store.copies():
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
-        self.unlog.setEnabled(not self.kriter.log.empty)
+        self.unlog.setEnabled(not self.nyalette.log.empty)
         for actions, there, who in (
             (self.thinks, assistants.installed(), assistants.chosen()),
             (self.makes, assistants.makers(), assistants.pictures_from()),
@@ -423,7 +423,7 @@ class Panel(DockWidget):
 
     def attend(self, doc):
         """from now on it is about this drawing"""
-        request = self.kriter.of(doc) if doc else None
+        request = self.nyalette.of(doc) if doc else None
         if request is self.request:
             return
         if self.request:
@@ -476,7 +476,7 @@ class Panel(DockWidget):
 
     def invitation(self):
         """what stands there before you have asked for anything"""
-        why = self.kriter.helper.why
+        why = self.nyalette.helper.why
         r = self.request
         rest = NO_DRAWING if not r else r.about_private if r.private else ON_TOP if why else START
         safe = SAFE if why == CRASHED and store.copies() else ""
@@ -484,7 +484,7 @@ class Panel(DockWidget):
 
     def look(self):
         self.back.setVisible(bool(self.request) and self.request.can_undo)
-        k = self.kriter
+        k = self.nyalette
         self.on.setVisible(k.helper.why == CRASHED)
         self.again.setVisible(k.can_build)
         self.again.setEnabled(not k.building)
@@ -504,7 +504,7 @@ class Panel(DockWidget):
     def typing(self):
         self.hint.say("")
         if self.field.toPlainText():
-            self.kriter.link.wake()
+            self.nyalette.link.wake()
 
     def press_go(self):
         if self.request.state == "working":
@@ -528,7 +528,7 @@ class Panel(DockWidget):
             self.hint.say(assistants.choose(other) or self.request.ask(self.request.turn.you))
 
     def build(self):
-        self.kriter.build()
+        self.nyalette.build()
         self.look()
 
     def to_drawing(self):

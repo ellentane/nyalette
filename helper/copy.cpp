@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What the worker may do to a hidden copy. Pixels travel in files: raw, 8 bit, red green blue alpha, row by row.
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -17,7 +17,7 @@
 #include <kis_paint_layer.h>
 #include <kundo2command.h>
 
-namespace kriter
+namespace nyalette
 {
 static bool plainColours(KisPaintDeviceSP d)
 {
@@ -79,7 +79,7 @@ static void shrink(const quint8 *in, int w, int lines, int step, quint8 *out)
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // All layers and masks of a copy, from the bottom to the top, each before what is in it. Returns a job.
@@ -87,7 +87,7 @@ extern "C" {
 //                      "fresh", "clipped"}]}
 // visible: also everything it is in. bounds: what is painted on it. plain: its pixels can be read and written.
 // fresh: it wasn't there at the start. clipped: it inherits the alpha of what lies below it.
-int kr_layers(void *start, void *copy)
+int ny_layers(void *start, void *copy)
 {
     KisImageSP s = image(start), i = image(copy);
     if (!s || !i) return 0;
@@ -122,13 +122,13 @@ int kr_layers(void *start, void *copy)
 }
 
 // Can pixels of this layer be read and written here?
-int kr_plain(void *copy, const char *id)
+int ny_plain(void *copy, const char *id)
 {
     return plainColours(device(copy, id));
 }
 
 // Writes a part of a layer, or of the finished picture if id is empty, into a file. Returns a job.
-int kr_read(void *copy, const char *id, int x, int y, int w, int h, int step, const char *file)
+int ny_read(void *copy, const char *id, int x, int y, int w, int h, int step, const char *file)
 {
     KisPaintDeviceSP d = device(copy, id);
     if (!plainColours(d) || w < 1 || h < 1 || step < 1) return 0;
@@ -157,7 +157,7 @@ int kr_read(void *copy, const char *id, int x, int y, int w, int h, int step, co
 }
 
 // Replaces a part of a layer by the pixels in a file. Returns a job.
-int kr_write(void *copy, const char *id, int x, int y, int w, int h, const char *file)
+int ny_write(void *copy, const char *id, int x, int y, int w, int h, const char *file)
 {
     KisImageSP i = image(copy);
     KisNodeSP n = *id ? node(copy, id) : KisNodeSP();
@@ -179,7 +179,7 @@ int kr_write(void *copy, const char *id, int x, int y, int w, int h, const char 
 
 // A new, empty paint layer right above another one. Without one, at the bottom of a group, or of everything if
 // that is empty, too. Its id is written to `id`, which needs 64 bytes. Returns a job.
-int kr_add(void *copy, const char *name, const char *above, const char *into, char *id)
+int ny_add(void *copy, const char *name, const char *above, const char *into, char *id)
 {
     KisImageSP i = image(copy);
     const Place place(copy, above, into);
@@ -193,7 +193,7 @@ int kr_add(void *copy, const char *name, const char *above, const char *into, ch
 }
 
 // Puts a layer somewhere else; where, is said in the same way. Returns a job.
-int kr_put(void *copy, const char *id, const char *above, const char *into)
+int ny_put(void *copy, const char *id, const char *above, const char *into)
 {
     KisImageSP i = image(copy);
     KisNodeSP n = node(copy, id);
@@ -206,7 +206,7 @@ int kr_put(void *copy, const char *id, const char *above, const char *into)
 }
 
 // Settings of a layer. No name and -1 leave them as they are. Returns a job.
-int kr_set(void *copy, const char *id, const char *name, int opacity, int visible, int locked)
+int ny_set(void *copy, const char *id, const char *name, int opacity, int visible, int locked)
 {
     KisImageSP i = image(copy);
     KisNodeSP n = node(copy, id);

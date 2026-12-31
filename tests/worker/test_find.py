@@ -10,7 +10,7 @@ import pytest
 from scipy import ndimage as ndi
 
 import scene
-from kriter_worker import find
+from nyalette_worker import find
 
 
 def paper():
@@ -395,7 +395,7 @@ def test_the_model_sees_a_bee(real_eye):
 
 LOOK = """
 import numpy as np
-from kriter_worker.find import Eye
+from nyalette_worker.find import Eye
 def used():
     lines = open("/proc/self/status").read().splitlines()
     return int(next(x for x in lines if x.startswith("VmRSS")).split()[1]) // 1024

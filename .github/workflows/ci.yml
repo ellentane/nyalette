@@ -26,9 +26,9 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            ~/.cache/kriter/tests/models
-            ~/.cache/kriter/tests/answers
-          key: models-${{ hashFiles('worker/kriter_worker/models.*', 'worker/kriter_worker/find.py', 'worker/kriter_worker/fill.py', 'uv.lock') }}
+            ~/.cache/nyalette/tests/models
+            ~/.cache/nyalette/tests/answers
+          key: models-${{ hashFiles('worker/nyalette_worker/models.*', 'worker/nyalette_worker/find.py', 'worker/nyalette_worker/fill.py', 'uv.lock') }}
           restore-keys: models-
       - name: Let the tests for privacy have a network of their own
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
@@ -38,6 +38,6 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: |
-            ~/.cache/kriter/tests/models
-            ~/.cache/kriter/tests/answers
+            ~/.cache/nyalette/tests/models
+            ~/.cache/nyalette/tests/answers
           key: ${{ steps.known.outputs.cache-primary-key }}

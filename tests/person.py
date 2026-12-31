@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""For jobs in which somebody uses Kriter: types, presses and looks."""
+"""For jobs in which somebody uses Nyalette: types, presses and looks."""
 
 import gc
 import json
@@ -13,11 +13,11 @@ from PyQt6.QtWidgets import QApplication
 
 from cases import Case, helper
 from inside import OUT, app, canvas, close, kids, look, nodes, outdated, press, state, until
-from kriter.copies import Copies, Shown, top_step
-from kriter.ontop import Still
-from kriter.partner import kriter
+from nyalette.copies import Copies, Shown, top_step
+from nyalette.ontop import Still
+from nyalette.partner import nyalette
 
-REPO = Path(os.environ["KRITER_TESTS"]).parent
+REPO = Path(os.environ["NYALETTE_TESTS"]).parent
 LEFT = Qt.MouseButton.LeftButton
 CAN = QInputDevice.Capability
 PEN = QPointingDevice(
@@ -38,7 +38,7 @@ def worker(*program):
     return lambda: ([str(REPO / ".venv/bin/python"), *program], str(REPO / "worker"))
 
 
-INSTALLED = worker("-m", "kriter_worker")
+INSTALLED = worker("-m", "nyalette_worker")
 PREPARED = worker(str(REPO / "tests/krita/worker_script.py"))  # with answers of its own, instead of a model
 
 
@@ -51,10 +51,10 @@ class Person(Case):
     """somebody who sees t.panel and the canvas"""
 
     def __init__(self, name, start=PREPARED):
-        kriter().link.start = start
-        self.squares = helper().call("kr_squares")
+        nyalette().link.start = start
+        self.squares = helper().call("ny_squares")
         super().__init__(name)
-        self.panel = next(d for d in app.dockers() if d.objectName() == "kriter")
+        self.panel = next(d for d in app.dockers() if d.objectName() == "nyalette")
         self.panel.show()
         app.activeWindow().qwindow().move(0, 0)  # or a part of it lies outside the screen
 
@@ -77,7 +77,7 @@ class Person(Case):
         yield 300
 
     def idle(self):
-        return until(lambda: self.helper.call("kr_idle", self.doc) == 1)
+        return until(lambda: self.helper.call("ny_idle", self.doc) == 1)
 
     def type(self, words, enter=True):
         QTest.mouseClick(self.panel.field.viewport(), LEFT)
@@ -198,7 +198,9 @@ class Person(Case):
         yield until(lambda: not hidden(), 5, every=100)
         self.check(not hidden(), f"{hidden()} sets of hidden copies are still there")
         yield from close(self.doc)
-        yield until(lambda: not self.kriter.busy and self.doc not in [q.doc for q in self.kriter.requests], 5)
-        yield until(lambda: self.helper.call("kr_squares") <= self.squares, 5)
-        left = self.helper.call("kr_squares") - self.squares
+        yield until(
+            lambda: not self.nyalette.busy and self.doc not in [q.doc for q in self.nyalette.requests], 5
+        )
+        yield until(lambda: self.helper.call("ny_squares") <= self.squares, 5)
+        left = self.helper.call("ny_squares") - self.squares
         self.check(left <= 0, f"{left} squares of hidden copies are still in the memory")

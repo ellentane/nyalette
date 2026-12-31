@@ -10,7 +10,7 @@ import numpy as np
 
 from cases import case, run_cases
 from inside import OUT, app, guides, kids, press, state, until
-from kriter.request import KEPT, TAKEN
+from nyalette.request import KEPT, TAKEN
 from person import Person
 
 MINE, THEIRS = [800.0, 5000.0], [[-640.0, 300.0], [2400.0, 300.0]]
@@ -20,7 +20,7 @@ TWO = ["perspective", {"points": [[-0.4, 0.25], [1.5, 0.25]]}]
 class Guided(Person):
     def add_guide(self, x, y):
         """one of your own"""
-        self.helper.call("kr_guides", self.doc, self.doc, (ctypes.c_double * 2)(x, y), 1)
+        self.helper.call("ny_guides", self.doc, self.doc, (ctypes.c_double * 2)(x, y), 1)
 
     def wobbly_line(self, name):
         """with your brush, on a new layer. Returns how far it is from straight, and by how many degrees it
@@ -124,7 +124,7 @@ def the_pen_snaps(t):
     yield from t.undo()
     yield until(lambda: t.reads()[-1] == TAKEN, 2)
     t.check(t.reads()[-1] == TAKEN, f"{t.reads()[-1]}")
-    t.check(t.helper.call("kr_snap", t.doc, 0) == 0, "the brush still snaps")
+    t.check(t.helper.call("ny_snap", t.doc, 0) == 0, "the brush still snaps")
 
 
 @case
@@ -144,7 +144,7 @@ def moved_by_you(t):
     yield 50
     app.action("KritaShape/KisToolBrush").trigger()
     yield 200
-    t.same(t.before, state(t.doc), "after the undo of Kriter's edit")
+    t.same(t.before, state(t.doc), "after the undo of Nyalette's edit")
 
 
 def run():

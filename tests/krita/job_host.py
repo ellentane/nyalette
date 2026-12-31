@@ -9,9 +9,9 @@ from PyQt6.QtCore import QRect
 from cases import case, run_cases
 from inside import kids, uid
 from krita import InfoObject, Krita, Selection
-from kriter.host import Refused
-from kriter.ontop import Reader
-from kriter_worker.drawing import KINDS, smaller
+from nyalette.host import Refused
+from nyalette.ontop import Reader
+from nyalette_worker.drawing import KINDS, smaller
 from orders import Orders
 
 
@@ -59,7 +59,7 @@ def about_the_layers(t):
 
 @case
 def without_the_helper(t):
-    """then Kriter asks Krita's own functions, and they have to say the same, whatever there is"""
+    """then Nyalette asks Krita's own functions, and they have to say the same, whatever there is"""
     d, root = t.doc, t.doc.rootNode()
     group = d.createGroupLayer("Group")
     root.addChildNode(group, d.nodeByName("Colour"))

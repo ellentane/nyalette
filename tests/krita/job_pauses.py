@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Somebody draws without a break on a page for print while Kriter works on it. Run by tests/pauses.py.
+"""Somebody draws without a break on a page for print while Nyalette works on it. Run by tests/pauses.py.
 
 Measures in every phase of an edit how long Krita stands still, and how long the pen has to wait until its
 line is in the picture.
@@ -17,8 +17,8 @@ from PyQt6.QtWidgets import QApplication
 
 from inside import OUT, Pauses, app, canvas, log, press, until
 from krita import ManagedColor
-from kriter import store
-from kriter.copies import top_step
+from nyalette import store
+from nyalette.copies import top_step
 from person import LEFT, Person
 from tablet import PEN
 
@@ -226,7 +226,7 @@ def run():
     yield 2000
     yield pen.rest()
     w.mark("only the pen")
-    log("without Kriter", phases=w.rows)
+    log("without Nyalette", phases=w.rows)
     for name in os.environ.get("ONLY", "").split() or EDITS:
         yield from edit(t, pen, name, EDITS[name])
-    log("done", squares=t.helper.call("kr_squares"))
+    log("done", squares=t.helper.call("ny_squares"))

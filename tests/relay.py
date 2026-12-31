@@ -43,8 +43,9 @@ def join(a, b):
 
 
 def for_claude(options):
-    """is it how Kriter starts it? Only the rules, the shape of answers, the model and the effort are free"""
-    from kriter_worker import claude  # not above, because bin/with-pictures has only the Python of the system
+    """is it how Nyalette starts it? Only the rules, the shape of answers, the model and effort are free"""
+    # not above, because bin/with-pictures has only the Python of the system
+    from nyalette_worker import claude
 
     free = "--system-prompt", "--json-schema", "--model", "--effort"
     try:
@@ -55,8 +56,9 @@ def for_claude(options):
 
 
 def for_agy(asked):
-    """the words, the shape and the model, if it is how Kriter starts it. Beside the canvas nothing is free"""
-    from kriter_worker import gemini
+    """the words, the shape and the model, if Nyalette starts it like this. Nothing else is free, only the
+    canvas"""
+    from nyalette_worker import gemini
 
     try:
         want, model = asked["wanted"]["overwrite"], gemini.MODEL if "--model" in asked["options"] else ""
@@ -124,7 +126,7 @@ class Relay:
             self._run("codex", *options, stdin=there, stdout=there, cwd=self.empty.name, env=self.env)
 
     def _claude(self, there, options):
-        from kriter_worker import claude
+        from nyalette_worker import claude
 
         if not for_claude(options):
             return
@@ -149,7 +151,7 @@ class Relay:
             threading.Thread(target=f, daemon=True).start()
 
     def _agy(self, there, asked):
-        from kriter_worker.gemini import Gemini
+        from nyalette_worker.gemini import Gemini
 
         if not (wanted := for_agy(asked)):
             return

@@ -2,7 +2,7 @@
 import pytest
 
 import remember
-from kriter_worker import find, models, tools
+from nyalette_worker import find, models, tools
 
 
 @pytest.fixture(scope="session")

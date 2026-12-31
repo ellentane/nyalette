@@ -10,7 +10,7 @@ from PyQt6.QtGui import QColor
 from cases import case, run_cases
 from inside import app
 from krita import ManagedColor, Selection
-from kriter.host import BRUSHES
+from nyalette.host import BRUSHES
 from orders import Orders
 
 
@@ -53,7 +53,7 @@ def like(brush, a, b):
 
 @case
 def your_brush_has_no_say(t):
-    """not even if it is the same one that Kriter draws with"""
+    """not even if it is the same one that Nyalette draws with"""
     view, canvas = t.view, t.view.canvas()
     view.setCurrentBrushPreset(app.resources("preset")[BRUSHES["soft"]])
     menu = lambda name: lambda: app.action(name).trigger()  # noqa: E731

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""After a crash the helper is off. Kriter can still add a new layer, with only Krita's own functions."""
+"""After a crash the helper is off. Nyalette can still add a new layer, with only Krita's own functions."""
 
 import ctypes
 import json
@@ -19,8 +19,8 @@ from inside import (
     uid,
     until,
 )
-from kriter import copies, helper, panel, request
-from kriter.request import KEPT, TAKEN
+from nyalette import copies, helper, panel, request
+from nyalette.request import KEPT, TAKEN
 from person import Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -50,7 +50,7 @@ def the_panel_says_why(t):
     text = t.panel.talk.invitation.text()
     t.check(text.startswith(helper.CRASHED) and text.endswith(panel.ON_TOP), text)
     t.check(t.panel.on.isVisible(), "there is no button for switching it on")
-    t.check(not t.kriter.helper.on, "it is on")
+    t.check(not t.nyalette.helper.on, "it is on")
 
 
 @case
@@ -156,7 +156,7 @@ def you_go_on_drawing(t):
 def groups_and_guides(t):
     """the new layer comes above all of yours. Krita keeps guides in a layer of its own, which stays on top"""
     t.group("Group", "Colour", "Lines", "Bee")
-    t.helper.call("kr_guides", t.doc, t.doc, (ctypes.c_double * 2)(800, 500), 1)
+    t.helper.call("ny_guides", t.doc, t.doc, (ctypes.c_double * 2)(800, 500), 1)
     yield 200
     yield from t.ready()
     yield from t.have(COPY)
@@ -187,8 +187,8 @@ def closed_in_the_middle(t):
     yield 500
     t.check(t.request.state == "working", t.request.state)
     yield from close(other)
-    yield until(lambda: not t.kriter.busy, 5)
-    t.check(not t.kriter.busy, "it still works on a drawing that isn't there")
+    yield until(lambda: not t.nyalette.busy, 5)
+    t.check(not t.nyalette.busy, "it still works on a drawing that isn't there")
     yield until(lambda: t.request and t.request.doc == t.doc, 5)
     yield from t.ask("copy the bee")
     t.click(t.panel.keep)
@@ -204,14 +204,14 @@ def zz_switched_on_again(t):
     yield from t.have(SHADE, keep=False)
     gone, _ = open_drawing(OUT / "drawing.ora")
     yield 400
-    t.check(any(x.doc == gone for x in t.kriter.requests), "Kriter doesn't know the second drawing")
-    t.kriter.timer.stop()
-    gone.close()  # and before Kriter has noticed that, you press the button
+    t.check(any(x.doc == gone for x in t.nyalette.requests), "Nyalette doesn't know the second drawing")
+    t.nyalette.timer.stop()
+    gone.close()  # and before Nyalette has noticed that, you press the button
     yield 100
     t.click(t.panel.on)
-    t.kriter.timer.start()
+    t.nyalette.timer.start()
     yield 600
-    t.check(t.kriter.helper.on and not t.panel.on.isVisible(), "it isn't on")
+    t.check(t.nyalette.helper.on and not t.panel.on.isVisible(), "it isn't on")
     t.check(t.request.state == "showing", "what is on offer is gone")
     yield from t.have(SHADE, keep=False)  # still without it, or the answers wouldn't fit the questions
     t.click(t.panel.keep)

@@ -5,7 +5,7 @@
 //
 // They look exactly like strokes of Krita, but they aren't any: Krita needs a while to begin and to end one, and
 // a painting has thousands.
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QThread>
 #include <QtConcurrent>
@@ -28,7 +28,7 @@
 #include <kis_painter.h>
 #include <kis_random_source.h>
 
-namespace kriter
+namespace nyalette
 {
 struct Point { // as it comes from Python
     double x, y, pressure, ms;
@@ -148,11 +148,11 @@ static void draw(QVector<Line> &lines, KisImageSP image, KisNodeSP layer, KisPai
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Is there a brush with this name?
-int kr_brush(const char *name)
+int ny_brush(const char *name)
 {
     return bool(yours(name));
 }
@@ -160,7 +160,7 @@ int kr_brush(const char *name)
 // Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb, or -1 for one that
 // takes paint away. sizes: of the brush for each, in pixels, at full pressure. points: x, y, pressure from 0 to 1 and
 // milliseconds of every point of all lines; counts: how many points each of the `lines` has. Returns a job.
-int kr_strokes(void *copy, const char *id, const char *name, double opacity, const int *rgb, const double *sizes,
+int ny_strokes(void *copy, const char *id, const char *name, double opacity, const int *rgb, const double *sizes,
                const double *points, const int *counts, int lines)
 {
     KisImageSP i = image(copy);

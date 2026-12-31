@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from kriter_worker.strands import strands
+from nyalette_worker.strands import strands
 
 W, H = 300, 200
 

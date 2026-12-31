@@ -13,9 +13,9 @@ import numpy as np
 from PIL import Image
 
 import scene
-from kriter_worker.drawing import KINDS, smaller
-from kriter_worker.pen import INK
-from kriter_worker.talk import Refused
+from nyalette_worker.drawing import KINDS, smaller
+from nyalette_worker.pen import INK
+from nyalette_worker.talk import Refused
 
 
 class FakeKrita:
@@ -205,7 +205,7 @@ class FakeKrita:
 
 
 class Bare(FakeKrita):
-    """a Krita without Kriter's helper: it only shows its pixels, and takes one finished layer in the end"""
+    """a Krita without Nyalette's helper: it only shows its pixels, and takes one finished layer in the end"""
 
     new = None
 

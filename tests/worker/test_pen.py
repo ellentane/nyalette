@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 import scene
-from kriter_worker.pen import darkness, follow, read, smooth
+from nyalette_worker.pen import darkness, follow, read, smooth
 
 
 def distance(line, way):

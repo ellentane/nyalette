@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "kriter.h"
+#include "nyalette.h"
 
 #include <QJsonArray>
 #include <QUuid>
@@ -13,7 +13,7 @@
 
 #include <cstring>
 
-namespace kriter
+namespace nyalette
 {
 static bool sameContent(KisTileSP a, KisTileSP b, int bytes)
 {
@@ -71,11 +71,11 @@ QVector<QRect> rectangles(const QVector<QPoint> &squares, QPoint origin)
 }
 }
 
-using namespace kriter;
+using namespace nyalette;
 
 extern "C" {
 // Do both have the same size and colours, so that an edit of one fits the other?
-int kr_fits(void *a, void *b)
+int ny_fits(void *a, void *b)
 {
     KisImageSP p = image(a), q = image(b);
     return p && q && p->bounds() == q->bounds() && *p->colorSpace() == *q->colorSpace();
@@ -83,7 +83,7 @@ int kr_fits(void *a, void *b)
 
 // Is the drawing at the same place of its animation as this copy of it? Every frame has pixels of its own. If there
 // is no other one in between, all layers look the same there, so that is as good.
-int kr_here(void *document, void *copy)
+int ny_here(void *document, void *copy)
 {
     KisImageSP d = image(document), c = image(copy);
     if (!d || !c) return 1;
@@ -97,14 +97,14 @@ int kr_here(void *document, void *copy)
 }
 
 // How many squares of pixels does all of Krita hold? If copies were not let go, this would grow.
-int kr_squares()
+int ny_squares()
 {
     return KisTileDataStore::instance()->numTilesInMemory();
 }
 
 // Which parts of which layers has an edit changed? A new layer counts from the first pixel. Returns a job.
 // Report: {"layers": {id: [[x, y, w, h], ...]}}, only those where something differs
-int kr_changed(void *start, void *work)
+int ny_changed(void *start, void *work)
 {
     KisImageSP s = image(start), w = image(work);
     if (!s || !w) return 0;

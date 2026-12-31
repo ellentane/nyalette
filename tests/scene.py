@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.interpolate import CubicSpline
 
-CACHE = Path(os.environ.get("KRITER_TEST_CACHE", Path.home() / ".cache/kriter/tests")) / "scenes"
+CACHE = Path(os.environ.get("NYALETTE_TEST_CACHE", Path.home() / ".cache/nyalette/tests")) / "scenes"
 FINE = 3  # strokes are drawn three times as large and averaged down, which gives them soft edges
 INK, WHITE = (34, 32, 40), (255, 255, 255)
 

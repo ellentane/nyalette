@@ -51,7 +51,7 @@ def run(job, tmp_path, **kw):
 @pytest.fixture(scope="session", autouse=True)
 def helper_from_here():
     """or all of this would be about an older one"""
-    if "KRITER_TEST_HELPER" not in os.environ:
+    if "NYALETTE_TEST_HELPER" not in os.environ:
         assert build.fits(sandbox.HELPER), "build the helper again first, see README.md"
 
 
@@ -65,7 +65,7 @@ def home():
 
 def test_the_panel_loads(tmp_path):
     r = run("loads", tmp_path)
-    assert r.row("panel") == {"what": "panel", "there": True, "visible": True, "title": "Kriter"}
+    assert r.row("panel") == {"what": "panel", "there": True, "visible": True, "title": "Nyalette"}
 
 
 def test_the_helper_fits_or_stays_off(tmp_path):
@@ -84,7 +84,7 @@ def test_a_crash_in_the_helper_switches_it_off(tmp_path, home):
     assert not first.ok
     r = run("helper", tmp_path, keep_home=home, env={"PART": "after"})
     assert not r.row("next start")["on"]
-    assert "Krita ended while Kriter was working in it" in r.row("next start")["why"]
+    assert "Krita ended while Nyalette was working in it" in r.row("next start")["why"]
     assert r.row("switched on") == {"what": "switched on", "on": True, "why": ""}
     r = run("helper", tmp_path, keep_home=home, env={"PART": "after"})
     assert r.row("next start")["on"], "after a normal end it has to stay on"
@@ -113,9 +113,9 @@ def shared(job):
 def after_a_crash():
     """the home of somebody whose Krita ended while the helper was at work"""
     home = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
-    state = home / ".local/share/kriter/state"
+    state = home / ".local/share/nyalette/state"
     state.mkdir(parents=True)
-    (state / "busy-9999999").write_text("kr_keep")
+    (state / "busy-9999999").write_text("ny_keep")
     yield home
     shutil.rmtree(home)
 
@@ -128,7 +128,7 @@ print("building", flush=True)
 time.sleep(1.5)
 if (out.parent / "fail").exists():
     sys.exit("no network")
-shutil.copy(out / "right.json", out / "kriter-helper.json")
+shutil.copy(out / "right.json", out / "nyalette-helper.json")
 """
 
 
@@ -136,13 +136,13 @@ shutil.copy(out / "right.json", out / "kriter-helper.json")
 def after_an_update():
     """the home of somebody whose Krita was updated, with a stand-in for what builds the helper"""
     home, was = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE)), sandbox.HELPER
-    data = home / ".local/share/kriter"
+    data = home / ".local/share/nyalette"
     (data / "source/helper").mkdir(parents=True)
     (data / "source/helper/build.py").write_text(BUILD)
     (data / "env").symlink_to(sandbox.REPO / ".venv")
     sandbox.HELPER = home / "older"
     shutil.copytree(was, sandbox.HELPER)
-    about = sandbox.HELPER / "kriter-helper.json"
+    about = sandbox.HELPER / "nyalette-helper.json"
     shutil.copy(about, sandbox.HELPER / "right.json")
     about.write_text(json.dumps(json.loads(about.read_text()) | {"krita_build": "another"}))
     yield home
@@ -295,7 +295,7 @@ def test_the_whole_way_with_codex(tmp_path, home):
 @pytest.mark.skipif(not shutil.which("claude"), reason="this computer has no claude")
 def test_the_whole_way_with_claude(tmp_path, home):
     model = FakeModel(COPY_AND_LOOK, pause=0.02)
-    settings = home / ".local/share/kriter/settings.json"
+    settings = home / ".local/share/nyalette/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"thinks_with": "claude"}))
     asks = json.dumps([["copy the bee", "keep"], ["what is it?", ""]])
@@ -323,7 +323,7 @@ def test_the_whole_way_to_a_painting(tmp_path, home, monkeypatch):
     claude = FakeModel([plan("I painted it.", ("speedpaint", house))], pause=0.02)
     call = {"call": "generate_image", "args": {"Prompt": "x", "ImageName": "x"}}
     gemini = FakeModel(lambda _: call, picture=scene.house()[0])
-    settings = home / ".local/share/kriter/settings.json"
+    settings = home / ".local/share/nyalette/settings.json"
     settings.parent.mkdir(parents=True)
     settings.write_text(json.dumps({"thinks_with": "claude"}))
     yours = tmp_path / "yours"
@@ -357,9 +357,9 @@ def test_quitting_in_the_middle(tmp_path, home, stage):
     assert r.code == 0, f"Krita ended with {r.code}\n{r.tail()}"
     changed = stage in ("saving", "keeping", "in the edit")
     assert [x["what"] for x in r.rows] == ["before"] + ["asked"] * changed, "Krita has to ask only after Keep"
-    copies = list((home / ".local/share/kriter/safety").glob("*"))
+    copies = list((home / ".local/share/nyalette/safety").glob("*"))
     assert len(copies) == (stage != "idle") and all(map(zipfile.is_zipfile, copies)), copies
-    for f in (home / ".local/share/kriter/state").glob("busy-*"):
+    for f in (home / ".local/share/nyalette/state").glob("busy-*"):
         assert f.read_text() == "", "the next Krita would think that this one crashed"
 
 
@@ -385,7 +385,7 @@ def test_trying_it_without_installing(tmp_path, monkeypatch):
     trial = importlib.import_module("try")
     for module, name in ((trial, "YOURS"), (install, "SHARE"), (install, "KRITARC")):
         monkeypatch.setattr(module, name, tmp_path / "of somebody without a krita")
-    job = {"KRITER_JOB": JOBS / "job_try.py", "KRITER_TESTS": JOBS.parent, "KRITER_OUT": "/home/out"}
+    job = {"NYALETTE_JOB": JOBS / "job_try.py", "NYALETTE_TESTS": JOBS.parent, "NYALETTE_OUT": "/home/out"}
     others = set(sandbox.CACHE.glob("try-*"))  # somebody may be trying it for real at this moment
     with Desktop() as desktop, desktop.serving(out):
         monkeypatch.setenv("XDG_RUNTIME_DIR", str(desktop.runtime))

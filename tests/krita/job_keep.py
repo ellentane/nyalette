@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Kriter's edit arrives as one step, and whatever you did meanwhile stays yours.
+"""Nyalette's edit arrives as one step, and whatever you did meanwhile stays yours.
 
-In every case Kriter changes its hidden copy, "you" change the drawing, and then the edit is previewed, kept,
-undone and done again.
+In every case Nyalette changes its hidden copy, "you" change the drawing, and then the edit is previewed,
+kept, undone and done again.
 """
 
 import time
@@ -28,9 +28,9 @@ from inside import (
     until,
 )
 from krita import Selection
-from kriter.copies import Changed, Copies, top_step
+from nyalette.copies import Changed, Copies, top_step
 
-NAME = "Kriter: test"
+NAME = "Nyalette: test"
 
 
 class Edit(Case):
@@ -48,7 +48,7 @@ class Edit(Case):
         self.copies = yield from Copies.make(self.helper, self.doc)
 
     def mine(self, name):
-        """a layer in Kriter's hidden copy"""
+        """a layer in Nyalette's hidden copy"""
         return self.node(name, self.copies.work)
 
     def keep(self):
@@ -79,7 +79,7 @@ class Edit(Case):
         return report
 
     def quiet(self):
-        return until(lambda: self.helper.call("kr_idle", self.doc))
+        return until(lambda: self.helper.call("ny_idle", self.doc))
 
     def fresh(self, was, when):
         """Krita put only the changed parts of the picture together again. Were these all of them?"""
@@ -130,10 +130,10 @@ def everything_in_one_undo(t):
     t.mine("Colour").setName("Paint")
     t.mine("Paint").setOpacity(153)
     t.mine("Lines").setLocked(True)
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     wanted = state(work)
     report = yield from t.keep()
-    t.same(wanted, t.after, "not what Kriter had made", but=("active", "picture"))
+    t.same(wanted, t.after, "not what Nyalette had made", but=("active", "picture"))
     t.check(t.before["active"] == t.after["active"], "your active layer changed")
     names = [n.name() for n in kids(t.doc.rootNode())]
     t.check(names == ["Paper", "Bee", "Paint", "Shadows", "Lines"], f"wrong order: {names}")
@@ -183,7 +183,7 @@ def your_active_layer_is_moved(t):
     t.doc.setActiveNode(t.node("Bee"))
     yield 100
     yield from t.begin()
-    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     yield from t.keep()
     t.check(t.before["active"] == t.after["active"] == uid(t.node("Bee")), "your active layer changed")
 
@@ -203,7 +203,7 @@ def new_layer_beside_a_moved_one(t):
     work = t.copies.work
     new = work.createNode("Copy", "paintlayer")
     work.rootNode().addChildNode(new, t.mine("Paper"))
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     yield from t.keep()
     t.check(tree(t.doc) == ["Paper", "Bee", "Copy", "Colour", "Lines"], f"wrong order: {tree(t.doc)}")
 
@@ -218,9 +218,9 @@ def into_and_out_of_a_group(t):
     yield 300
     yield from t.begin()
     work = t.copies.work
-    yield t.helper.start("kr_put", work, uid(t.mine("Bee")), uid(t.mine("Below")), "")
-    yield t.helper.start("kr_put", work, uid(t.mine("Inside")), uid(t.mine("Paper")), "")
-    yield t.helper.start("kr_put", work, uid(t.mine("Lines")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", work, uid(t.mine("Bee")), uid(t.mine("Below")), "")
+    yield t.helper.start("ny_put", work, uid(t.mine("Inside")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", work, uid(t.mine("Lines")), uid(t.mine("Paper")), "")
     root.removeChildNode(t.node("Lines"))  # you put it somewhere else at the same time
     yield from t.keep()
     want = ["Paper", "Inside", "Colour", ["Group", "Below", "Bee"]]
@@ -235,7 +235,7 @@ def you_moved_the_same_layer(t):
     root.addChildNode(group, t.node("Colour"))
     yield 300
     yield from t.begin()
-    yield t.helper.start("kr_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
+    yield t.helper.start("ny_put", t.copies.work, uid(t.mine("Bee")), uid(t.mine("Paper")), "")
     bee = t.node("Bee")
     root.removeChildNode(bee)
     group.addChildNode(bee, None)
@@ -334,9 +334,9 @@ def you_press_esc(t):
     t.doc.refreshProjection()
     yield t.quiet()
     before = state(t.doc)
-    job = t.helper.start("kr_keep", t.doc, t.copies.start, t.copies.work, NAME, "")
+    job = t.helper.start("ny_keep", t.doc, t.copies.start, t.copies.work, NAME, "")
     QTest.keyClick(canvas(), Qt.Key.Key_Escape)
-    t.check(t.helper.library.kr_job(job.number) == 0, "it was over before Esc, so the test is wrong")
+    t.check(t.helper.library.ny_job(job.number) == 0, "it was over before Esc, so the test is wrong")
     t.check((yield job), "it was stopped")
     yield t.quiet()
     t.check(pixels(t.node("Bee"), QRect(0, 600, 1600, 600)) == [0xFF2040C0] * 960000, "a part is missing")
@@ -419,10 +419,10 @@ def groups_masks_vectors(t):
     report = yield from t.keep()
     kept = untouched(t)
     press("edit_undo")
-    yield until(lambda: t.helper.call("kr_idle", doc))
-    t.same(untouched(t), kept, "something that Kriter never touched changed")
+    yield until(lambda: t.helper.call("ny_idle", doc))
+    t.same(untouched(t), kept, "something that Nyalette never touched changed")
     press("edit_redo")
-    yield until(lambda: t.helper.call("kr_idle", doc))
+    yield until(lambda: t.helper.call("ny_idle", doc))
     t.check(t.before["selection"] == t.after["selection"] == [300, 300, 250, 250], "your selection changed")
     names = [n.name() for n in kids(t.node("Group"))]
     t.check(sorted(names) == ["Below", "Blur", "Inside", "Shadows"], f"{names}")
@@ -443,7 +443,7 @@ def canvas_resized_meanwhile(t):
     for what in (t.copies.show(), t.copies.keep(NAME)):
         try:
             yield from what
-            t.problems.append("Kriter changed a drawing of another size")
+            t.problems.append("Nyalette changed a drawing of another size")
         except Changed:
             pass
     t.same(before, state(t.doc), "the drawing changed")
@@ -460,7 +460,7 @@ def nothing_changed(t):
 
 
 def untouched(t):
-    """the layers and masks that Kriter had no business with, with all their pixels"""
+    """the layers and masks that Nyalette had no business with, with all their pixels"""
     whole = (0, 0, t.doc.width(), t.doc.height())
     rows = {}
     for n in nodes(t.doc.rootNode()):
@@ -496,14 +496,14 @@ def the_history_while_you_draw(t):
         top, late = None, time.monotonic() + 0.3
         while top is None and time.monotonic() < late:
             top = top_step(t.helper, doc)
-            t.helper.call("kr_step", doc, top or "")
+            t.helper.call("ny_step", doc, top or "")
             known.add(top)
             asked += 1
         yield 1
     t.notes["asked"], t.notes["steps"] = asked, len(known)
     t.check(None in known and len(known) > 20, f"only {len(known)} steps, that proves nothing")
-    yield until(lambda: t.helper.call("kr_idle", doc))
-    t.check(t.helper.call("kr_step", doc, top_step(t.helper, doc)) == 2, "the topmost step isn't on top")
+    yield until(lambda: t.helper.call("ny_idle", doc))
+    t.check(t.helper.call("ny_step", doc, top_step(t.helper, doc)) == 2, "the topmost step isn't on top")
     app.writeSetting("", "undoStackLimit", "200")
     yield from close(doc)
     yield from t.begin()  # what end() closes

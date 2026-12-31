@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Kriter can still do without its helper: add a new layer on top of all others.
+"""What Nyalette can still do without its helper: add a new layer on top of all others.
 
 The helper is missing if it doesn't fit this Krita, or if Krita ended while it was at work. So here as little
 as possible happens in Krita, and only with Krita's own Python functions. It copies the drawing once, to read
@@ -135,9 +135,9 @@ class OnTop(Request):
     over_canvas = False
     can_undo = False  # nobody can tell which step Ctrl+Z would take back
 
-    def __init__(self, kriter, doc):
-        super().__init__(kriter, doc)
-        self.why = kriter.helper.why
+    def __init__(self, nyalette, doc):
+        super().__init__(nyalette, doc)
+        self.why = nyalette.helper.why
         self.size = None  # of the drawing when you asked, and its colours
 
     @property

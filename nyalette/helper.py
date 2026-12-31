@@ -17,58 +17,58 @@ from krita import Document
 
 from .elf import build_number, checksum
 
-DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "kriter"
+DATA = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "nyalette"
 FOLDER, STATE = DATA / "helper", DATA / "state"
 
-MISSING = "Kriter's helper isn't installed. Without it Kriter can only add new layers."
+MISSING = "Nyalette's helper isn't installed. Without it Nyalette can only add new layers."
 UPDATED = (
-    "Krita was updated, and Kriter's helper has to be built again to fit. "
-    "Until then Kriter can only add new layers."
+    "Krita was updated, and Nyalette's helper has to be built again to fit. "
+    "Until then Nyalette can only add new layers."
 )
 CRASHED = (
-    "Last time, Krita ended while Kriter was working in it. "
-    "To be safe, Kriter only adds new layers until you switch its helper on again."
+    "Last time, Krita ended while Nyalette was working in it. "
+    "To be safe, Nyalette only adds new layers until you switch its helper on again."
 )
 
 DOC, ID, NAME = c_void_p, c_char_p, c_char_p
 INTS, NUMBERS = POINTER(c_int), POINTER(c_double)
 FUNCTIONS = {
-    "kr_ready": [],
-    "kr_job": [c_int],
-    "kr_report": [c_int, c_char_p, c_int],
-    "kr_idle": [DOC],
-    "kr_settle": [DOC, c_int],
-    "kr_lock": [DOC],
-    "kr_unlock": [DOC],
-    "kr_fits": [DOC, DOC],
-    "kr_here": [DOC, DOC],
-    "kr_squares": [],
-    "kr_changed": [DOC, DOC],
-    "kr_keep": [DOC, DOC, DOC, NAME, ID],
-    "kr_top": [DOC, c_char_p, c_int],
-    "kr_step": [DOC, NAME],
-    "kr_active": [DOC, c_char_p, c_int],
-    "kr_layers": [DOC, DOC],
-    "kr_plain": [DOC, ID],
-    "kr_read": [DOC, ID, c_int, c_int, c_int, c_int, c_int, NAME],
-    "kr_write": [DOC, ID, c_int, c_int, c_int, c_int, NAME],
-    "kr_add": [DOC, NAME, ID, ID, c_char_p],
-    "kr_put": [DOC, ID, ID, ID],
-    "kr_set": [DOC, ID, NAME, c_int, c_int, c_int],
-    "kr_brush": [NAME],
-    "kr_strokes": [DOC, ID, NAME, c_double, INTS, NUMBERS, NUMBERS, INTS, c_int],
-    "kr_guides": [DOC, DOC, NUMBERS, c_int],
-    "kr_guided": [DOC, NUMBERS, c_int],
-    "kr_snap": [DOC, c_int],
-    "kr_save": [DOC, NAME],
-    "kr_saved": [DOC, c_char_p, c_int],
-    "kr_watch": [DOC],
-    "kr_updates": [DOC],
-    "kr_compare": [DOC, DOC, DOC, c_int],
-    "kr_show": [DOC, c_int],
-    "kr_shown": [DOC],
-    "kr_veil": [DOC, c_int],
-    "kr_hide": [DOC],
+    "ny_ready": [],
+    "ny_job": [c_int],
+    "ny_report": [c_int, c_char_p, c_int],
+    "ny_idle": [DOC],
+    "ny_settle": [DOC, c_int],
+    "ny_lock": [DOC],
+    "ny_unlock": [DOC],
+    "ny_fits": [DOC, DOC],
+    "ny_here": [DOC, DOC],
+    "ny_squares": [],
+    "ny_changed": [DOC, DOC],
+    "ny_keep": [DOC, DOC, DOC, NAME, ID],
+    "ny_top": [DOC, c_char_p, c_int],
+    "ny_step": [DOC, NAME],
+    "ny_active": [DOC, c_char_p, c_int],
+    "ny_layers": [DOC, DOC],
+    "ny_plain": [DOC, ID],
+    "ny_read": [DOC, ID, c_int, c_int, c_int, c_int, c_int, NAME],
+    "ny_write": [DOC, ID, c_int, c_int, c_int, c_int, NAME],
+    "ny_add": [DOC, NAME, ID, ID, c_char_p],
+    "ny_put": [DOC, ID, ID, ID],
+    "ny_set": [DOC, ID, NAME, c_int, c_int, c_int],
+    "ny_brush": [NAME],
+    "ny_strokes": [DOC, ID, NAME, c_double, INTS, NUMBERS, NUMBERS, INTS, c_int],
+    "ny_guides": [DOC, DOC, NUMBERS, c_int],
+    "ny_guided": [DOC, NUMBERS, c_int],
+    "ny_snap": [DOC, c_int],
+    "ny_save": [DOC, NAME],
+    "ny_saved": [DOC, c_char_p, c_int],
+    "ny_watch": [DOC],
+    "ny_updates": [DOC],
+    "ny_compare": [DOC, DOC, DOC, c_int],
+    "ny_show": [DOC, c_int],
+    "ny_shown": [DOC],
+    "ny_veil": [DOC, c_int],
+    "ny_hide": [DOC],
 }
 
 
@@ -91,7 +91,7 @@ class Job:
 
     def done(self):
         if self.result is None:
-            state = self.helper.library.kr_job(self.number)
+            state = self.helper.library.ny_job(self.number)
             if state:
                 self.result = state == 1
                 self.helper.jobs.discard(self)
@@ -102,7 +102,7 @@ class Job:
         size = 1 << 16
         while True:
             text = ctypes.create_string_buffer(size)
-            needed = self.helper.library.kr_report(self.number, text, size) + 1
+            needed = self.helper.library.ny_report(self.number, text, size) + 1
             if needed <= size:
                 return json.loads(text.value or b"{}")
             size = needed
@@ -176,7 +176,7 @@ class Helper:
 
     def _load(self):
         try:
-            about = json.loads((self.folder / "kriter-helper.json").read_text())
+            about = json.loads((self.folder / "nyalette-helper.json").read_text())
         except (OSError, ValueError):
             self.why = MISSING
             return
@@ -186,17 +186,17 @@ class Helper:
             self.why = UPDATED
             return
         try:
-            file = self.folder / "kriter-helper.so"
+            file = self.folder / "nyalette-helper.so"
             if checksum(file) != about.get("sha256"):
                 raise OSError("the file is damaged")
             library = ctypes.CDLL(str(file))
             for name, arguments in FUNCTIONS.items():
                 getattr(library, name).argtypes = arguments
         except (OSError, AttributeError) as e:  # a function is missing on one of the two sides
-            print(f"Kriter's helper doesn't load: {e}", file=sys.stderr)
+            print(f"Nyalette's helper doesn't load: {e}", file=sys.stderr)
             self.why = UPDATED
             return
-        library.kr_ready()
+        library.ny_ready()
         self.library = library
         self.file = os.open(self.state / f"busy-{os.getpid()}", os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
 

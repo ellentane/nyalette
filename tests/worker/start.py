@@ -5,8 +5,8 @@ import numpy as np
 
 import scene
 from fake_krita import FakeKrita
-from kriter_worker.drawing import Drawing
-from kriter_worker.tools import Tools
+from nyalette_worker.drawing import Drawing
+from nyalette_worker.tools import Tools
 
 BEE = [0.672, 0.165, 0.79, 0.325]
 FLOWER = [0.21, 0.11, 0.565, 0.905]

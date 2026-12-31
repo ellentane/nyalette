@@ -1,5 +1,5 @@
 #!/bin/sh
-# uv where there is no network: Kriter's own Python is the one that these tests run with
+# uv where there is no network: Nyalette's own Python is the one that these tests run with
 echo "uv $*" >> "$HOME/uv.txt"
 [ "$BROKEN" != uv ] || { echo "error: no network"; exit 1; }
 [ "$*" = "sync --frozen --no-dev" ] && [ -f uv.lock ] && [ -n "$UV_PYTHON_INSTALL_DIR" ] || exit 2

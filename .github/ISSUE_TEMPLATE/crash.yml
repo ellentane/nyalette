@@ -13,7 +13,7 @@ body:
     attributes:
       label: What did it say?
       description: >
-        The text in the panel or in the terminal. After a crash also the end of `~/.local/share/kriter/log/worker.txt`
+        The text in the panel or in the terminal. After a crash also the end of `~/.local/share/nyalette/log/worker.txt`
         and what `coredumpctl info krita` says. Read it first: your words and names of files can be in there.
       render: text
   - type: input
@@ -26,7 +26,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Version of Kriter
+      label: Version of Nyalette
       placeholder: 1.1.0
     validations:
       required: true

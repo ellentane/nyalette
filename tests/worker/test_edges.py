@@ -8,9 +8,9 @@ from scipy import ndimage as ndi
 from start import start
 
 import scene
-from kriter_worker.edges import exact
-from kriter_worker.find import wider
-from kriter_worker.recolour import NewColour
+from nyalette_worker.edges import exact
+from nyalette_worker.find import wider
+from nyalette_worker.recolour import NewColour
 
 WHITE, CREAM = (255, 255, 255), (250, 232, 190)
 BALL, LEAF, PAPER = [0.262, 0.265, 0.578, 0.685], [0.655, 0.535, 0.865, 0.765], [0, 0, 1, 1]
