@@ -119,11 +119,12 @@ def test_the_hand_takes_the_nearest_one_next():
 
 
 def test_the_hand_rather_goes_on_than_back():
-    """strokes in all directions that are the same on every computer. In one plain colour all strokes are equally
-    good, and which of them get planned depends on how a processor rounds"""
+    """These strokes are the same on every computer. In one plain colour all strokes are equally good, so
+    which of them get planned depends on how a processor rounds"""
     chance = np.random.default_rng(1)
-    at, turn = chance.uniform(0, 300, (400, 2)), chance.uniform(0, 2 * np.pi, 400)
-    strokes = [(np.array([p, p + (12 * np.cos(t), 12 * np.sin(t))]), RED) for p, t in zip(at, turn, strict=True)]
+    begins, turned = chance.uniform(0, 300, (400, 2)), chance.uniform(0, 2 * np.pi, 400)
+    ends = begins + 12 * np.column_stack([np.cos(turned), np.sin(turned)])
+    strokes = [(line, RED) for line in np.stack([begins, ends], axis=1)]
     ways = [line[-1] - line[0] for line, _ in in_order(strokes, np.zeros(2))]
     same = [a @ b > 0 for a, b in itertools.pairwise(ways)]
     assert len(ways) == len(strokes)
