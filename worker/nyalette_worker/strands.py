@@ -14,6 +14,8 @@ CORNER = 6  # and those that tell where it turns
 MOST = 400  # nobody draws every hair
 WAYS = np.arange(-8, 8.1, 0.5)  # how far to look on both sides of a line, to see how wide it is,
 ASIDE = 2  # and how far off its middle can be, if one side is darker than the other
+EVEN = 3  # no pen gets wider and narrower faster than in so many pixels
+VALLEY = 1.7  # between two lines there is so much less that looks like one
 
 
 def strands(mask, shortest, sharp=180, most=MOST, check=lambda: None):
@@ -51,6 +53,25 @@ def ridges(light, sizes):
         half, root = (xx + yy) / 2, np.hypot((xx - yy) / 2, xy)
         best = np.maximum(best, half + root - 1.5 * np.abs(half - root))
     return best
+
+
+def between(much, far):
+    """where something that looks a little like a line is only the gap between two real ones, that are no more
+    than so many pixels away on both sides"""
+    h, w = much.shape
+    pad, gap = np.pad(much, far), np.zeros((h, w), bool)
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        sides = [
+            np.maximum.reduce(
+                [
+                    pad[far + s * k * dy : far + s * k * dy + h, far + s * k * dx : far + s * k * dx + w]
+                    for k in range(1, far + 1)
+                ]
+            )
+            for s in (-1, 1)
+        ]
+        gap |= np.minimum(*sides) > VALLEY * much
+    return gap
 
 
 def traced(much, weak, strong):
@@ -105,6 +126,21 @@ def measured(light, line):
     found, left = beside(light, line)
     (off,), (wide,), (dark,) = across(np.median(found, 0)[None])
     return line + off * left, float(wide), float(dark)
+
+
+def widths(light, line):
+    """the same for every point of a line: where its darkest place is, how wide it is there, and how much
+    darker. It gets as smooth as somebody draws who doesn't hesitate"""
+    found, left = beside(light, line)
+    off, wide, dark = across(ndi.gaussian_filter1d(found, EVEN, axis=0, mode="nearest"))
+    line, ends = line + off[:, None] * left, min(len(line) // 4, 2 * EVEN)
+    even = ndi.gaussian_filter1d(line, EVEN, axis=0, mode="nearest")
+    for k in range(ends):  # but it begins and ends where it did
+        for at in (k, -1 - k):
+            even[at] += (1 - k / ends) * (line[at] - even[at])
+    usual = np.median(wide)  # where another line crosses it, it only seems wider
+    wide = ndi.median_filter(wide.clip(0.5 * usual, 1.4 * usual), 4 * EVEN + 1, mode="nearest")
+    return even, ndi.gaussian_filter1d(wide, 2 * EVEN, mode="nearest"), dark
 
 
 def thin(mask):

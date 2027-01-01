@@ -237,6 +237,7 @@ class Painter:
 
     def __init__(self, drawing, layer, guide, scene, seed=None):
         self.d, self.layer, self.scene = drawing, layer, scene
+        self.layers = [layer]  # all that belong to the painting
         self.things = [t for t in scene.things if not t.bare]
         self.guide, self.bare, self.thin = Image.fromarray(guide), None, None
         self.chance = np.random.default_rng(int(guide[::16, ::16].sum()) if seed is None else seed)
@@ -257,6 +258,7 @@ class Painter:
         self.held = 1.0  # how much contrast there may be by now
         self.closely = False  # whether small brushes will finish what people look at
         self.waits = None  # the thing whose light comes last
+        self.lead = None  # the colour of the pencil. If there is none, it depends on the canvas
         self.there = drawing.brushes()
 
     def paint(self, finish="detailed"):
@@ -534,7 +536,7 @@ class Painter:
         """what goes where, with a pencil: the outline of the main thing, what is in it, and then the rest"""
         size, side = np.array([self.d.w, self.d.h]), self.side
         paper = seen(bytes_of(self.look(step=max(1, self.d.w // 60)).mean((0, 1))))[0]
-        ink = np.float32([48, 38, 44] if paper > 38 else [196, 180, 170])
+        ink = np.float32(self.lead or ([48, 38, 44] if paper > 38 else [196, 180, 170]))
         at = size / 2
         for lines in things.lines(np.asarray(self.guide), self.scene):
             left = [line * size for line in lines]

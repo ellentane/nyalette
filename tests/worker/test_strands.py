@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Something thin becomes the lines that somebody would draw it with."""
 
+import itertools
 import math
 
 import numpy as np
 import pytest
 from PIL import Image, ImageDraw
+from scipy import ndimage as ndi
 
-from nyalette_worker.strands import measured, ridges, strands, traced
+from nyalette_worker.strands import between, measured, ridges, strands, traced, widths
 
 W, H = 300, 200
 
@@ -120,6 +122,24 @@ def test_it_is_found_from_beside_it(aside, turned):
     assert wide == pytest.approx(2, abs=0.7) and darker == pytest.approx(60 - 25, abs=10)
 
 
+def test_a_pen_that_is_pressed_more_and_less():
+    x = np.linspace(20, 280, 40)
+    parts = [([(a, 60), (b, 60)], 1.2 + 3 * (a - 20) / 260, 25) for a, b in itertools.pairwise(x)]
+    picture = light(*parts)
+    line = np.column_stack([np.arange(24, 276), np.full(252, 59.5)])
+    line, wide, darker = widths(picture, line)
+    assert np.abs(line[:, 1] - 59.5).max() < 0.6
+    assert np.abs(wide - (1.2 + 3 * (line[:, 0] - 20) / 260))[60:-40].max() < 0.6
+    assert wide[:20].max() < 0.6 * wide[-40:].min()
+    assert darker.min() > 40
+
+
+def test_lines_close_together_are_not_one_wide_line():
+    rows = [([(20, y), (280, y)], 2, 25) for y in (90, 95, 100, 105, 110)]
+    _, wide, _ = widths(light(*rows), np.column_stack([np.arange(24, 276), np.full(252, 99.5)]))
+    assert np.abs(wide - 2).max() < 0.7
+
+
 def test_an_edge_is_no_line():
     picture = light(below=30)
     for sign in (1, -1):
@@ -133,3 +153,28 @@ def test_a_faint_line_goes_on_if_it_is_clear_somewhere():
     (line,) = strands(traced(ridges(fading, (1.6, 2.6)), 1.4, 5.4), 60)
     assert np.ptp(line[:, 0]) > 240
     assert not strands(traced(ridges(90 + (clear - 90) * 0.12, (1.6, 2.6)), 1.4, 5.4), 60)
+
+
+def upright(*lines):
+    """how light a picture is that has lines from top to bottom. For each: where, how wide and how light"""
+    light, k = np.full((H, W * 8), 96.0), 8
+    for x, wide, tone in lines:
+        light[:, round((x - wide / 2) * k) : round((x + wide / 2) * k)] = tone
+    return ndi.gaussian_filter(light.reshape(H, W, k).mean(2), 0.5)
+
+
+@pytest.mark.parametrize("apart", (6, 8, 10))
+def test_what_lies_between_two_lines_is_none(apart):
+    """a lock of hair that is darker than what is behind it, with a line on each side"""
+    sides = 150 - apart / 2, 150 + apart / 2
+    much = ridges(upright((150, apart, 74), *((x, 2, 24) for x in sides)), (0.7, 1, 1.6, 2.4))
+    much[between(much, 5 + apart // 10)] = 0
+    found = strands(traced(much, 2.2, 3.4), 9)
+    assert len(found) == 2
+    for line, x in zip(sorted(found, key=lambda line: line[0, 0]), sides, strict=True):
+        assert np.abs(line[8:-8, 0] + 0.5 - x).max() < 0.8 and len(line) > H - 10
+
+
+def test_a_fine_line_beside_a_strong_one_stays():
+    much = ridges(upright((100, 2.5, 20), (105, 1.5, 80)), (0.7, 1, 1.6, 2.4))
+    assert not between(much, 6)[:, 105].any() and not between(much, 6)[:, 100].any()
