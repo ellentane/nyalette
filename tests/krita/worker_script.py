@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parents[1]))
 
 import scene
 from nyalette_worker.ask import Partner
+from nyalette_worker.film import Shelf
 from nyalette_worker.find import Eye
 from nyalette_worker.pictures import Pictures, fitting
 from nyalette_worker.talk import Krita, Unable
@@ -85,5 +86,6 @@ def ask(krita, message):
 
 
 brain = Brain(answer, pause=0.01)
-partner = Partner(brain, Eye(), Imagined())
-Krita().serve({"ask": ask})
+films = Shelf()
+partner = Partner(brain, Eye(), Imagined(), films)
+Krita().serve({"ask": ask}, beside=films.jobs)

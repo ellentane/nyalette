@@ -47,7 +47,7 @@ MEANWHILE = {  # what you did while Nyalette was working, and what became of its
     "moved": "You moved {names}, so what Nyalette did there is left out.",
     "yours": "What you have changed about {names} stays.",
 }
-UNDECIDED = "not decided yet"
+UNDECIDED, KEPT_IT = "not decided yet", "they kept it"
 OPEN = "Waiting until you have finished what is open, like a move or a filter"
 FRAME = "Waiting until you are back in frame {n} of your animation"
 
@@ -80,6 +80,17 @@ class Turn:
     instead: str = ""  # who else could think about it, if the one who should have can't at the moment
 
 
+@dataclass
+class Film:
+    """how a painting came about. The worker has the pictures"""
+
+    title: str  # what the painting is called
+    key: str  # what the worker knows it by
+    step: str = ""  # the undo step that brought the painting into the drawing,
+    layer: object = None  # or its layer, without the helper
+    where: int = BELOW  # that step was when somebody last could tell
+
+
 class Request(QObject):
     changed = pyqtSignal()  # there is something new to see: a step, words, another state
     over_canvas = True  # that is where you see the result
@@ -97,6 +108,7 @@ class Request(QObject):
         # the last edit you kept: its undo step, or the id of its layer without the helper, and the turn of it
         self.kept, self.layer, self.kept_in = "", None, None
         self.where = BELOW  # that step was when somebody last could tell
+        self.filming = self.filmed = None  # the Film of what you see, and that of the last painting you kept
         self.kept_note, self.snaps = KEPT, False  # snaps: with it your brush began to snap to guides
 
     @property
@@ -200,8 +212,23 @@ class Request(QObject):
         """is the edit you have kept the step that Ctrl+Z would take back?"""
         return self.state == "idle" and bool(self.kept) and self._look_for_it() == TOPMOST
 
+    @property
+    def film(self):
+        """the one of the last painting, if you have kept that, it is still there and nothing is open"""
+        film = self.filmed
+        if not film or self.state != "idle" or film.key != self.nyalette.film:
+            return None
+        if film.layer:
+            return film if self.doc.nodeByUniqueID(film.layer) else None
+        film.where = self._where(film.step, film.where)
+        if film.where == LOST:  # you have taken it back and then done something else
+            self.nyalette.forget(film)
+        return film if film.where in (BELOW, TOPMOST) else None
+
     def closed(self):
         """the drawing isn't there any more"""
+        for film in (self.filming, self.filmed):
+            self.nyalette.forget(film)
         if self.state != "idle":
             self.nyalette.free(self, stop=True)
             self._over()
@@ -247,17 +274,19 @@ class Request(QObject):
         return None if where == LOST else where != TAKEN_BACK
 
     def _look_for_it(self):
-        now = self.helper.call("ny_step", self.doc, self.kept)
-        if now != UNKNOWN:  # somebody can only tell while you aren't drawing
-            self.where = now
+        self.where = self._where(self.kept, self.where)
         return self.where
+
+    def _where(self, step, before):
+        now = self.helper.call("ny_step", self.doc, step)
+        return before if now == UNKNOWN else now  # somebody can only tell while you aren't drawing
 
     def _now_reads(self, turn, note):
         """what you have done since with an edit that you kept. False if that is known already"""
         if note == turn.note:
             return False
         turn.note = note
-        self._came_to(turn, "they took it back" if note == TAKEN else "they kept it")
+        self._came_to(turn, "they took it back" if note == TAKEN else KEPT_IT)
         self.changed.emit()
         return True
 
@@ -318,11 +347,18 @@ class Request(QObject):
         self._goes_on()
         before = [{"you": t.you, "nyalette": t.words, "became": t.became} for t in self.turns[:-1] if t.words]
         self.end = None
+        if change and self.filming:
+            more["film"] = self.filming.key  # it goes on with that one
         self.nyalette.ask(self, words=words, change=change, before=before[-REMEMBERED:], **more)
         yield Until(lambda: self.end, FOREVER)
         self.nyalette.free(self)
         if self.end["what"] == "done":
             self.turn.words, self.turn.hints = self.end["message"], self.end["notes"]
+            if film := self.end.get("film"):
+                self.filming, self.nyalette.film = Film(**film), film["key"]
+            elif self.end["edit"]:
+                self.nyalette.forget(self.filming)
+                self.filming = None
             if self.end["edit"]:
                 yield from self._offer()
                 return
@@ -423,7 +459,7 @@ class Request(QObject):
             key = action.shortcut().toString() if action else ""
             said.append(SNAPS.format(how=key or f"its option {Krita.krita_i18n('Snap to Assistants')!r}"))
         self.kept_note = " ".join([*(said or [NOTHING]), unsaved]).strip()
-        self._over(self.kept_note, "they kept it")
+        self._over(self.kept_note, KEPT_IT)
 
     def _undo(self):
         yield idle(self.helper, self.doc)  # Krita would drop it without a word
@@ -440,6 +476,12 @@ class Request(QObject):
         self.host = self.shown = self.copies = None
         self.turn.note = note
         self.turn.steps = [s for s in self.turn.steps if s.done]
+        if self.filming and became == KEPT_IT:
+            self.filming.step, self.filming.layer = self.kept, self.layer
+            self.filmed = self.filming
+        elif self.filming:
+            self.nyalette.forget(self.filming)
+        self.filming = None
         for t in self.edit:
             if t.became == UNDECIDED:
                 self._came_to(t, became)

@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What you see and what you press: the Request of the drawing in front, in Krita's own colours."""
 
+import re
+import shutil
 import time
+from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import (
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -40,6 +44,8 @@ ASK, CHANGE = "Ask Nyalette for a change", "What should be different?"
 HUSH = "This drawing is private"
 AGAIN, BUILDING = "Build it again", "Building it…"
 INSTEAD = "Ask {} instead"
+FILM, SAVING = "Save the film", "Saving the film…"
+MOVING, VIDEO = "Moving picture (*.webp)", "Video (*.mp4)"
 FROM_NOW = "The same question. It also gets the next ones, until you change that in the menu"
 SAFE = " The menu below has safety copies of your drawings."
 
@@ -319,8 +325,15 @@ class Panel(DockWidget):
         row.addWidget(self.was)
         rows.addWidget(self.choice)
 
+        self.after = QWidget()
+        row = QHBoxLayout(self.after)
+        row.setContentsMargins(0, 0, 0, 0)
         self.back = self.button("Take it back", "The same as Ctrl+Z", lambda: self.request.undo())
-        rows.addWidget(self.back, 0, Qt.AlignmentFlag.AlignLeft)
+        self.film = self.button(FILM, "How it was painted, to show somebody", self.ask_where)
+        for x in (self.back, self.film):
+            row.addWidget(x)
+        row.addStretch(1)
+        rows.addWidget(self.after)
         self.on = self.button("Switch it on again", "", lambda: self.nyalette.switch_on())
         self.again = self.button(AGAIN, "", self.build)
         self.instead = self.button("", FROM_NOW, self.ask_instead)
@@ -483,8 +496,13 @@ class Panel(DockWidget):
         return f"{why}{safe}\n\n{rest}" if why else rest
 
     def look(self):
-        self.back.setVisible(bool(self.request) and self.request.can_undo)
-        k = self.nyalette
+        k, r = self.nyalette, self.request
+        back, film = bool(r) and r.can_undo, bool(r and r.film)
+        self.back.setVisible(back)
+        self.film.setVisible(film)
+        self.after.setVisible(back or film)
+        self.film.setEnabled(not k.saving)
+        self.film.setText(SAVING if k.saving else FILM)
         self.on.setVisible(k.helper.why == CRASHED)
         self.again.setVisible(k.can_build)
         self.again.setEnabled(not k.building)
@@ -492,7 +510,7 @@ class Panel(DockWidget):
         other = self.other()
         self.instead.setText(INSTEAD.format(assistants.NAMES.get(other)))
         self.instead.setVisible(bool(other))
-        self.news.say(k.news)
+        self.news.say(k.news or k.about_film.get(r) or k.about_film.get(None, ""))
 
     def other(self):
         """who could think about what you have asked last, if the one who should have can't at the moment"""
@@ -526,6 +544,27 @@ class Panel(DockWidget):
     def ask_instead(self):
         if other := self.other():
             self.hint.say(assistants.choose(other) or self.request.ask(self.request.turn.you))
+
+    def ask_where(self):
+        """the film becomes a file where you want to have it"""
+        request, film = self.request, self.request.film
+        if not film:  # you have taken the painting back at this moment
+            return
+        self.where = d = QFileDialog(self, FILM)
+        d.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        d.setNameFilters([MOVING, VIDEO] if shutil.which("ffmpeg", path=assistants.path()) else [MOVING])
+        d.setDefaultSuffix("webp")
+        d.filterSelected.connect(lambda kind: d.setDefaultSuffix("mp4" if kind == VIDEO else "webp"))
+        file = request.doc.fileName()
+        films = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
+        d.setDirectory(str(Path(file).parent) if file else films)
+        d.selectFile(re.sub(r'[/\\:*?"<>|]', " ", film.title).strip() + ".webp")
+        d.fileSelected.connect(lambda file: self.save_film(request, film, file))
+        d.open()
+
+    def save_film(self, request, film, file):
+        self.nyalette.save_film(request, film, file)
+        self.look()
 
     def build(self):
         self.nyalette.build()

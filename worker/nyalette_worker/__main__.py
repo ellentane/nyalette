@@ -9,6 +9,7 @@ import traceback
 from .ask import Partner
 from .claude import Claude
 from .codex import Codex
+from .film import Shelf
 from .find import Eye
 from .pictures import Pictures
 from .talk import Krita, Sorry, Stopped
@@ -26,14 +27,14 @@ def warm_up(*open_them):
 
 
 def ask(krita, message):
-    Partner(assistants[message.get("thinks_with") or "codex"], eye, pictures).ask(krita, message)
+    Partner(assistants[message.get("thinks_with") or "codex"], eye, pictures, films).ask(krita, message)
 
 
 krita = Krita()
 assistants, eye = {"codex": Codex(krita.folder / "codex"), "claude": Claude()}, Eye()
-pictures = Pictures(krita.folder / "pictures")
+pictures, films = Pictures(krita.folder / "pictures"), Shelf()
 krita.at_end += [*(x.stop for x in assistants.values()), pictures.stop]
 krita.at_stop += krita.at_end
 thinks = assistants[sys.argv[1] if len(sys.argv) > 1 else "codex"]
 threading.Thread(target=warm_up, args=[thinks.open, eye.open], daemon=True).start()
-krita.serve({"ask": ask})
+krita.serve({"ask": ask}, beside=films.jobs)

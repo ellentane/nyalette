@@ -5,6 +5,7 @@ time. Every drawing has a request of its own."""
 import os
 import subprocess
 import time
+from pathlib import Path
 
 from PyQt6.QtCore import QCoreApplication, QEventLoop, QObject, QTimer
 from PyQt6.sip import isdeleted
@@ -20,6 +21,9 @@ BUILD, BUILD_LOG = DATA / "source/helper/build.py", DATA / "log/helper.txt"
 PATIENCE = "This takes about a minute. You can go on drawing."
 FAILED = f"That didn't work. Perhaps this Krita needs a newer Nyalette. What went wrong is in {BUILD_LOG}"
 LATEST = 10  # seconds after Stop. A worker that hasn't come to an end by then hangs
+SAVED = "The film is in {file}"
+NO_FILM = "The film couldn't be saved, because Nyalette's worker had to start again."
+FILMS = 30  # seconds that Krita waits for a film that is being saved, before it closes
 RESTART = "It is ready, but for the Krita that was installed in the meantime. Start Krita again to use it."
 
 
@@ -33,6 +37,9 @@ class Nyalette(QObject):
         self.busy, self.asked = None, {}  # the request that the worker is on, and what it was told
         self.jobs, self.ending = 0, {}  # those that you have stopped, and until when they may take for that
         self.building, self.news = None, ""  # the helper, and what there is to say about that
+        self.film = ""  # the key of the one that the worker has, that of the last painting
+        self.saving = None  # the job that makes a file of it, for which request, and where
+        self.about_film = {}  # {request: what came of that}. None: for everybody, its drawing is closed
         self.timer = QTimer(self)
         self.timer.timeout.connect(self._look_after)
         self.timer.start(250)
@@ -78,12 +85,36 @@ class Nyalette(QObject):
 
     def ask(self, request, **message):
         self.jobs += 1
+        for x in (request, None):
+            self.about_film.pop(x, None)
         request.job, self.asked = self.jobs, message
         request.thinks = assistants.chosen()
         self.link.wake()
         request.host = request.new_host(self.link.folder)
         who = {"thinks_with": request.thinks, "pictures_from": assistants.pictures_from()}
         self.link.send("ask", job=self.jobs, **store.settings() | who, **message)
+
+    def save_film(self, request, film, file):
+        """how a painting came about. That goes on beside everything else"""
+        self.jobs += 1
+        self.about_film.clear()
+        self.saving = self.jobs, request, file
+        if self.link.open:
+            self.link.send("film", job=self.jobs, film=film.key, file=file)
+        else:
+            self._saved(NO_FILM)
+
+    def _saved(self, problem=""):
+        (_, request, file), self.saving = self.saving, None
+        who = request if request in self.requests else None
+        self.about_film[who] = problem or SAVED.format(file=file.replace(str(Path.home()), "~", 1))
+
+    def forget(self, film):
+        """nobody can want this one any more"""
+        if film and film.key == self.film:
+            self.film = ""
+            if self.link.open:
+                self.link.send("forget", film=film.key)
 
     def free(self, request, stop=False):
         """the worker has finished with this request, or has to stop"""
@@ -99,6 +130,9 @@ class Nyalette(QObject):
         end = time.monotonic() + 10
         while store.saving() and time.monotonic() < end:
             QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 20)
+        end = time.monotonic() + FILMS
+        while self.saving and time.monotonic() < end:
+            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents, 20)
         self.helper.finish()
         for r in self.requests:
             r.closed()
@@ -108,6 +142,9 @@ class Nyalette(QObject):
 
     def _said(self, message):
         job = message.get("job")
+        if self.saving and job == self.saving[0]:
+            self._saved(message.get("why", ""))
+            return
         if message["what"] in ("done", "sorry", "stopped"):
             self.ending.pop(job, None)
         # what a stopped request had still sent can arrive when the next one has already begun
@@ -116,16 +153,24 @@ class Nyalette(QObject):
             self.busy.hear(message)
 
     def _broke(self, why):
+        self._lose_film(why)
         self.ending.clear()
         if self.busy:
             self.busy.hear({"what": "sorry", "why": why})
 
     def _replace(self):
         """the worker hangs. If you have already asked for something else, a new one gets to hear that"""
+        self._lose_film(NO_FILM)
         self.ending.clear()
         self.link.close(patience=0)
         if self.busy and self.busy.job:
             self.ask(self.busy, **self.asked)
+
+    def _lose_film(self, why):
+        """it was in the worker's memory"""
+        self.film = ""
+        if self.saving:
+            self._saved(why)
 
     def _look_after(self):
         if any(end < time.monotonic() for end in self.ending.values()):
@@ -149,7 +194,7 @@ class Nyalette(QObject):
         for r in self.requests if self.helper.on else []:
             if isinstance(r, OnTop) and r.state == "idle" and r.open:
                 new = Request(self, r.doc)
-                new.turns, new.layer, new.kept_in = r.turns, r.layer, r.kept_in
+                new.turns, new.layer, new.kept_in, new.filmed = r.turns, r.layer, r.kept_in, r.filmed
                 self.requests[self.requests.index(r)] = new
                 for p in self._panels():
                     if p.request is r:

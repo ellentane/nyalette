@@ -82,6 +82,12 @@ The tool knows seven shapes. If your canvas has another one, it is sent in the m
 
 Antigravity retries for minutes when it can't reach its model, and says so only in its log. So Nyalette reads that log, and tells you after a few seconds.
 
+### The film
+
+While it paints, the worker looks at the whole drawing four times a second and keeps small pictures of it in its memory (`film.py`), at most 260. If there are more, every second one goes, so a long painting runs faster and not longer. Apart from the first second, looking may take a twentieth of the time. If it goes wrong, there is no film, but the painting goes on.
+
+The worker only has the film of the last painting, and that can be in another drawing than the one in front. So every film has a key. The request that it belongs to remembers the key together with the undo step of the painting, and offers the film only as long as that step is in the drawing.
+
 ## Where things are
 
 ```

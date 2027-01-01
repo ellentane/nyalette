@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QImage, QImageReader
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
@@ -38,6 +39,15 @@ from nyalette.copies import top_step
 from person import LEFT, Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
+
+
+def pixels(image):
+    """red green blue of a picture on white paper"""
+    image = image.convertToFormat(QImage.Format.Format_RGBA8888)
+    all = np.frombuffer(image.constBits().asstring(image.sizeInBytes()), np.uint8)
+    rgba = all.reshape(image.height(), image.width(), 4).astype(np.float32)
+    alpha = rgba[..., 3:] / 255
+    return rgba[..., :3] * alpha + 255 * (1 - alpha)
 
 
 def asked():
@@ -195,6 +205,46 @@ def an_illustration(t):
     press("edit_redo")
     yield t.idle()
     t.check(t.layers()[-2:] == ["House", "House, lines"], f"after redo: {t.layers()}")
+
+
+@case
+def the_film(t):
+    """a painting that you have kept can be had as a film. Until you ask for one, there is none anywhere"""
+    yield from t.ready()
+    t.type("paint a house")
+    yield from t.becomes("showing", 60)
+    t.check(not t.panel.film.isVisible(), "there is a film of what you haven't kept")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 300
+    t.click(t.panel.film)
+    yield 300
+    where = t.panel.where
+    t.check(
+        where.isVisible() and where.selectedFiles()[0].endswith("/House.webp"), f"{where.selectedFiles()}"
+    )
+    where.accept()
+    yield 50
+    t.check(not t.panel.film.isEnabled(), "it can be saved twice at the same time")
+    yield until(lambda: not t.nyalette.saving, 40)
+    yield 300
+    t.check(t.panel.news.text().endswith("/House.webp"), f"{t.panel.news.text()!r}")
+    film, last, many = QImageReader(str(OUT / "House.webp")), None, 0
+    while not (picture := film.read()).isNull():
+        last, many = picture, many + 1
+    t.notes["pictures"] = many
+    t.check(many > 10, f"only {many} pictures")
+    size, how = last.size(), Qt.TransformationMode.SmoothTransformation
+    now = t.doc.projection(0, 0, t.doc.width(), t.doc.height())
+    a, b = (pixels(x) for x in (last, now.scaled(size, Qt.AspectRatioMode.IgnoreAspectRatio, how)))
+    t.notes["off"] = round(float(np.abs(a - b).mean()), 2)
+    t.check(t.notes["off"] < 3, "the film doesn't end with the painting that you have kept")
+    (OUT / "House.webp").unlink(missing_ok=True)  # or the next case is asked whether to overwrite it
+    press("edit_undo")
+    yield t.idle()
+    yield 500
+    t.check(not t.panel.film.isVisible(), "there is still a film of what you took back")
 
 
 @case
@@ -648,6 +698,64 @@ def another_drawing(t):
     yield from t.becomes("idle")
     t.check([n.name() for n in kids(other.rootNode())][-1] == "Copy of bee", "Keep in the other drawing")
     t.doc = other
+
+
+@case
+def films_of_two_drawings(t):
+    """only the drawing that the painting is in offers its film, as long as the painting is there"""
+    yield from t.ready()
+    a, tab, film = t.request, tabs().activeSubWindow(), t.panel.film
+    t.type("paint a house")
+    yield from t.becomes("showing", 60)
+    yield from t.ask("what is it?")  # it goes on with the same painting
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 300
+    t.check(film.isVisible(), "a question took the film away")
+    for key, there in ("edit_undo", False), ("edit_redo", True):
+        press(key)
+        yield t.idle()
+        yield 500
+        t.check(film.isVisible() == there, f"after {key} the film is offered: {not there}")
+
+    other, _ = open_drawing(OUT / "drawing.ora")
+    yield 300
+    b, its_tab = t.request, tabs().activeSubWindow()
+    t.check(b is not a and not film.isVisible(), "the other drawing offers it")
+    yield from t.ask("copy the bee")
+    yield from t.ask("one more")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield 300
+    t.check(not film.isVisible() and not b.filmed, "a correction in the other drawing went on with the film")
+
+    tabs().setActiveSubWindow(tab)
+    yield 300
+    t.check(film.isVisible(), "the film is gone, although only something else was changed")
+    t.click(film)
+    yield 300
+    where = t.panel.where
+    where.move(0, 0)  # away from the panel
+    tabs().setActiveSubWindow(its_tab)
+    yield 300
+    t.type("paint a house")
+    yield from t.becomes("showing", 60)
+    where.accept()
+    yield until(lambda: not t.nyalette.saving, 40)
+    t.check(not list(OUT.glob("House*.webp")), "it saved the film of the other drawing")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 300
+    t.check(film.isVisible(), "the second painting has no film")
+    tabs().setActiveSubWindow(tab)
+    yield 300
+    t.check("no film of this painting" in t.panel.news.text(), f"it says {t.panel.news.text()!r}")
+    t.check(not film.isVisible(), "it offers a film that isn't there any more")
+    yield from close(other)
+    yield until(lambda: b not in t.nyalette.requests, 3)
+    t.check(not t.nyalette.film, "the worker keeps the film of a drawing that is closed")
 
 
 @case

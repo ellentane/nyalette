@@ -101,9 +101,10 @@ class Krita:
             raise Stopped
 
     # ---- from Krita
-    def serve(self, jobs):
+    def serve(self, jobs, beside=()):
         """jobs: what Krita can ask for, as functions of (krita, message). A new one stops the one before.
-        Never returns: when Krita is gone, this program ends"""
+        beside: the same for what goes on while those come and go. Never returns: when Krita is gone, this
+        program ends"""
         for line in self.coming:
             message = json.loads(line)
             do = message.pop("do")
@@ -116,6 +117,8 @@ class Krita:
                 self.stop()
                 self.job = Job(self, jobs[do], message)
                 self.job.start()
+            elif do in beside:
+                Job(self, beside[do], message).start()
             else:
                 self.tell("sorry", why=f"This worker doesn't know {do!r}. Is it older than the plugin?")
         self.goodbye()

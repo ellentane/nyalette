@@ -64,6 +64,12 @@ Nyalette paints after a reference picture, and somebody has to make that first. 
 
 [What leaves your computer](safety.md#what-leaves-your-computer) tells what they get.
 
+### Save the film
+
+When you have kept a painting, **Save the film** makes a file that shows how it was painted, in 24 seconds at most. It is a moving picture (`.webp`), which browsers and most chats play by themselves. If [ffmpeg](https://ffmpeg.org/) is installed, you can also have a video (`.mp4`).
+
+Until you ask for the file, the film only exists in memory, and only that of your last painting. What you have changed about the painting before you kept it is in the film, too. It is gone after the next painting, or when you close the drawing.
+
 ## While you wait
 
 Go on drawing. Nyalette works on a copy, so it is never in your way, and where you have painted in the meantime, your strokes win.

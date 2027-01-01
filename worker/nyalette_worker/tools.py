@@ -16,6 +16,7 @@ from . import checks, find, pen, rims, things
 from .drawing import Drawing, Layer, Rect
 from .edges import Edge, exact
 from .fill import fill
+from .film import Film
 from .pixels import (
     LEAST,
     Placing,
@@ -384,10 +385,10 @@ class Found:
 class Tools:
     spec = SPEC  # those that the model may use
 
-    def __init__(self, drawing: Drawing, eye, pictures=None, steps=None):
-        """pictures, steps: only paintings need them"""
+    def __init__(self, drawing: Drawing, eye, pictures=None, steps=None, film=None):
+        """pictures, steps, film: only paintings need them"""
         self.d, self.eye, self.pictures = drawing, eye, pictures
-        self.steps = steps or Steps(drawing.krita)
+        self.steps, self.film = steps or Steps(drawing.krita), film or Film()
         self.area = np.zeros(drawing.shape, bool)  # where the objects that the steps name are, or were
         self.holes = {}  # {layer: where something was taken away}, for repairs
         self.taken = []  # what was removed: (its name, the picture before, where it was)
@@ -1240,6 +1241,8 @@ class Tools:
         with self.steps.on("Looking at what is where"):
             scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
             painter = STYLES[style].painter(self.d, target, guide, scene)
+        self.film.title = self.film.title or layer
+        self.film.look(self.d, now=True)
         before, now, shown, more = 0, 0, 0.0, ""
         for stage, batches in itertools.groupby(painter.paint(finish)):
             with self.steps.on(stage) as line:
@@ -1249,6 +1252,7 @@ class Tools:
                     if time.monotonic() - shown > 0.25:
                         shown = time.monotonic()
                         self.steps.show(line)
+                    self.film.look(self.d)
                 before = now  # the painter has begun with the next stage already
         if like_drawing and (old := self.replaced(*painter.layers)):
             names = ", ".join(x.name for x in old)

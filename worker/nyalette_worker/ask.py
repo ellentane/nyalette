@@ -17,6 +17,7 @@ from PIL import Image
 
 from . import checks, ontop
 from .drawing import KINDS, Drawing
+from .film import Film, Shelf
 from .pictures import codex_settings, source
 from .talk import Refused, Sorry, Steps
 from .tools import Tools, doing
@@ -165,10 +166,11 @@ def read(reply):
 
 
 class Partner:
-    """answers requests. brain: an Assistant. pictures: where a painting gets its guide from"""
+    """answers requests. brain: an Assistant. pictures: where a painting gets its guide from. films: where
+    the film of a painting goes"""
 
-    def __init__(self, brain, eye, pictures):
-        self.brain, self.eye, self.pictures = brain, eye, pictures
+    def __init__(self, brain, eye, pictures, films=None):
+        self.brain, self.eye, self.pictures, self.films = brain, eye, pictures, films or Shelf()
 
     def ask(self, krita, message):
         try:
@@ -180,10 +182,15 @@ class Partner:
         steps = Steps(krita)
         why = message.get("on_top")  # why no more than one new layer is possible at the moment
         kind = ontop.OnTop if why else Tools
+        before = self.films.get(message.get("film"))  # a change of a painting goes on with the same film
+
+        def begin():
+            return kind(drawing, self.eye, self.pictures, steps, before.copy() if before else Film())
+
         with steps.on("Looking at the drawing") as line:
             drawing = Drawing(ontop.Sheet(krita) if why else krita)
-            tools = kind(drawing, self.eye, self.pictures, steps)
-            picture, before = tools.rgb, drawing.small()
+            tools = begin()
+            picture, was = tools.rgb, drawing.small()
             n = len(drawing.layers)
             line["more"] = "1 layer" if n == 1 else f"{n} layers"
         # the model needs some seconds, enough for the eye to have a look as well
@@ -209,13 +216,19 @@ class Partner:
             if not left:
                 raise Sorry(f"I tried it twice, and it didn't work: {wrong.why}. Try it in other words.")
             drawing.restart()
-            tools = kind(drawing, self.eye, self.pictures, steps)
+            tools = begin()
             steps.back(first)
             said = f"{wrong}\nNothing was changed. Send the whole corrected answer again."
             sent = None  # it has seen the picture
         if why and plan:
             tools.hand_over(png(tools.rgb))
-        krita.tell("done", message=words, edit=bool(plan), notes=self.notes(tools, plan, before))
+        said = {"message": words, "edit": bool(plan), "notes": self.notes(tools, plan, was)}
+        film = tools.film
+        if film.pictures:
+            film.look(drawing, now=True)
+        if film.pictures:
+            said["film"] = {"title": film.title, "key": self.films.put(film)}
+        krita.tell("done", **said)
 
     def think(self, krita, steps, said, picture):
         start = time.monotonic()
