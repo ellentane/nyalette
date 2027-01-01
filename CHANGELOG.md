@@ -7,6 +7,7 @@
 - **Paintings are worked out everywhere.** Around the subject, 1.1 lost almost half of the fine edges of its reference picture, and a tenth of all the edges in a painting had never been in that picture. Now 94% are kept around the subject and 99% on it, and hardly anything is made up. A painting has 8,000 to 27,000 strokes instead of 2,100 to 5,400, and takes one and a quarter to two and a half minutes.
 - **Five styles:** realistic, anime, oil, watercolour and ink. Say *paint a knight, anime style* or *a harbour in watercolour*. Each has its own order of work and its own brushes, and anime and ink keep their lines on a layer of their own. [Five ways to paint](docs/styles.md) shows them.
 - **Save the film.** When you have kept a painting, a button saves how it was painted, as a moving picture or a video.
+- **Repaired:** Krita could crash when you took back an edit with several new layers and went on drawing at once.
 - **Repaired:** a thing that was moved onto another one lay in front of its colours, but behind its lines. Now it lies in front of both.
 - **Repaired:** taking out something large could tear a hole into a layer with the grain of paper that lies over the whole picture.
 - **Repaired:** pale things within an outline, like a white page or a collar, could stay unpainted.

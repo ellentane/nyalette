@@ -154,6 +154,105 @@ def only_a_new_layer(t):
     t.check(report["added"] == [uid(t.node("Copy"))] and not report["changed"], f"{report}")
 
 
+def several(t, above, group):
+    """layers over and beside each other, and some in a group of yours"""
+    work, root = t.copies.work, t.copies.work.rootNode()
+    w, h = work.width(), work.height()
+    for name, into, blending, *what in (
+        ("Sheet", root, "multiply", 0, 0, w, h, 0xFFF0E0C8),
+        ("Wash", root, "normal", 0, 0, w, h, 0x402060A0),
+        ("Far", root, "normal", 20, 20, 60, 60, 0xFF20C040),
+        ("Light", root, "screen", w - 90, h - 90, 80, 80, 0xC0FFD060),
+        ("Low", group, "normal", 200, 200, 300, 300, 0xC0C02040),
+        ("High", group, "multiply", 350, 350, 300, 300, 0x8040C020),
+    ):
+        new = work.createNode(name, "paintlayer")
+        new.setBlendingMode(blending)
+        into.addChildNode(new, above if into is root else group.childNodes()[-1])
+        square(new, *what)
+        above = new if into is root else above
+    return ["Sheet", "Wash", "Far", "Light"], ["Low", "High"]
+
+
+def your_group(t, above):
+    group = t.doc.createGroupLayer("Group")
+    t.doc.rootNode().addChildNode(group, above)
+    group.addChildNode(t.doc.createNode("Inside", "paintlayer"), None)
+    yield 300
+    square(t.node("Inside"), 250, 250, 300, 300, 0xFF8060C0)
+    t.doc.refreshProjection()
+    yield t.quiet()
+
+
+@case
+def several_new_layers(t):
+    yield from your_group(t, t.node("Lines"))
+    yield from t.begin()
+    new, inside = several(t, t.mine("Colour"), t.mine("Group"))
+    report = yield from t.keep()
+    want = ["Paper", "Colour", *new, "Lines", ["Group", "Inside", *inside], "Bee"]
+    t.check(tree(t.doc) == want, f"wrong order: {tree(t.doc)}")
+    t.check(len(report["added"]) == 6 and not report["changed"], f"{report}")
+    t.check(t.before["active"] == t.after["active"], "your active layer changed")
+
+
+@case
+def several_above_the_only_layer(t):
+    yield from t.only("Paper")
+    yield from t.begin()
+    root = t.copies.work.rootNode()
+    for name, colour in ("Sheet", 0x80F0E0C8), ("Wash", 0x402060A0):
+        new = t.copies.work.createNode(name, "paintlayer")
+        root.addChildNode(new, root.childNodes()[-1])
+        square(new, 100, 100, 500, 400, colour)
+    yield from t.keep()
+    t.check(tree(t.doc) == ["Paper", "Sheet", "Wash"], f"wrong order: {tree(t.doc)}")
+
+
+@case
+def drawing_right_after_undo(t):
+    """Your next line throws the undone step away, and its layers with it. Nothing may still draw them then:
+    Krita crashed here when it was asked for a new picture after each layer"""
+    w, h = t.doc.width(), t.doc.height()
+    yield from your_group(t, t.node("Colour"))
+    lines = t.node("Lines")
+    for turn in range(12):
+        yield from t.begin()
+        for i in range(8):
+            new = t.copies.work.createNode(f"Sheet {i}", "paintlayer")
+            new.setBlendingMode("multiply")
+            below = t.mine("Inside" if i % 2 else "Lines")
+            below.parentNode().addChildNode(new, below)
+            square(new, 0, 0, w, h, 0x80F0E0C8)
+        before = state(t.doc)
+        yield from t.copies.keep(NAME)
+        yield from t.copies.close()
+        yield t.quiet()
+        press("edit_undo")
+        paint(t.view, lines, [(40, 40 + 9 * turn), (90, 44 + 9 * turn)])
+        yield t.quiet()
+        press("edit_undo")
+        yield t.quiet()
+        t.same(before, state(t.doc), "after both undos")
+        yield from t.fresh(before, "after both undos")
+    yield from t.begin()  # for the end
+
+
+@case
+def several_and_you_sorted_yours(t):
+    """their neighbours lie the other way round by now, so the lowest new layer isn't the first one"""
+    yield from t.begin()
+    work, root = t.copies.work, t.copies.work.rootNode()
+    for name, above, colour in ("One", "Colour", 0xFF2040C0), ("Two", "Lines", 0x80C04020):
+        new = work.createNode(name, "paintlayer")
+        root.addChildNode(new, t.mine(above))
+        square(new, 300, 300, 500, 400, colour)
+    yield t.helper.start("ny_put", t.doc, uid(t.node("Lines")), uid(t.node("Paper")), "")
+    yield t.quiet()
+    yield from t.keep()
+    t.check(tree(t.doc) == ["Paper", "Lines", "Two", "Colour", "One", "Bee"], f"{tree(t.doc)}")
+
+
 @case
 def above_the_only_layer(t):
     """Krita takes the pixels of an only layer for the whole picture, until there is a second one"""

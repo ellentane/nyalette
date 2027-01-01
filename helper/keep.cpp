@@ -78,13 +78,104 @@ static bool borrows(KisNodeSP parent)
     return group && !group->projectionIsValid();
 }
 
-// Krita's own command redraws the whole picture for every new layer. This one redraws what is on it.
+// All new layers of a step. The picture is made anew only when the last one is in its place, or gone. While they are
+// taken out, nothing may ask for it in between: Krita would still draw the next ones when your next line throws the
+// undone step away, and them with it, and then it crashes.
+struct Fresh
+{
+    struct Place
+    {
+        KisNodeSP parent;
+        QVector<KisNodeSP> layers;
+        bool all = false; // the group has had no picture of its own
+        QVector<QRect> were; // where the layers had something before they were taken out
+    };
+    QVector<Place> places;
+
+    void add(KisNodeSP layer, KisNodeSP parent)
+    {
+        for (Place &p : places)
+            if (p.parent == parent) {
+                p.layers << layer;
+                return;
+            }
+        places << Place{parent, {layer}};
+    }
+    void borrowed(KisNodeSP parent)
+    {
+        for (Place &p : places) p.all = p.all || p.parent == parent;
+    }
+};
+using FreshSP = std::shared_ptr<Fresh>;
+
+// so that nothing is drawn twice where they overlap
+static void cover(QVector<QRect> &rects, QRect r)
+{
+    if (r.isEmpty()) return;
+    for (int i = 0; i < rects.size();)
+        if (rects[i].intersects(r)) {
+            r |= rects.takeAt(i);
+            i = 0;
+        } else
+            i++;
+    rects << r;
+}
+
+// It has to be there twice, as the first and as the last command around the new layers.
+class DrawFresh : public KisCommandUtils::FlipFlopCommand
+{
+public:
+    DrawFresh(KisImageSP image, FreshSP fresh, bool last)
+        : FlipFlopCommand(last), m_image(image), m_fresh(fresh), m_last(last)
+    {
+    }
+    void partA() override
+    {
+        KisImageSP image = m_image.toStrongRef();
+        if (!image || !m_last) return;
+        for (Fresh::Place &p : m_fresh->places) {
+            p.were.clear();
+            for (const KisNodeSP &layer : p.layers) cover(p.were, layer->extent() & image->bounds());
+        }
+    }
+    void partB() override
+    {
+        KisImageSP image = m_image.toStrongRef();
+        if (!image) return;
+        if (m_last) {
+            come(image->bounds());
+            return;
+        }
+        for (const Fresh::Place &p : m_fresh->places) // from its group, because a mask there can reach further
+            if (!p.were.isEmpty()) image->refreshGraphAsync(p.parent, p.were, image->bounds());
+    }
+
+private:
+    void come(const QRect &page)
+    {
+        for (const Fresh::Place &p : m_fresh->places) {
+            KisNodeSP lowest = p.parent->firstChild(); // what is above it is drawn along with it
+            while (lowest && !p.layers.contains(lowest)) lowest = lowest->nextSibling();
+            QVector<QRect> rects;
+            for (const KisNodeSP &layer : p.layers) cover(rects, p.all ? page : layer->extent() & page);
+            if (lowest) lowest->setDirty(rects);
+        }
+    }
+
+    KisImageWSP m_image;
+    FreshSP m_fresh;
+    bool m_last;
+};
+
+// Krita's own command redraws the whole picture for every new layer. This one redraws what is on it, or leaves that
+// to DrawFresh.
 class AddLayer : public KUndo2Command
 {
 public:
-    AddLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above)
-        : m_image(image), m_layer(layer), m_parent(parent), m_above(above)
+    AddLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above, FreshSP fresh)
+        : m_image(image), m_layer(layer), m_parent(parent), m_above(above), m_fresh(fresh)
     {
+        if (m_fresh) m_fresh->add(layer, parent);
     }
     void redo() override
     {
@@ -92,7 +183,10 @@ public:
         if (!image) return;
         const bool all = borrows(m_parent);
         image->addNode(m_layer, m_parent, m_above, KisNodeAdditionFlag::DontActivateNode);
-        m_layer->setDirty(all ? image->bounds() : m_layer->extent());
+        if (!m_fresh)
+            m_layer->setDirty(all ? image->bounds() : m_layer->extent());
+        else if (all)
+            m_fresh->borrowed(m_parent);
     }
     void undo() override
     {
@@ -100,20 +194,20 @@ public:
         if (!image) return;
         const QRect was = m_layer->extent() & image->bounds();
         image->removeNode(m_layer);
-        if (!was.isEmpty())
+        if (!m_fresh && !was.isEmpty())
             image->refreshGraphAsync(m_parent, QVector<QRect>{was}, image->bounds());
     }
 
 private:
     KisImageWSP m_image;
     KisNodeSP m_layer, m_parent, m_above;
+    FreshSP m_fresh;
 };
 
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above)
 {
-    return new AddLayer(image, layer, parent, above);
+    return new AddLayer(image, layer, parent, above, nullptr);
 }
-
 // Krita's own commands redraw what is on the layer. This also redraws the rest, whenever that is needed.
 class Setting : public KUndo2Command
 {
@@ -165,7 +259,11 @@ public:
             walk(m_work, [this](KisNodeSP w) { layer(w); });
             // a new layer goes right above its neighbour, so the neighbour has to be in its place by then
             walk(m_work, [this](KisNodeSP w) { place(w); });
+            m_fresh = std::make_shared<Fresh>();
+            addCommand(new DrawFresh(m_image, m_fresh, false));
             walk(m_work, [this](KisNodeSP w) { add(w); });
+            addCommand(new DrawFresh(m_image, m_fresh, true));
+            m_fresh.reset();
             if (m_guides) addCommand(m_guides.release());
         }
         QJsonObject &r = m_job->report;
@@ -325,6 +423,7 @@ private:
         return KisNodeSP();
     }
 
+    // Nyalette makes only plain paint layers. A group would bring along what is in it, and that would come twice.
     void add(KisNodeSP w)
     {
         if (inStart(w)) return;
@@ -336,7 +435,7 @@ private:
         KisNodeSP layer = w->clone();
         layer->setUuid(w->uuid());
         layer->setImage(m_image);
-        addCommand(addLayer(m_image, layer, parent, below(w, parent)));
+        addCommand(new AddLayer(m_image, layer, parent, below(w, parent), m_fresh));
         m_added << name(w);
     }
 
@@ -380,6 +479,7 @@ private:
     KisImageSP m_image;
     KisNodeSP m_start, m_work;
     std::unique_ptr<KUndo2Command> m_guides;
+    FreshSP m_fresh;
     JobSP m_job;
     int m_squares = 0;
     QJsonObject m_clash;
