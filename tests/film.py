@@ -271,6 +271,9 @@ def cut(film, out, to, wide, rate, quality):
         if p is None:
             take = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{im.width}x{im.height}", "-r", str(rate)]
             how = ["-c:v", "libwebp_anim", "-q:v", str(quality), "-compression_level", "5", "-loop", "0"]
+            if Path(to).suffix == ".mp4":  # for the website. Its sides have to be even
+                how = ["-c:v", "libx264", "-crf", str(100 - quality), "-pix_fmt", "yuv420p", "-an"]
+                how += ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-movflags", "+faststart"]
             command = ["ffmpeg", "-v", "error", "-y", *take, "-i", "-", *how, str(to)]
             p = subprocess.Popen(command, stdin=subprocess.PIPE)
         p.stdin.write(im.tobytes())
