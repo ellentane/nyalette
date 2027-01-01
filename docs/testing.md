@@ -31,7 +31,7 @@ uv run python tests/pauses.py               # how long Krita and the pen have to
 
 **Endurance.** Three hundred random edits in one Krita, with somebody who paints, undoes, zooms and changes layers in between. After each one, the drawing has to be exactly what it should be. The first two versions of the helper passed every short test, and then took Krita down after 71 and after 83 edits. That is why this test exists.
 
-**Pauses.** On an A4 page with 600 dots per inch (4,961 × 7,016 pixels), the pen must never wait longer than a quarter of a second. The longest wait was 0.15 s. On a day when the same computer held its processor at 2.3 GHz instead of up to 5.4, there were waits of up to 0.36 s right after Keep, so on a slow computer the pen can stick there for a moment.
+**Pauses.** On an A4 page with 600 dots per inch (4,961 × 7,016 pixels), the pen should never wait longer than a quarter of a second. Krita alone needs up to 0.18 s there when you hide a layer as large as the page or show it again. Small edits keep the pen waiting for 0.21 s at most. Watercolour is the hardest case, because it brings two layers as large as the page: 0.25 s right after Keep, and in one of four runs 0.29 s while Nyalette was still painting. On a day when the same computer held its processor at 2.3 GHz instead of up to 5.4, version 1.0 took up to 0.36 s right after Keep, so on a slow computer the pen can stick there for a moment.
 
 ## Does it do what was asked?
 
