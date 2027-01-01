@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (not out yet)
+## 2.0.0 (2027-01-01)
 
 - **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. If you have Kriter installed, `git pull` and `python3 install.py` are all it takes: Nyalette takes its place and brings your settings, private drawings, safety copies, log and models along. What you have kept from trials with `try.py` stays in `~/.cache/kriter/try`.
 - **She has a face.** Nyalette looks over the edge of the field where you type, sure that nobody can see her. Her ears and eyes tell what is going on. Ask her for a self-portrait if you want to see more of her, or send her away in the menu.
