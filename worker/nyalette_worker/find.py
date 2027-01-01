@@ -195,6 +195,11 @@ def along(mask, line, reach=4):
     return wider(line[at], reach)[rim(mask[at])].mean()
 
 
+def near_edges(pixels, reach):
+    """where there is an edge on this layer alone, or one within reach"""
+    return wider(edges(np.dstack([on_white(pixels), pixels[..., 3]])) > CLEAR, reach)
+
+
 def along_edges(pixels, outline):
     """how much of an outline has an edge beside it on this layer alone, 0 to 1, and how much of it would have
     one if it lay elsewhere: a list of up to eight places around it"""
@@ -202,12 +207,11 @@ def along_edges(pixels, outline):
     ys, xs = np.nonzero(rim(outline))
     h, w = np.ptp(ys) + 1, np.ptp(xs) + 1
     top, left = max(ys.min() - 2 * h, 0), max(xs.min() - 2 * w, 0)
-    p = pixels[top : ys.max() + 2 * h, left : xs.max() + 2 * w]
-    there = wider(edges(np.dstack([on_white(p), p[..., 3]])) > CLEAR, reach)
+    there = near_edges(pixels[top : ys.max() + 2 * h, left : xs.max() + 2 * w], reach)
 
     def share(right, down):
         y, x = ys - top + down, xs - left + right
-        inside = (y >= 0) & (y < p.shape[0]) & (x >= 0) & (x < p.shape[1])
+        inside = (y >= 0) & (y < there.shape[0]) & (x >= 0) & (x < there.shape[1])
         return there[y[inside], x[inside]].mean() if inside.mean() > 0.7 else None
 
     steps = [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
@@ -257,7 +261,9 @@ def lies_over(pixels, outline):
     if min(enough[outline].mean(), enough[ring].mean()) < 0.95:
         return False
     here, beside = along_edges(pixels, outline)
-    return abs(here - np.mean(beside or [0])) < 0.15
+    if not beside:  # it is so large that its outline fits nowhere else
+        beside = near_edges(pixels, max(2, round(max(outline.shape) / DOTS / 2)))[ring]
+    return abs(here - np.mean(beside)) < 0.15
 
 
 def with_hidden(mask, alpha, shown):

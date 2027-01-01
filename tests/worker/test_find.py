@@ -358,6 +358,19 @@ def test_something_that_fills_the_whole_picture():
     assert find.painted_into(page, everything) is None
 
 
+@pytest.mark.parametrize("wide", [0.2, 0.3, 0.36])
+def test_grain_lies_over_a_thing_however_large_it_is(wide):
+    """beside a large one there is no room to look how many edges there are elsewhere"""
+    y, x = np.ogrid[:560, :780]
+    outline = np.hypot(x - 390, y - 280) < wide * 560
+    grain = np.zeros((560, 780, 4), np.uint8)
+    grain[..., 3] = np.random.default_rng(1).integers(4, 22, (560, 780))
+    assert find.lies_over(grain, outline)
+    thing = np.full((560, 780, 4), (200, 210, 220, 255), np.uint8)
+    thing[outline, :3] = 190, 70, 60
+    assert not find.lies_over(thing, outline)
+
+
 def test_an_edge_along_the_outline():
     d = scene.Drawing(800, 600)
     ball, ground, noise = d.layer("Ball"), d.layer("Ground"), d.layer("Noise")
