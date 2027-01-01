@@ -19,7 +19,7 @@ JOB = Path(__file__).parent / "krita/job_pauses.py"
 def measure(edits, out):
     drawing = scene.make("page")
     with Desktop(neighbours=0) as desktop:
-        return desktop.krita(JOB, out, drawing=drawing, timeout=400, env={"ONLY": " ".join(edits)})
+        return desktop.krita(JOB, out, drawing=drawing, timeout=1500, env={"ONLY": " ".join(edits)})
 
 
 def table(rows, most):

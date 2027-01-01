@@ -26,6 +26,7 @@ BEE, FLOWER = [0.657, 0.176, 0.765, 0.331], [0.235, 0.122, 0.56, 0.892]
 ALL = [[0, 0], [1, 0], [1, 1], [0, 1]]
 BELOW = {"under": "Notes"}  # or the pen's own lines disappear
 INK = {"brush": "ink", "size": 0.004, "colour": "#203040"}
+HOUSE = {"picture": "a house", "layer": "House", "alone": False, **BELOW}
 EDITS = {
     "copy": ["copy", {"what": "the bee", "box": BEE, "places": [{"by": [0.1, 0.45]}]}],
     "remove": ["remove", {"what": "the bee", "box": BEE}],
@@ -38,7 +39,9 @@ EDITS = {
     ],
     "perspective": ["perspective", {"points": [[-0.4, 0.25], [1.5, 0.25]]}],
     "layer": ["layer", {"layer": "Shading", "opacity": 0.8}],
-    "speedpaint": ["speedpaint", {"picture": "a house", "layer": "House", "alone": False, **BELOW}],
+    "speedpaint": ["speedpaint", HOUSE],
+    "anime": ["speedpaint", {**HOUSE, "style": "anime"}],  # it has the most layers
+    "watercolour": ["speedpaint", {**HOUSE, "style": "watercolour"}],  # its paper is as large as the page
 }
 
 
@@ -157,7 +160,7 @@ def edit(t, pen, name, step):
     yield until(lambda: r.host is not None, 60, every=1)
     w.mark("asking")
     pen.draw()
-    yield until(lambda: r.end is not None or r.state != "working", 120, every=1)
+    yield until(lambda: r.end is not None or r.state != "working", 400, every=1)
     w.mark("working")
     yield pen.rest()
     yield until(lambda: r.state == "showing" and not r.preview.old, 60, every=1)
