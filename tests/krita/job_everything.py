@@ -102,6 +102,7 @@ TOOLS = {
         "layer": "House",
         "alone": False,
         "finish": "rough",
+        "style": r.choice(["realistic", "anime", "oil", "watercolour", "ink"]),
     },
 }
 OFTEN = {name: 1 for name in TOOLS} | {"speedpaint": 0.3}

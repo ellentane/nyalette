@@ -16,6 +16,7 @@ from nyalette_worker import speedpaint, things
 from nyalette_worker.drawing import ERASE, Drawing, Rect
 from nyalette_worker.hand import seen
 from nyalette_worker.pixels import on_white
+from nyalette_worker.styles import STYLES
 from nyalette_worker.talk import Refused, Sorry
 from nyalette_worker.things import Scene, Thing
 
@@ -506,6 +507,54 @@ def test_a_painting(tool):
     assert log["by"] == "Gemini"
 
 
+@pytest.mark.parametrize("style", STYLES)
+def test_a_style_decides_who_paints_and_what_to_ask_for(tool, style):
+    krita, t = tool
+    said = t.run("speedpaint", {**HOUSE, "finish": "rough", "style": style})
+    [(words, *_)] = t.pictures.asked
+    assert STYLES[style].look in words and "No text" in words and "the whole canvas" in words
+    assert all(other.look not in words for name, other in STYLES.items() if name != style)
+    names = [x.name for x in krita.work.layers][1:]
+    painted = ["House", "House, lines"] if style in ("anime", "ink") else ["House"]
+    paper = ["House, paper"] * (style == "watercolour")
+    assert names == painted + paper
+    strokes = sum(len(d["lines"]) for d in krita.drawn)
+    on = ", ".join(map(repr, painted)) + "; 'House, paper' is the grain of the paper" * len(paper)
+    assert said == f"painted {strokes} strokes on {on}"
+
+
+def test_old_lines_may_be_covered_by_new_lines(eye):
+    """an illustration has several layers, and what one of them covers doesn't look out"""
+    here = on_a_wall()
+    here.layers.pop()  # without the dot, which only touches the flower
+    _, t = start(eye, here)
+    d, flat, lines = t.d, t.d.add("New"), t.d.add("New, lines")
+    a, b = (scene.Layer(x, np.zeros((H, W, 4), np.uint8)) for x in ("New", "New, lines"))
+    scene.fill(a, scene.ring(150, 150, 68, 58), (200, 90, 120))
+    scene.stroke(b, scene.ring(150, 150, 70, 60), 12, closed=True)
+    for layer, new in (flat, a), (lines, b):
+        d.put(layer, Rect(0, 0, W, H), new.rgba)
+    assert [x.name for x in t.replaced(flat)] == ["Colour", "Lines"]
+    assert t.replaced(flat, lines) == []
+
+
+def test_all_layers_of_an_old_painting_go_with_it(eye):
+    """also a few lights at its edge, and the grain of its paper, which is hardly there. But what only has
+    such a name stays"""
+    layers = [scene.Layer(x, np.zeros((H, W, 4), np.uint8)) for x in ("Ball", "Ball, light", "Ball, paper")]
+    scene.fill(layers[0], scene.ring(150, 150, 70, 60), (200, 90, 120))
+    edge = ndi.binary_erosion(layers[0].rgba[..., 3] > 127, iterations=5)
+    layers[1].rgba[(layers[0].rgba[..., 3] > 127) & ~edge] = 255, 250, 240, 255
+    layers[2].rgba[layers[0].rgba[..., 3] > 127] = 0, 0, 0, 20
+    elsewhere = scene.Layer("Ball, lines", np.zeros((H, W, 4), np.uint8))
+    scene.stroke(elsewhere, [(20, 20), (120, 30)], 6)
+    _, t = start(eye, scene.Drawing(W, H, [*canvas().start.layers[:1], *layers, elsewhere]))
+    new, smaller = t.d.add("New"), scene.Layer("New", np.zeros((H, W, 4), np.uint8))
+    scene.fill(smaller, scene.ring(150, 150, 66, 56), (90, 120, 200))
+    t.d.put(new, Rect(0, 0, W, H), smaller.rgba)
+    assert [x.name for x in t.replaced(new)] == ["Ball", "Ball, light", "Ball, paper"]
+
+
 def test_the_paper_that_it_is_painted_on(eye, monkeypatch):
     _, t = start(eye, canvas((236, 224, 200)).start)
     t.pictures, looked = Pictures(), []
@@ -631,6 +680,7 @@ def test_what_is_hidden_does_not_come_along(tool):
         ({"picture": " "}, "picture has to describe"),
         ({"under": "Moon"}, "Moon"),
         ({"finish": "perfect"}, "finish has to be one of"),
+        ({"style": "cubist"}, "style has to be one of"),
     ],
 )
 def test_a_mistake_costs_no_picture(tool, wrong, why):

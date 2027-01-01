@@ -167,6 +167,37 @@ def a_painting(t):
 
 
 @case
+def an_illustration(t):
+    """a painting with several layers is a single step as well, and Stop takes all of them away"""
+    yield from t.ready()
+    how = {"picture": "a house on a hill", "layer": "House", "alone": False, "style": "anime"}
+    (OUT / "steps.json").write_text(json.dumps([("speedpaint", how | {"finish": "rough"})]))
+    for stop in (True, False):
+        t.type("carry it out")
+        while t.request.state == "working":
+            if stop and "+ Inking the lines" in t.reads():
+                t.click(t.panel.go)
+            yield 40
+        yield from t.becomes("idle" if stop else "showing")
+        if stop:
+            t.like(look(), t.was, "nothing of it is left after Stop")
+            t.same(t.before, state(t.doc), "the drawing changed")
+    shown = look()
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    yield 250
+    t.like(shown, look(), "the preview and what was kept")
+    t.check(t.layers()[-2:] == ["House", "House, lines"], f"{t.layers()}")
+    press("edit_undo")
+    yield t.idle()
+    t.same(t.before, state(t.doc), "after one Ctrl+Z")
+    press("edit_redo")
+    yield t.idle()
+    t.check(t.layers()[-2:] == ["House", "House, lines"], f"after redo: {t.layers()}")
+
+
+@case
 def discard(t):
     yield from t.ready()
     yield from t.ask("copy the bee")

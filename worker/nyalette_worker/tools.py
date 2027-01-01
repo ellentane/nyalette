@@ -32,7 +32,8 @@ from .pixels import (
 )
 from .pixels import colour as colour_of
 from .recolour import NewColour
-from .speedpaint import FINISH, Painter
+from .speedpaint import FINISH
+from .styles import EVERY, STYLES, USUAL, choices
 from .talk import Steps
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
@@ -191,10 +192,10 @@ SPEC = {
         ),
     ),
     "speedpaint": (
-        "Paint a realistic picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. "
-        "It takes about three minutes. Use it when they want a painting, a scene or their drawing to look "
-        "real; not for small changes, flat shading or line drawings. An image model makes a guide from your "
-        "description first, and the strokes follow that guide.",
+        "Paint a picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. It takes "
+        "about three minutes. Use it when they want a painting, a scene or an illustration, or their drawing "
+        "turned into one; not for small changes, flat shading or line drawings. An image model makes a guide "
+        "from your description first, and the strokes follow that guide.",
         fields(
             ["picture", "layer", "alone"],
             picture={
@@ -202,7 +203,13 @@ SPEC = {
                 "description": "all that the painting shows, for an image model that knows nothing else: the "
                 "subject, what is where and how large, light, colours, mood. What they left open is yours to "
                 "make worth looking at: a moment in which something happens, weather, an unusual light, "
-                "something near and something far away",
+                "something near and something far away. How it is painted is up to style",
+            },
+            style={
+                **TEXT,
+                "enum": list(STYLES),
+                "description": f"{choices()}. {USUAL} is the default; take another one if their words or "
+                "their drawing call for it",
             },
             layer={**TEXT, "description": "the name of a new layer"},
             alone={
@@ -308,11 +315,6 @@ def short(what, most=40):
 
 
 # What a painting can be made after
-PAINTABLE = (
-    "A realistic picture with one clear subject and one strong light, which makes clear lights and shadows. "
-    "It is rich in detail and texture everywhere, and finest where people look first. No text, no signature, "
-    "no border, no frame."
-)
 WHOLE = (
     "It fills the whole canvas, up to every edge, and it has depth: something near, the subject, and "
     "something far behind it, paler and softer."
@@ -323,6 +325,7 @@ ALONE = (
 )
 
 ENOUGH = 1_000_000  # pixels, to know what colour something large has
+PARTS = "lines", "light", "paper"  # what the further layers of a painting are called, after its own name
 LOOKS_OUT = 0.02  # how far an old line may be from the painting that replaces it, of the picture's side
 
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
@@ -1211,7 +1214,9 @@ class Tools:
                 out = lay(light(self.d.small(x), opacity), out, blend)
         return on_white(out)
 
-    def speedpaint(self, picture, layer, alone, like_drawing=False, finish="detailed", under=None):
+    def speedpaint(
+        self, picture, layer, alone, style=USUAL, like_drawing=False, finish="detailed", under=None
+    ):
         if not picture.strip():
             raise ValueError("picture has to describe the painting")
         if self.d.known(layer):
@@ -1222,7 +1227,7 @@ class Tools:
         paper = (255, 255, 255) if paper is None else tuple(int(v) for v in paper)
         whose = self.pictures.whose
         with self.steps.on("Imagining the picture", whose):
-            words = f"{picture.strip()}\n\n{PAINTABLE} {ALONE if alone else WHOLE}"
+            words = f"{picture.strip()}\n\n{STYLES[style].look} {EVERY} {ALONE if alone else WHOLE}"
             guide = self.pictures.make(words, self.d.w, self.d.h, there if like_drawing else None, paper)
         took = round(time.monotonic() - start, 1)
         tell(
@@ -1234,7 +1239,7 @@ class Tools:
         )
         with self.steps.on("Looking at what is where"):
             scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
-            painter = Painter(self.d, target, guide, scene)
+            painter = STYLES[style].painter(self.d, target, guide, scene)
         before, now, shown, more = 0, 0, 0.0, ""
         for stage, batches in itertools.groupby(painter.paint(finish)):
             with self.steps.on(stage) as line:
@@ -1245,7 +1250,7 @@ class Tools:
                         shown = time.monotonic()
                         self.steps.show(line)
                 before = now  # the painter has begun with the next stage already
-        if like_drawing and (old := self.replaced(target)):
+        if like_drawing and (old := self.replaced(*painter.layers)):
             names = ", ".join(x.name for x in old)
             with self.steps.on("Hiding what it replaces") as line:
                 line["more"] = names
@@ -1253,22 +1258,38 @@ class Tools:
                     self.d.set(x, visible=False)
                 self.hid += [x.id for x in old]
             more = f" and hid {names}"
-        return f"painted {painter.strokes} strokes on {target.label!r}{more}"
+        on = ", ".join(repr(x.label) for x in painter.layers if x not in painter.sheet)
+        on += "".join(f"; {x.label!r} is the grain of the paper" for x in painter.sheet)
+        return f"painted {painter.strokes} strokes on {on}{more}"
 
-    def replaced(self, new):
+    def replaced(self, *new):
         """a painting made after a drawing doesn't cover it to the pixel, and old lines may look out from
-        under it. If they do, these are the layers below that show nothing but what has been painted again"""
-        painted, old, looks_out = self.d.small(new)[..., 3] > 127, [], False
+        under it. If they do, these are the layers below that show nothing but what has been painted again.
+        new: the layers of the painting, the lowest one first"""
+        painted, old = np.logical_or.reduce([self.d.small(x)[..., 3] > 127 for x in new]), []
+        looks_out, paintings = False, {}
         if not painted.any():
             return []
-        near = ndi.distance_transform_edt(~painted) < LOOKS_OUT * painted.size**0.5
-        for x in self.d.layers[: self.d.layers.index(new)]:
+
+        def beside(mask):
+            return ndi.distance_transform_edt(~mask) < LOOKS_OUT * mask.size**0.5
+
+        near = beside(painted)
+        for x in self.d.layers[: self.d.layers.index(new[0])]:
             if x.type == "KisGroupLayer" or x.type.endswith("Mask") or self.d.hidden(x) or x.bounds.empty:
                 continue
-            there = self.d.small(x)[..., 3] > 25
-            whole = ndi.binary_fill_holes(there)  # also of something that is only an outline
-            alone = (there & near).sum() > 0.98 * there.sum()
-            if alone and there.mean() < 0.95 and (whole & painted).sum() > 0.6 * whole.sum():
+            name, _, more = x.name.rpartition(", ")
+            if more in PARTS and name in paintings:  # it goes with its painting, like the grain of its paper
+                there = self.d.small(x)[..., 3] > 0
+                its = not (there & ~paintings[name]).any()
+            else:
+                there = self.d.small(x)[..., 3] > 25
+                whole = ndi.binary_fill_holes(there)  # also of something that is only an outline
+                its = (there & near).sum() > 0.98 * there.sum() and there.mean() < 0.95
+                its = its and (whole & painted).sum() > 0.6 * whole.sum()
+                if its:
+                    paintings[x.name] = beside(there)
+            if its:
                 old.append(x)
                 looks_out |= bool((there & ~painted).any())
         return old if looks_out else []
