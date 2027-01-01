@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+@font-face { font-family: Dela; src: url(fonts/dela-gothic-one.woff2); font-display: swap; }
+@font-face { font-family: Zen; src: url(fonts/zen-kaku-gothic-new.woff2); font-weight: 500; font-display: swap; }
+@font-face { font-family: Zen; src: url(fonts/zen-kaku-gothic-new-bold.woff2); font-weight: 700; font-display: swap; }
+
+:root {
+  --fur: #2b2145; --fur-light: #4a3d6e; --jacket: #db3f78; --eyes: #e5b62c; --frost: #b9b7cc; --paper: #f1f0f6;
+  --side: max(20px, (100vw - 1240px) / 2);
+  --wet: var(--eyes); /* the colour that her tail is in */
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; background: var(--paper); color: var(--fur); font: 500 1.0625rem/1.6 Zen, system-ui, sans-serif; }
+h1, h2, .name { font: 400 1rem/1.02 Dela, Impact, sans-serif; letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(2.5rem, 6.2vw, 5.25rem); max-width: 13ch; }
+h2 { font-size: clamp(1.8rem, 3.6vw, 3rem); max-width: 18ch; }
+p { margin: 0; max-width: 62ch; }
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+img, canvas { display: block; max-width: 100%; }
+:focus-visible { outline: 3px solid var(--jacket); outline-offset: 3px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--paper); padding: 8px 12px; }
+
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px 28px; flex-wrap: wrap; padding: 22px var(--side) 0; }
+.name { font-size: 1.5rem; text-decoration: none; }
+nav { display: flex; gap: 8px 24px; flex-wrap: wrap; }
+nav a { text-decoration: none; font-weight: 700; padding: 6px 0; }
+nav a:hover { text-decoration: underline; }
+
+.opening { padding: clamp(36px, 6vw, 72px) var(--side) 0; }
+.opening p { margin-top: 18px; font-size: 1.1875rem; max-width: 40ch; }
+
+/* she looks over the upper edge of the painting, and her tail hangs down into the paint */
+.easel { --wide: min(100vw - 2 * var(--side), 84vh * var(--shape, 1.5)); padding: clamp(28px, 4vw, 48px) var(--side) 0; }
+.she { position: absolute; right: 4%; top: 0; width: clamp(190px, 36%, 440px); height: auto; transform: translateY(-90.5%); z-index: 2; pointer-events: none; } /* her fingers lie over the edge */
+.frame { position: relative; width: var(--wide); background: #fff; }
+.frame canvas { width: 100%; height: auto; }
+.sorry { padding: 20px; }
+.time { width: var(--wide); display: grid; grid-template-columns: auto 1fr; gap: 0 20px; align-items: end; background: var(--fur); color: var(--paper); padding: 14px 20px 12px; }
+.paint { position: relative; height: 58px; margin-top: 62px; }
+.paint canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: auto; }
+.paint input { position: absolute; inset: -12px 0; width: 100%; height: calc(100% + 24px); margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.paint:has(:focus-visible) { outline: 3px solid var(--eyes); outline-offset: 4px; }
+/* it comes out from behind the lower edge of the painting. Its tip is at the moment that you see */
+#tail { position: absolute; left: 0; top: -76px; width: 50px; margin-left: -29px; pointer-events: none; }
+#tail img { width: 100%; height: auto; }
+#tail i { position: absolute; inset: 0; background: var(--wet); -webkit-mask: url(pictures/tail-tip.webp) 0 0 / 100% 100%; mask: url(pictures/tail-tip.webp) 0 0 / 100% 100%; }
+#says { grid-column: 2; font-variant-numeric: tabular-nums; margin-top: 8px; min-height: 1.6em; }
+button { font: 700 1rem/1 Zen, system-ui, sans-serif; color: var(--fur); background: var(--eyes); border: 0; padding: 15px 22px; min-width: 6.2em; cursor: pointer; }
+button:hover { background: #f0c748; }
+.typed { font-size: 1.25rem; font-weight: 700; margin-top: 22px; }
+fieldset { border: 0; margin: 18px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
+legend { float: left; margin-right: 22px; padding: 8px 0; }
+fieldset label { position: relative; cursor: pointer; font-weight: 700; padding: 8px 0; }
+fieldset input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+fieldset label::after { content: ""; position: absolute; left: -5px; right: -5px; bottom: 2px; height: 9px; background: var(--jacket); clip-path: polygon(0 30%, 42% 8%, 97% 0, 100% 62%, 66% 78%, 3% 100%); transform: scaleX(0); transform-origin: left; transition: transform .18s; z-index: -1; }
+fieldset label:hover::after { transform: scaleX(.3); }
+fieldset label:has(:checked)::after { transform: none; }
+fieldset label:has(:focus-visible) { outline: 3px solid var(--jacket); outline-offset: 2px; }
+
+.edits { padding: clamp(72px, 10vw, 132px) var(--side) 0; }
+.edits > p { margin-top: 16px; }
+.pairs { margin-top: 36px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 44px 32px; }
+.pair { margin: 0; }
+.pair .both { position: relative; overflow: hidden; background: #fff; }
+.pair img { width: 100%; height: auto; }
+.pair .after { position: absolute; inset: 0; clip-path: inset(0 0 0 var(--cut, 50%)); }
+.pair .both::after { content: ""; position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 6px; margin-left: -3px; background: var(--jacket); pointer-events: none; }
+.pair input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.pair .both:has(:focus-visible) { outline: 3px solid var(--jacket); outline-offset: 3px; }
+.pair figcaption { margin-top: 12px; font-weight: 700; max-width: 44ch; }
+
+.safe { margin-top: clamp(72px, 10vw, 132px); background: var(--fur); color: var(--paper); padding: clamp(48px, 7vw, 88px) var(--side); }
+.safe ul { list-style: none; margin: 34px 0 30px; padding: 0; display: grid; gap: 20px; max-width: 54rem; font-size: clamp(1.15rem, 1.9vw, 1.5rem); line-height: 1.4; }
+.safe b { color: var(--eyes); }
+
+.install { background: var(--jacket); color: #fff; padding: clamp(48px, 7vw, 88px) var(--side); display: grid; gap: 20px; justify-items: start; font-weight: 700; }
+.install pre { margin: 0; max-width: 100%; overflow-x: auto; background: var(--fur); color: var(--paper); padding: 20px 24px; font-size: 1rem; line-height: 1.7; font-weight: 500; }
+.install p { max-width: 58ch; }
+code { font-family: ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; font-size: .95em; }
+.install :focus-visible { outline-color: var(--eyes); }
+
+footer { padding: 36px var(--side) 56px; font-size: .95rem; }
+footer p { max-width: 76ch; }
+
+@media (max-width: 760px) {
+  .she { width: 44vw; right: 0; }
+  .opening { padding-bottom: 20vw; }
+  .time { grid-template-columns: 1fr; padding: 14px; gap: 12px; }
+  .paint { order: -1; height: 50px; margin-top: 48px; }
+  #tail { top: -62px; width: 42px; margin-left: -25px; }
+  #says { grid-column: 1; margin: 0; }
+  #play { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}

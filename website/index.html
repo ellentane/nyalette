@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nyalette paints in Krita, stroke by stroke</title>
+<meta name="description" content="A drawing partner for Krita. Ask for a painting or a change in your own words, watch it being painted with Krita's brushes, and take it back with one Ctrl+Z.">
+<meta name="theme-color" content="#2B2145">
+<meta property="og:title" content="Nyalette paints in Krita, stroke by stroke">
+<meta property="og:image" content="https://ellentane.github.io/nyalette/pictures/share.jpg">
+<link rel="icon" href="pictures/icon.png">
+<link rel="preload" href="fonts/dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="page.js"></script>
+</head>
+<body>
+<a class="skip" href="#paintings">Skip to the paintings</a>
+
+<header>
+  <a class="name" href="#top">Nyalette</a>
+  <nav aria-label="On this page">
+    <a href="#edits">Edits</a>
+    <a href="#safe">Safety</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/ellentane/nyalette">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <section class="opening">
+    <h1>Nyalette paints in Krita, stroke by stroke.</h1>
+    <p>Ask for a picture in your own words and watch it being painted, with the brushes that Krita already has. Drag her tail through the paint to go back and forth.</p>
+  </section>
+
+  <section class="easel" id="paintings" aria-label="Paintings">
+      <div class="frame">
+      <img class="she" src="pictures/peek.webp" alt="Nyalette, a woman with the flat ears and the thick fur of a wild cat, looks over the edge of the painting and is sure that nobody can see her." width="860" height="583">
+      <canvas id="painting" width="1200" height="800" role="img" aria-label=""></canvas>
+      <p class="sorry" role="alert" hidden></p>
+    </div>
+    <div class="time">
+      <button id="play" type="button">Play</button>
+      <div class="paint">
+        <canvas id="strip" width="360" height="5" aria-hidden="true"></canvas>
+        <input id="when" type="range" min="0" max="1000" value="1000" step="1" aria-label="How far the painting is">
+        <span id="tail"><img src="pictures/tail.webp" alt="" width="168" height="400"><i></i></span>
+      </div>
+      <p id="says" aria-live="off"></p>
+    </div>
+    <p class="typed" id="typed"></p>
+    <fieldset id="scenes"><legend>Realistic</legend></fieldset>
+    <fieldset id="styles"><legend>Or in another style</legend></fieldset>
+  </section>
+
+  <section class="edits" id="edits">
+    <h2>Or have your own drawing changed</h2>
+    <p>Type it the way you would say it. Nyalette works on your layers, and what you didn't mention stays as it is, to the pixel. Drag to compare.</p>
+    <div class="pairs" id="pairs"></div>
+  </section>
+
+  <section class="safe" id="safe">
+    <h2>Your drawing stays yours</h2>
+    <ul>
+      <li><b>One Ctrl+Z</b> takes back everything that she did, even a painting with 47,469 strokes.</li>
+      <li><b>600 random edits</b> in a row, with somebody painting in between, left no wrong pixel.</li>
+      <li><b>You see it first.</b> She works on a hidden copy and shows you the result. Nothing counts until you press Keep.</li>
+      <li><b>Mark a drawing private</b>, and nothing of it leaves your computer.</li>
+    </ul>
+    <p><a href="https://github.com/ellentane/nyalette/blob/main/docs/safety.md">How that is made sure, and what gets sent where</a></p>
+  </section>
+
+  <section class="install" id="install">
+    <h2>Install it</h2>
+    <p>You need Krita 6.0.5 on Arch Linux or CachyOS, and Codex or Claude Code, signed in. For paintings also Google's Antigravity, because Gemini makes the picture that she paints after.</p>
+    <pre tabindex="0"><code>git clone https://github.com/ellentane/nyalette
+cd nyalette
+python3 try.py</code></pre>
+    <button id="copy" type="button">Copy the commands</button>
+    <p>That opens a second Krita with everything set up, and leaves the one that you use alone. If you like it, <code>python3 install.py</code> puts Nyalette into your own.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Free software under the <a href="https://github.com/ellentane/nyalette/blob/main/LICENSE">GPL 3 or later</a>. Every painting on this page was made by Nyalette in a real Krita, and this page plays back its strokes. The fonts are <a href="https://github.com/syakuzen/DelaGothic">Dela Gothic One</a> and <a href="https://github.com/googlefonts/zen-kakugothic">Zen Kaku Gothic New</a>. This page loads nothing from anywhere else and remembers nothing about you.</p>
+</footer>
+</body>
+</html>

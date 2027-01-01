@@ -1,0 +1,84 @@
+{
+ "scenes": [
+  {
+   "file": "storm",
+   "name": "Storm"
+  },
+  {
+   "file": "dragon",
+   "name": "Dragon"
+  },
+  {
+   "file": "rain-city",
+   "name": "Rainy street"
+  },
+  {
+   "file": "lighthouse",
+   "name": "Lighthouse"
+  }
+ ],
+ "styles": [
+  {
+   "file": "anime",
+   "name": "Anime"
+  },
+  {
+   "file": "oil",
+   "name": "Oil",
+   "after": {
+    "what": "Ivan Aivazovsky, Ship on Stormy Seas",
+    "where": "https://commons.wikimedia.org/wiki/File:Ivan_Aivazovsky_-_Ship_on_Stormy_Seas.jpg"
+   }
+  },
+  {
+   "file": "watercolour",
+   "name": "Watercolour",
+   "after": {
+    "what": "Winslow Homer, The Blue Boat",
+    "where": "https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Blue_Boat_-_Google_Art_Project.jpg"
+   }
+  },
+  {
+   "file": "ink",
+   "name": "Ink",
+   "after": {
+    "what": "Sesson, Tiger",
+    "where": "https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif"
+   }
+  }
+ ],
+ "pairs": [
+  {
+   "name": "cake",
+   "typed": "hes turning 5!! copy my candle so theres 5 on the cake",
+   "before": "A birthday cake with one striped candle that burns.",
+   "after": "The same cake with five candles of that kind, evenly spaced, each with its flame.",
+   "w": 1000,
+   "h": 710
+  },
+  {
+   "name": "house",
+   "typed": "make it better",
+   "before": "A child-like house on a green hill under a white sky.",
+   "after": "The same house with a sky, clouds, windows, flowers, and shadows below the house and the tree.",
+   "w": 1000,
+   "h": 710
+  },
+  {
+   "name": "balloons",
+   "typed": "make the red balloon blue but keep the shading",
+   "before": "A red balloon between a green and a yellow one.",
+   "after": "The balloon is blue now, with the same highlight and the same shadow.",
+   "w": 1000,
+   "h": 710
+  },
+  {
+   "name": "sketch",
+   "typed": "ink my sketch. clean black lines on the Ink layer, follow my pencil lines",
+   "before": "A cat in loose grey pencil lines.",
+   "after": "The same cat in clean black ink that follows those lines.",
+   "w": 1000,
+   "h": 710
+  }
+ ]
+}
