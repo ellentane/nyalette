@@ -29,9 +29,9 @@ Nyalette is a drawing partner that lives in [Krita](https://krita.org). Type wha
 ## Five ways to paint
 
 <p align="center">
-  <img src="docs/assets/styles.webp" alt="Five paintings side by side: a realistic ginger cat at a window, Nyalette as an anime drawing, a ship in a storm in oil, a wrecked boat on a beach in watercolour, and a tiger in ink." width="100%">
+  <img src="docs/assets/styles.webp" alt="Five paintings side by side: a realistic ginger cat at a window, Nyalette as an anime drawing, a ship in a storm in oil, two people in a blue boat in watercolour, and a tiger in ink." width="100%">
 </p>
-<p align="center"><sub>Realistic, anime, oil, watercolour and ink. The last three follow <a href="https://commons.wikimedia.org/wiki/File:Ivan_Aivazovsky_-_Ship_on_Stormy_Seas.jpg">Aivazovsky</a>, <a href="https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_After_the_Hurricane,_Bahamas_-_Google_Art_Project.jpg">Winslow Homer</a> and <a href="https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif">Sesson Shūkei</a>.</sub></p>
+<p align="center"><sub>Realistic, anime, oil, watercolour and ink. The last three follow <a href="https://commons.wikimedia.org/wiki/File:Ivan_Aivazovsky_-_Ship_on_Stormy_Seas.jpg">Aivazovsky</a>, <a href="https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Blue_Boat_-_Google_Art_Project.jpg">Winslow Homer</a> and <a href="https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif">Sesson Shūkei</a>.</sub></p>
 
 Each style has its own order of work and its own brushes: washes from light to dark, thick paint on top of thin, lines before colour. [Five ways to paint](docs/styles.md) shows how they come about, and how they did against each other.
 

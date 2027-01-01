@@ -48,9 +48,9 @@ Nyalette begins with a toned canvas and a sketch in thin brown paint. Over large
 ## Watercolour
 
 <p align="center">
-  <img src="assets/style-watercolour.webp" alt="A wrecked boat and somebody lying next to it on a beach, in front of a turquoise sea and dark clouds" width="80%">
+  <img src="assets/style-watercolour.webp" alt="Two people with hats in a blue canoe on a still river, in front of green banks, two pines and a cloudy sky, on rough paper" width="80%">
 </p>
-<p align="center"><sub>After <a href="https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_After_the_Hurricane,_Bahamas_-_Google_Art_Project.jpg">Winslow Homer</a>.</sub></p>
+<p align="center"><sub>After <a href="https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Blue_Boat_-_Google_Art_Project.jpg">Winslow Homer</a>.</sub></p>
 
 [Light to dark](https://www.creativebloq.com/how-to/create-glazes-with-watercolour), and white is paper that nobody has painted on.
 
