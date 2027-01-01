@@ -146,7 +146,11 @@
     ],
     [
      "monastery",
-     "ink-tiger"
+     "ink-tiger",
+     "octopus"
+    ],
+    [
+     "carp"
     ]
    ]
   }
@@ -738,6 +742,28 @@
    "strokes": 17374,
    "seconds": 160
   },
+  "carp": {
+   "name": "Round and round",
+   "style": "ink",
+   "says": "I watched them for two hours. That was not work.",
+   "alt": "Two carp circle each other, seen from above.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 38169,
+   "seconds": 204
+  },
+  "octopus": {
+   "name": "Eight sleeves",
+   "style": "ink",
+   "says": "Drawing this was a lot of arm work.",
+   "alt": "An octopus spreads its curling arms in all directions.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 1200,
+   "strokes": 52763,
+   "seconds": 255
+  },
   "monastery": {
    "name": "Do not disturb",
    "style": "ink",
@@ -764,6 +790,14 @@
  },
  "doodles": [
   {
+   "name": "dragon",
+   "typed": "an epic painting of my dragon",
+   "before": "A dragon with one wing and a long tail on a mountain below a round sun, in a few thick lines.",
+   "after": "The same dragon, green with a glowing orange wing, on a snowy peak in front of the setting sun.",
+   "w": 1200,
+   "h": 800
+  },
+  {
    "name": "moon-cat",
    "typed": "make my doodle into a beautiful anime illustration",
    "before": "A cat with closed eyes on a crescent moon, in a few thin lines.",
@@ -784,6 +818,22 @@
    "typed": "turn this into a dramatic oil painting",
    "before": "A spouting whale above waves with a little sailing boat, in a few thin lines.",
    "after": "The same whale in oil, in a stormy sea at sunset.",
+   "w": 1200,
+   "h": 800
+  },
+  {
+   "name": "koi",
+   "typed": "ink painting of these fish, japanese style",
+   "before": "Two simple fish with whiskers between two round shapes, in a few thick lines.",
+   "after": "The same two fish as carp in ink and grey washes, and the round shapes are lily pads.",
+   "w": 1200,
+   "h": 800
+  },
+  {
+   "name": "mushroom",
+   "typed": "make this look real!",
+   "before": "A mushroom with four dots, a door, a window and a chimney, in a few thick lines.",
+   "after": "The same mushroom as a little house in a forest: red with pale warts, a wooden door, a lit window and smoke.",
    "w": 1200,
    "h": 800
   }
