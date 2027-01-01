@@ -6,7 +6,8 @@
 </h1>
 
 <p align="center">
-  <b>She paints in your Krita, and she changes only what you ask for.</b>
+  <b>She paints in your Krita, and she changes only what you ask for.</b><br>
+  <a href="https://ellentane.github.io/nyalette/">Drag through her paintings, stroke by stroke</a>
 </p>
 
 <p align="center">
