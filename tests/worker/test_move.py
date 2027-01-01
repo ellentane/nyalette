@@ -24,6 +24,62 @@ def test_over_several_layers_it_stays_together(eye):
     assert untouched(krita, but=("Colour", "Lines"))
 
 
+def ball(d, x, y, dark="Lines"):
+    """one with its colour on one layer and its outline on another"""
+    scene.fill(d["Colour"], scene.ring(x, y, 90, 90), (90, 120, 210))
+    scene.stroke(d[dark], scene.ring(x, y, 90, 90), 7, closed=True)
+    return [(x - 100) / d.w, (y - 100) / d.h, (x + 100) / d.w, (y + 100) / d.h]
+
+
+def test_it_lies_in_front_of_the_lines_where_it_lands(eye):
+    d = scene.read(scene.make("flower"))
+    box = ball(d, 1200, 900)
+    krita, t = start(eye, d)
+    t.run("move", {"what": "the ball", "box": box, "by": [-530 / d.w, -400 / d.h]})
+    inside = np.hypot(*np.ogrid[-500 : d.h - 500, -670 : d.w - 670]) < 82
+    assert krita.start["Lines"].rgba[inside, 3].any(), "the flower has lines there"
+    assert not krita.work["Lines"].rgba[inside, 3].any()
+    beside = np.hypot(*np.ogrid[-500 : d.h - 500, -670 : d.w - 670]) > 98
+    beside &= np.hypot(*np.ogrid[-900 : d.h - 900, -1200 : d.w - 1200]) > 98
+    assert (krita.work["Lines"].rgba == krita.start["Lines"].rgba)[beside].all()
+
+
+def test_what_was_in_front_of_it_stays_in_front(eye):
+    """a cable across the ball runs on to where the ball lands"""
+    d = scene.read(scene.make("flower"))
+    box = ball(d, 1100, 900, dark="Colour")
+    d["Lines"].name = "Colour, lines"
+    scene.stroke(d["Colour, lines"], [(900, 905), (1100, 900), (1500, 890)], 8, taper=False)
+    krita, t = start(eye, d)
+    t.run("move", {"what": "the ball", "box": box, "by": [220 / d.w, 0]})
+    assert krita.work["Colour"].rgba[900, 1320, 3] == 255, "the ball is there now"
+    assert (krita.work["Colour, lines"].rgba == krita.start["Colour, lines"].rgba).all()
+
+
+def test_what_is_only_drawn_hides_nothing(eye):
+    """through a hoop you see what is behind it"""
+    d = scene.read(scene.make("flower"))
+    scene.stroke(d["Lines"], scene.ring(1200, 900, 90, 90), 7, closed=True)
+    krita, t = start(eye, d)
+    t.run("move", {"what": "the hoop", "box": [0.68, 0.66, 0.82, 0.84], "by": [-530 / d.w, -400 / d.h]})
+    before, now = (x["Lines"].rgba[410:590, 580:760, 3] > 127 for x in (krita.start, krita.work))
+    assert now[before].all()
+
+
+@pytest.mark.parametrize("more", ["lines", "light"])
+def test_it_lies_in_front_of_all_layers_of_its_painting(eye, more):
+    """also of one that has nothing of it. But a layer with another name is none of its business"""
+    d = scene.read(scene.make("flower"))
+    box = ball(d, 1200, 900, dark="Colour")
+    d["Lines"].name, d["Bee"].name = f"Colour, {more}", "Notes"
+    scene.stroke(d["Notes"], [(640, 480), (700, 520)], 8)
+    krita, t = start(eye, d)
+    t.run("move", {"what": "the ball", "box": box, "by": [-530 / d.w, -400 / d.h]})
+    inside = np.hypot(*np.ogrid[-500 : d.h - 500, -670 : d.w - 670]) < 82
+    assert not krita.work[f"Colour, {more}"].rgba[inside, 3].any()
+    assert (krita.work["Notes"].rgba == krita.start["Notes"].rgba).all()
+
+
 def test_everything_on_a_layer(eye):
     d = scene.read(scene.make("flower"))
     scene.bee(d["Bee"], 300, 1000)

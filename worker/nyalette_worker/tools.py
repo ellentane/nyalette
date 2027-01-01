@@ -735,10 +735,15 @@ class Tools:
             there = self.smooth(hole, part)[..., None]
             self.lay(layer, part, np.dstack([stretch(new, self.d.k, part) * there, there]))
 
-    def lay_down(self, layer, placing, piece, blend="normal"):
-        """puts a piece where it goes, part by part. piece: a function that gives the light of a part of it"""
+    def lay_down(self, layer, placing, piece, blend="normal", hides=None):
+        """puts a piece where it goes, part by part. piece: a function that gives the light of a part of it.
+        hides: gets to know how much of each pixel of the picture it hides"""
         for part in placing.parts():
-            self.lay(layer, part, placing.light(part, piece), blend)
+            its, seen = placing.light(part, piece), part.both(self.d.all)
+            self.lay(layer, part, its, blend)
+            if hides is not None and not seen.empty:
+                more = its[seen.moved(-part.x0, -part.y0).cut][..., 3] * 255
+                hides[seen.cut] = np.maximum(hides[seen.cut], more.round().astype(np.uint8))
         return placing.rect
 
     def lay(self, layer, rect, piece, blend="normal"):
@@ -960,6 +965,7 @@ class Tools:
             found = self.find(box, layer, what, without, see_through)
             self.free(found.masks)
             middle, clips = self.middle(found), {x: self.d.clip(x) for x in self.d.layers if x.plain}
+            hides = np.zeros((self.d.h, self.d.w), np.uint8)  # how much of what lies below it
             for x, clip in clips.items():  # from the bottom to the top
                 rect = self.where(found, x) if x in found.masks else None
                 if rect:
@@ -967,15 +973,39 @@ class Tools:
                     self.cut_from(x, found)
                 if clip is not None and x.visible:
                     self.stay_hidden(x, clip)
+                if there and (rect or self.of_its_painting(x, found)):
+                    self.clear_for(x, found, hides, functools.reduce(Rect.around, there))
                 if rect:
                     placing = Placing(rect, middle, middle + by, self.room, **how)
-                    there.append(self.lay_down(x, placing, self.held_piece(rgba, rect, found, x)))
+                    solid = clip is None and self.d.look(x) == (1, "normal")
+                    piece = self.held_piece(rgba, rect, found, x)
+                    there.append(self.lay_down(x, placing, piece, hides=hides if solid else None))
         elif layer:
             there = self.move_all(layer, by, how)
         else:
             raise ValueError("give a box or a layer")
         self.still_seen(there)
         return f"moved {what}"
+
+    def of_its_painting(self, layer, found):
+        """are the lines or the lights of a painting on this layer, and is the thing on the one below them?"""
+        name, _, more = layer.name.rpartition(", ")
+        its = more in PARTS[:2] and any(x.name == name for x in found.masks)
+        return its and layer.visible and not self.d.lock(layer)
+
+    def clear_for(self, layer, found, hides, where):
+        """A thing with its colours on one layer and its lines on the next would lie between the colours and
+        the lines of what is there already. It lies in front of both. But a stroke that has crossed it where
+        it was is in front of it. hides: how much of each pixel its layers below this one hide"""
+        strokes, _ = ndi.label(self.d.small(layer)[..., 3] > 0, np.ones((3, 3)))
+        middle = ndi.binary_erosion(found.outline, iterations=max(2, round(max(found.outline.shape) / 250)))
+        front = np.isin(strokes, np.unique(strokes[middle & (strokes > 0)]))
+        for part in where.both(self.d.all).parts():
+            rgba, hidden = self.d.crop(layer, part), hides[part.cut] * ~self.d.enlarge(front, part)
+            if (hidden[rgba[..., 3] > 0] > 0).any():
+                rgba[..., 3] = (rgba[..., 3] * (1 - hidden / np.float32(255))).round()
+                rgba[rgba[..., 3] == 0] = 0
+                self.d.put(layer, part, rgba)
 
     def stay_hidden(self, layer, clip):
         """Strokes on a clipped layer that nobody could see would come into sight on what was moved below it.
