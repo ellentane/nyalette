@@ -1,0 +1,41 @@
+name: Website
+
+# GitHub only shows websites of public repositories for free. So as long as this one is private, nothing happens
+# here. Once it is public: Settings, Pages, Source: GitHub Actions. Then run this by hand, or push a change
+on:
+  push:
+    branches: [main]
+    paths: [website/**, .github/workflows/website.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website
+
+jobs:
+  put-online:
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.there.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - name: Take what the page needs, without the tools
+        run: |
+          mkdir site
+          cd website
+          cp -r index.html style.css page.js player.js fonts pictures paintings ../site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: there
+        uses: actions/deploy-pages@v5
