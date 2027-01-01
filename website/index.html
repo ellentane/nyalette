@@ -3,85 +3,138 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Nyalette paints in Krita, stroke by stroke</title>
-<meta name="description" content="A drawing partner for Krita. Ask for a painting or a change in your own words, watch it being painted with Krita's brushes, and take it back with one Ctrl+Z.">
-<meta name="theme-color" content="#2B2145">
-<meta property="og:title" content="Nyalette paints in Krita, stroke by stroke">
+<title>The collected works of Nyalette, painted in Krita</title>
+<meta name="description" content="A drawing partner for Krita, and everything she has painted so far. Play each painting back from the blank canvas, stroke by stroke.">
+<meta name="theme-color" content="#cb3069">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ellentane.github.io/nyalette/">
+<meta property="og:title" content="The collected works of Nyalette, painted in Krita">
+<meta property="og:description" content="Play each painting back from the blank canvas, stroke by stroke.">
 <meta property="og:image" content="https://ellentane.github.io/nyalette/pictures/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="pictures/icon.png">
 <link rel="preload" href="fonts/dela-gothic-one.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="page.js"></script>
 </head>
 <body>
-<a class="skip" href="#paintings">Skip to the paintings</a>
+<a class="skip" href="#rooms">Skip to the paintings</a>
 
 <header>
   <a class="name" href="#top">Nyalette</a>
   <nav aria-label="On this page">
-    <a href="#edits">Edits</a>
-    <a href="#safe">Safety</a>
+    <a href="#rooms">Paintings</a>
+    <a href="#krita">In Krita</a>
+    <a href="#yours">Your drawings</a>
     <a href="#install">Install</a>
     <a href="https://github.com/ellentane/nyalette">GitHub</a>
   </nav>
 </header>
 
 <main id="top">
-  <section class="opening">
-    <h1>Nyalette paints in Krita, stroke by stroke.</h1>
-    <p>Ask for a picture in your own words and watch it being painted, with the brushes that Krita already has. Drag her tail through the paint to go back and forth.</p>
+  <section class="entrance">
+    <div class="words">
+      <h1>The collected works of Nyalette</h1>
+      <p class="count"><span id="count">Every painting</span> made in a real Krita. Drag her tail through the paint to see how this one came about.</p>
+      <p>She is a drawing partner for <a href="https://krita.org">Krita</a>. Type what you want, and she paints it on your layers, or changes only the thing that you mean.</p>
+    </div>
+    <div class="easel" id="first"></div>
   </section>
 
-  <section class="easel" id="paintings" aria-label="Paintings">
-      <div class="frame">
-      <img class="she" src="pictures/peek.webp" alt="Nyalette, a woman with the flat ears and the thick fur of a wild cat, looks over the edge of the painting and is sure that nobody can see her." width="860" height="583">
-      <canvas id="painting" width="1200" height="800" role="img" aria-label=""></canvas>
-      <p class="sorry" role="alert" hidden></p>
-    </div>
-    <div class="time">
-      <button id="play" type="button">Play</button>
-      <div class="paint">
-        <canvas id="strip" width="360" height="5" aria-hidden="true"></canvas>
-        <input id="when" type="range" min="0" max="1000" value="1000" step="1" aria-label="How far the painting is">
-        <span id="tail"><img src="pictures/tail.webp" alt="" width="168" height="400"><i></i></span>
-      </div>
-      <p id="says" aria-live="off"></p>
-    </div>
-    <p class="typed" id="typed"></p>
-    <fieldset id="scenes"><legend>Realistic</legend></fieldset>
-    <fieldset id="styles"><legend>Or in another style</legend></fieldset>
+  <section class="five" id="five">
+    <h2>One manul, five ways</h2>
+    <p>The same sitter, painted in each of her styles. He didn't like any of them.</p>
+    <div class="slices" id="slices"></div>
+    <nav class="ways-in" id="ways-in" aria-label="The rooms"></nav>
   </section>
 
-  <section class="edits" id="edits">
-    <h2>Or have your own drawing changed</h2>
-    <p>Type it the way you would say it. Nyalette works on your layers, and what you didn't mention stays as it is, to the pixel. Drag to compare.</p>
+  <div id="rooms"></div>
+
+  <section class="krita" id="krita">
+    <div class="words">
+      <h2>It all happens in your own Krita</h2>
+      <p>Nyalette sits below your layers and watches over the edge of the text field. She works on a hidden copy and lays the result over your canvas. Press Keep, and it is on layers of its own. Press Ctrl+Z once, and it is gone.</p>
+      <p>This is a self-portrait. She asked for it herself.</p>
+    </div>
+    <video id="film" controls muted playsinline loop preload="none" width="1280" height="976" poster="pictures/krita.webp" aria-label="Somebody types “paint a self-portrait” into the panel in Krita. Nyalette sketches herself, inks the lines and lays in the colours. Then somebody presses Keep.">
+      <source src="pictures/krita.mp4" type="video/mp4">
+    </video>
+  </section>
+
+  <section class="yours" id="yours">
+    <h2>Bring your own scribbles</h2>
+    <p>She paints over your lines, on new layers, and only hides the doodle below. Drag across a picture to see what became of it.</p>
+    <div class="pairs wide" id="doodles"></div>
+
+    <h3>Or keep your drawing, and change one thing</h3>
+    <p>Type it the way you would say it. What you didn't mention stays as it is, to the pixel.</p>
     <div class="pairs" id="pairs"></div>
   </section>
 
   <section class="safe" id="safe">
-    <h2>Your drawing stays yours</h2>
+    <h2>Claws in</h2>
     <ul>
       <li><b>One Ctrl+Z</b> takes back everything that she did, even a painting with 47,469 strokes.</li>
       <li><b>600 random edits</b> in a row, with somebody painting in between, left no wrong pixel.</li>
-      <li><b>You see it first.</b> She works on a hidden copy and shows you the result. Nothing counts until you press Keep.</li>
+      <li><b>You see it first.</b> Nothing counts until you press Keep.</li>
       <li><b>Mark a drawing private</b>, and nothing of it leaves your computer.</li>
     </ul>
     <p><a href="https://github.com/ellentane/nyalette/blob/main/docs/safety.md">How that is made sure, and what gets sent where</a></p>
   </section>
 
   <section class="install" id="install">
-    <h2>Install it</h2>
-    <p>You need Krita 6.0.5 on Arch Linux or CachyOS, and Codex or Claude Code, signed in. For paintings also Google's Antigravity, because Gemini makes the picture that she paints after.</p>
+    <h2>Let her in</h2>
+    <p>You need Krita 6.0.5 on Arch Linux or CachyOS, and Codex or Claude Code, signed in. For paintings also Google's Antigravity, because Gemini makes the picture that she paints after. The <a href="https://github.com/ellentane/nyalette#quick-start">quick start</a> lists the few packages to install first.</p>
     <pre tabindex="0"><code>git clone https://github.com/ellentane/nyalette
 cd nyalette
 python3 try.py</code></pre>
     <button id="copy" type="button">Copy the commands</button>
-    <p>That opens a second Krita with everything set up, and leaves the one that you use alone. If you like it, <code>python3 install.py</code> puts Nyalette into your own.</p>
+    <p>That opens a second Krita with everything set up, and leaves the one that you use alone. If you like her, <code>python3 install.py</code> puts her into your own.</p>
   </section>
 </main>
 
 <footer>
-  <p>Free software under the <a href="https://github.com/ellentane/nyalette/blob/main/LICENSE">GPL 3 or later</a>. Every painting on this page was made by Nyalette in a real Krita, and this page plays back its strokes. The fonts are <a href="https://github.com/syakuzen/DelaGothic">Dela Gothic One</a> and <a href="https://github.com/googlefonts/zen-kakugothic">Zen Kaku Gothic New</a>. This page loads nothing from anywhere else and remembers nothing about you.</p>
+  <img class="she" id="waiting" src="pictures/curious.webp" width="420" height="296" alt="Nyalette looks over the edge, waiting to be let in." loading="lazy">
+  <p>Free software under the <a href="https://github.com/ellentane/nyalette/blob/main/LICENSE">GPL 3 or later</a>. Nyalette paints after a picture, like a painter with a reference. For the paintings here it came from Gemini, from Z-Image Turbo, from Anima, or from a master who died long ago, and every painting tells which. What you see played back are the strokes that Krita painted.</p>
+  <p>The fonts are <a href="https://github.com/syakuzen/DelaGothic">Dela Gothic One</a> and <a href="https://github.com/googlefonts/zen-kakugothic">Zen Kaku Gothic New</a>. This page loads nothing from anywhere else and remembers nothing about you.</p>
 </footer>
+
+<dialog id="closer" aria-labelledby="title">
+  <div class="easel" id="second"></div>
+  <div class="label">
+    <h2 id="title"></h2>
+    <p class="remark" id="remark"></p>
+    <p id="after"></p>
+    <ol id="stages" aria-label="How it came about"></ol>
+    <div class="tools">
+      <button id="glass" type="button" aria-pressed="false">Look closer</button>
+      <button id="guide" type="button" aria-pressed="false">What she followed</button>
+    </div>
+    <div class="ways">
+      <button id="previous" type="button">Previous</button>
+      <button id="next" type="button">Next</button>
+      <button id="close" type="button">Close</button>
+    </div>
+  </div>
+</dialog>
+
+<template id="easel">
+  <div class="frame">
+    <img class="she" src="pictures/calm.webp" alt="Nyalette, a woman with the flat ears and the thick fur of a wild cat, looks over the edge of the painting and is sure that nobody can see her." width="420" height="296">
+    <canvas class="painting" width="1200" height="800" role="img" aria-label=""></canvas>
+    <img class="followed" alt="" hidden>
+    <canvas class="lens" hidden aria-hidden="true"></canvas>
+    <p class="sorry" role="alert" hidden></p>
+  </div>
+  <div class="time">
+    <button class="play" type="button">Play</button>
+    <div class="paint">
+      <canvas class="strip" width="360" height="5" aria-hidden="true"></canvas>
+      <input class="when" type="range" min="0" max="1000" value="1000" step="1" aria-label="How far the painting is">
+      <span class="tail"><img src="pictures/tail.webp" alt="" width="168" height="400"><i></i></span>
+    </div>
+    <p class="says"></p>
+  </div>
+</template>
 </body>
 </html>

@@ -3,12 +3,16 @@
 
     uv run python website/pack.py RECORDING OUT --title "..." --typed "..." --style oil
 
-RECORDING.pickle has every stroke and up to 128 real pictures of the canvas. About sixty of them go into the
+RECORDING.pickle has every stroke and up to 128 real pictures of the canvas. About forty of them go into the
 file. Of each there is only what has changed since the one before, so all of them together are hardly larger
 than one or two whole pictures. In between, the page draws the strokes, and each uncovers the next picture.
 
-OUT.json   size, words, stages, the colours of the paint over time, and where in OUT.bin everything is
-OUT.bin    the strokes, packed with deflate, and then the pictures, as WebP
+OUT.json        size, words, stages, the colours of the paint over time, and where in OUT.bin everything is
+OUT.bin         the strokes, packed with deflate, and then the pictures, as WebP
+OUT.webp        the finished painting, small, for the wall
+OUT-film.webp   ten stages of it side by side, for when the mouse is on it
+OUT-large.webp  with --painted FILE: all of its pixels, for the magnifying glass
+OUT-guide.webp  with --guide FILE: the picture that it follows
 """
 
 import argparse
@@ -23,13 +27,14 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-PICTURES = 60
+PICTURES = 42
 CHANGED = 2  # levels of 255; what differs by less than this hasn't been painted on
 DRIFTED = 8  # and what has changed in such small steps by this much is sent all the same
-GOOD, LAST = 78, 88  # how good the pictures are, and the last one, from 0 to 100
+GOOD, LAST = 62, 84  # how good the pictures are, and the last one, from 0 to 100
 GRID = 16383  # steps along the longer side for the points of a stroke
 CLOSE = 0.5 / 1200  # a point that is no further than this from a straight line isn't needed
 COLUMNS, ROWS = 360, 5  # of the strip that shows the paint over time
+WALL, FILM, STAGES = 800, 400, 10  # the longer side on the wall, and of one stage; how many stages
 
 # how wide a brush really paints, as a part of its size, when it is pressed lightly and when hard
 WIDTH = {
@@ -82,7 +87,7 @@ def packed(numbers):
 
 
 def chosen(pictures, seconds):
-    """about sixty of the pictures, so that about as much happens between two of them everywhere"""
+    """about forty of the pictures, so that about as much happens between two of them everywhere"""
     small = [p[::6, ::6].astype(np.int16) for _, p in pictures]
     much = np.array([0, *(np.abs(b - a).mean() for a, b in pairwise(small))])
     at = np.array([seconds[max(0, n - 1)] for n, _ in pictures], float)
@@ -183,15 +188,48 @@ def pack(record, **about):
     }, blob  # fmt: skip
 
 
+def smaller(picture, long):
+    """as wide as it has to be, so that its longer side is this long"""
+    k = min(1, long / max(picture.size))
+    size = round(picture.width * k), round(picture.height * k)
+    return picture.resize(size, Image.Resampling.LANCZOS) if k < 1 else picture
+
+
+def film(record):
+    """ten of the pictures side by side. The last is the finished one"""
+    pick = chosen(record["pictures"], [b[0] for b in record["batches"]])
+    # without the first, which is an empty canvas
+    at = np.linspace(0, len(pick) - 1, STAGES + 1).round().astype(int)[1:]
+    stages = [smaller(Image.fromarray(record["pictures"][pick[i]][1]), FILM) for i in at]
+    w, h = stages[0].size
+    strip = Image.new("RGB", (w * STAGES, h))
+    for i, stage in enumerate(stages):
+        strip.paste(stage, (i * w, 0))
+    return strip
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("recording", type=Path)
     p.add_argument("out", type=Path)
     for name in ("title", "typed", "style"):
         p.add_argument(f"--{name}", default="")
+    for name in ("painted", "guide"):
+        p.add_argument(f"--{name}", type=Path)
     a = p.parse_args()
-    about, blob = pack(pickle.loads(a.recording.read_bytes()), title=a.title, typed=a.typed, style=a.style)
+    record = pickle.loads(a.recording.read_bytes())
+    about, blob = pack(record, title=a.title, typed=a.typed, style=a.style)
     a.out.parent.mkdir(parents=True, exist_ok=True)
+    pictures = {
+        "": (smaller(Image.fromarray(record["pictures"][-1][1]), WALL), 80),
+        "-film": (film(record), 62),
+    }
+    if a.painted:
+        pictures["-large"] = Image.open(a.painted).convert("RGB"), 68
+    if a.guide:
+        pictures["-guide"] = smaller(Image.open(a.guide).convert("RGB"), 1200), 72
+    for name, (picture, quality) in pictures.items():
+        picture.save(a.out.with_name(f"{a.out.name}{name}.webp"), quality=quality, method=6)
     a.out.with_suffix(".bin").write_bytes(blob)
     a.out.with_suffix(".json").write_text(json.dumps(about, separators=(",", ":"), ensure_ascii=False))
     small = len(zlib.compress(a.out.with_suffix(".json").read_bytes()))

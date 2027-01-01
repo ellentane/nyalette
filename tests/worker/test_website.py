@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from website.pack import GOOD, GRID, pack, webp
+from website.pack import GOOD, GRID, STAGES, film, pack, webp
 
 SITE = Path(__file__).parents[2] / "website"
 W, H = 600, 400  # of the drawing. The pictures of it are half as large
@@ -97,6 +97,15 @@ def test_every_picture_is_the_one_that_was_recorded(recording, packed):
     assert len(blob) < 12 * long, "pictures that only change a little need as much as whole ones"
 
 
+def test_the_short_film_ends_with_the_finished_painting(recording):
+    strip = film(recording)
+    w = strip.width // STAGES
+    last = Image.fromarray(recording["pictures"][-1][1])
+    assert (w, strip.height) == last.size
+    assert np.array_equal(strip.crop((w * (STAGES - 1), 0, strip.width, strip.height)), last)
+    assert off(strip.crop((0, 0, w, strip.height)), last) > 1
+
+
 def test_every_stroke_is_there(recording, packed):
     about, _ = packed
     counts, x, y = part(packed, "counts", "u1"), part(packed, "x", "<i2"), part(packed, "y", "<i2")
@@ -136,23 +145,24 @@ class Page(html.parser.HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         self.ids += filter(None, [attrs.get("id")])
-        if tag in ("img", "script", "link") or attrs.get("href", "").startswith("#"):
-            self.asks.append(attrs.get("src") or attrs["href"])
+        asks = [attrs.get(x) for x in ("src", "poster")]
+        if tag == "link" or attrs.get("href", "").startswith("#"):
+            asks.append(attrs["href"])
+        self.asks += filter(None, asks)
         if tag == "img" and not attrs.get("alt"):
             self.bare.append(attrs.get("src"))
 
 
 def test_the_page_needs_nothing_from_elsewhere():
     page = Page()
-    assert page.bare == ["pictures/tail.webp"], (
-        "only her tail is decoration, other pictures need a description"
-    )
+    # her tail is decoration, and what she followed gets its picture and its words later
+    assert page.bare == [None, "pictures/tail.webp"]
     for asks in page.asks:
         assert asks.startswith("#") or (SITE / asks).exists(), asks
         assert not asks.startswith("#") or asks[1:] in page.ids, asks
     style = (SITE / "style.css").read_text()
     assert all((SITE / f).exists() for f in re.findall(r"url\(([^)]+)\)", style))
-    for file in ("style.css", "page.js", "player.js"):
+    for file in ("style.css", *(f.name for f in SITE.glob("*.js"))):
         assert "http" not in (SITE / file).read_text().replace("http://www.w3.org", ""), file
 
 
@@ -164,21 +174,45 @@ def test_all_of_it_goes_online():
     assert goes == {f.name for f in SITE.iterdir()} - tools
 
 
-def test_every_painting_and_every_pair_is_there():
+def shape(file):
+    with Image.open(file) as picture:
+        return picture.width / picture.height
+
+
+def test_every_painting_is_there():
     listed = json.loads((SITE / "paintings/list.json").read_text())
-    paintings = [x["file"] for x in (*listed["scenes"], *listed["styles"])]
-    there = {f.stem for f in (SITE / "paintings").glob("*.bin")}
-    assert paintings and set(paintings) == there
-    for name in paintings:
+    paintings = listed["paintings"]
+    assert paintings and set(paintings) == {f.stem for f in (SITE / "paintings").glob("*.bin")}
+    hung = [name for room in listed["rooms"] for row in room["hang"] for name in row]
+    assert len(hung) == len(set(hung)) and set(hung) | set(listed["five"]) == set(paintings)
+    assert listed["first"] in paintings and len(listed["five"]) == 5
+    for name, painting in paintings.items():
         about = json.loads((SITE / f"paintings/{name}.json").read_text())
         last = about["pictures"][-1]
-        assert about["title"] and last[5] + last[6] == (SITE / f"paintings/{name}.bin").stat().st_size
-    for pair in listed["pairs"]:
+        assert last[5] + last[6] == (SITE / f"paintings/{name}.bin").stat().st_size
+        assert about["title"] == painting["alt"] and painting["name"] and painting["says"]
+        assert {k: about[k] for k in ("w", "h", "strokes")} == {k: painting[k] for k in ("w", "h", "strokes")}
+        assert ("after" in painting) != ("by" in painting), f"who drew what {name} follows?"
+        for which, times in (("", 1), ("-large", 1), ("-guide", 1), ("-film", STAGES)):
+            wide = shape(SITE / f"paintings/{name}{which}.webp") / times
+            assert abs(wide - about["w"] / about["h"]) < 0.02, name + which
+
+
+def test_every_pair_is_there():
+    listed = json.loads((SITE / "paintings/list.json").read_text())
+    for pair in (*listed["doodles"], *listed["pairs"]):
         for which in ("before", "after"):
             assert Image.open(SITE / f"pictures/{pair['name']}-{which}.webp").size == (pair["w"], pair["h"])
-    large = sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file())
-    first = sum((SITE / f"paintings/{paintings[0]}{x}").stat().st_size for x in (".bin", ".json"))
-    assert large < 30_000_000 and first < 2_500_000
+    for room in listed["rooms"]:
+        for name, mood in room["peeks"].items():
+            assert any(name in row for row in room["hang"]) and (SITE / f"pictures/{mood}.webp").exists()
+
+
+def test_it_stays_light():
+    """for those who visit the page, and for those who clone the repository"""
+    first = json.loads((SITE / "paintings/list.json").read_text())["first"]
+    assert sum((SITE / f"paintings/{first}{x}").stat().st_size for x in (".bin", ".json")) < 2_000_000
+    assert sum(f.stat().st_size for f in SITE.rglob("*") if f.is_file()) < 100_000_000
 
 
 def test_it_opens_with_one_command():

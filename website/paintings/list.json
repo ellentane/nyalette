@@ -1,50 +1,791 @@
 {
- "scenes": [
+ "first": "dragon",
+ "five": [
+  "manul",
+  "manul-anime",
+  "manul-oil",
+  "manul-watercolour",
+  "manul-ink"
+ ],
+ "rooms": [
   {
-   "file": "storm",
-   "name": "Storm"
+   "style": "realistic",
+   "name": "Realistic",
+   "about": "A toned canvas, a sketch, large shapes first and the small ones where you will look. Lamps and lightning come last.",
+   "peeks": {
+    "train": "curious"
+   },
+   "hang": [
+    [
+     "train",
+     "owl"
+    ],
+    [
+     "dragon",
+     "storm"
+    ],
+    [
+     "greenhouse",
+     "astronomer",
+     "village"
+    ],
+    [
+     "whale"
+    ],
+    [
+     "forest",
+     "wreck"
+    ],
+    [
+     "lighthouse",
+     "volcano",
+     "rain-city"
+    ]
+   ]
   },
   {
-   "file": "dragon",
-   "name": "Dragon"
+   "style": "anime",
+   "name": "Anime",
+   "about": "She sketches, inks every line in one go and then lays flat colours below. Lines, colours and light stay on layers of their own, so you can go on drawing.",
+   "peeks": {
+    "summer-train": "caught"
+   },
+   "hang": [
+    [
+     "summer-train"
+    ],
+    [
+     "koi-sky",
+     "robot"
+    ],
+    [
+     "bookshop",
+     "night-train",
+     "witch"
+    ],
+    [
+     "her-wide",
+     "diner"
+    ],
+    [
+     "airship"
+    ]
+   ]
   },
   {
-   "file": "rain-city",
-   "name": "Rainy street"
+   "style": "oil",
+   "name": "Oil",
+   "about": "Thick paint with Krita's impasto brushes, dark below, light on top. Some of these follow masters who are in no position to object.",
+   "peeks": {
+    "renoir-river": "pleased"
+   },
+   "hang": [
+    [
+     "renoir-river",
+     "renoir-julie"
+    ],
+    [
+     "horses"
+    ],
+    [
+     "lobster",
+     "aivazovsky-storm"
+    ],
+    [
+     "fisherman",
+     "sunflowers",
+     "cathedral"
+    ],
+    [
+     "peonies",
+     "renoir-piazza"
+    ]
+   ]
   },
   {
-   "file": "lighthouse",
-   "name": "Lighthouse"
+   "style": "watercolour",
+   "name": "Watercolour",
+   "about": "From light to dark, on white paper, and nothing can be painted over. She finds that unfair.",
+   "peeks": {
+    "sargent-siesta": "calm"
+   },
+   "hang": [
+    [
+     "sargent-siesta",
+     "tram"
+    ],
+    [
+     "homer-boat",
+     "kingfisher"
+    ],
+    [
+     "fuji"
+    ],
+    [
+     "harbour",
+     "sargent-mendicanti",
+     "homer-hurricane"
+    ],
+    [
+     "market",
+     "homer-falls"
+    ]
+   ]
+  },
+  {
+   "style": "ink",
+   "name": "Ink",
+   "about": "Black ink, water and no second try. If there is a colour at all, it comes last.",
+   "peeks": {
+    "ink-dragon": "offended"
+   },
+   "hang": [
+    [
+     "ink-dragon",
+     "crane"
+    ],
+    [
+     "monastery",
+     "ink-tiger"
+    ]
+   ]
   }
  ],
- "styles": [
-  {
-   "file": "anime",
-   "name": "Anime"
+ "paintings": {
+  "manul": {
+   "name": "Manul in a bad mood",
+   "style": "realistic",
+   "says": "Not a relative. I asked.",
+   "alt": "A very fluffy grey wild cat sits on a snowy rock in the last sun and glares.",
+   "by": "Z-Image Turbo",
+   "size": 1.25,
+   "w": 1200,
+   "h": 800,
+   "strokes": 16236,
+   "seconds": 92,
+   "face": 56
   },
-  {
-   "file": "oil",
-   "name": "Oil",
+  "dragon": {
+   "name": "The visitor",
+   "style": "realistic",
+   "says": "Behind him: the person who wanted to pet it.",
+   "alt": "A red dragon spreads its wings on a snowy ridge in front of the low sun, and somebody with a staff looks up at it.",
+   "by": "Gemini",
+   "size": 1.15,
+   "w": 1200,
+   "h": 800,
+   "strokes": 20054,
+   "seconds": 119
+  },
+  "storm": {
+   "name": "Small boat, large wave",
+   "style": "realistic",
+   "says": "I don't do water. I made one exception, and look at it.",
+   "alt": "A small fishing boat with a lantern climbs towards a huge green wave under a dark sky, with lightning at the horizon.",
+   "by": "Gemini",
+   "w": 1200,
+   "h": 800,
+   "strokes": 16434,
+   "seconds": 101
+  },
+  "lighthouse": {
+   "name": "Lighthouse",
+   "style": "realistic",
+   "says": "A very big lamp, and not one moth.",
+   "alt": "A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea.",
+   "by": "Gemini",
+   "w": 1200,
+   "h": 800,
+   "strokes": 15875,
+   "seconds": 116
+  },
+  "rain-city": {
+   "name": "Somebody else's umbrella",
+   "style": "realistic",
+   "says": "The cat is dry. That is the whole story.",
+   "alt": "Somebody with an umbrella walks down a wet street at night, next to a ginger cat, between food stalls and neon signs.",
+   "by": "Gemini",
+   "w": 1200,
+   "h": 800,
+   "strokes": 19962,
+   "seconds": 116
+  },
+  "forest": {
+   "name": "House with one tree",
+   "style": "realistic",
+   "says": "I knocked. A deer answered.",
+   "alt": "A tiny house with a lit window between the roots of a gigantic oak, and a deer that drinks from a brook.",
+   "by": "Gemini",
+   "w": 1200,
+   "h": 800,
+   "strokes": 20554,
+   "seconds": 113
+  },
+  "train": {
+   "name": "The 6:40",
+   "style": "realistic",
+   "says": "On time. Nobody asked how I felt about that.",
+   "alt": "A black steam train crosses a stone viaduct above a valley of fog at sunrise in autumn.",
+   "by": "Z-Image Turbo",
+   "size": 1.2,
+   "w": 1200,
+   "h": 667,
+   "strokes": 15208,
+   "seconds": 97
+  },
+  "wreck": {
+   "name": "Somebody left this here",
+   "style": "realistic",
+   "says": "Finders keepers.",
+   "alt": "A diver with a small lamp floats in front of the overgrown wreck of a wooden galleon, with a swarm of fish and a turtle.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 19296,
+   "seconds": 111
+  },
+  "greenhouse": {
+   "name": "Nobody waters them",
+   "style": "realistic",
+   "says": "And look how well they do without advice.",
+   "alt": "Ferns, palms and roses have taken over an old greenhouse of rusty iron, and a grey cat sleeps on the bench.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 24836,
+   "seconds": 137
+  },
+  "volcano": {
+   "name": "Night shift",
+   "style": "realistic",
+   "says": "The mountain started it.",
+   "alt": "A volcano throws lava into a night sky full of lightning, and a small sailing ship leaves in time.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 13127,
+   "seconds": 90
+  },
+  "village": {
+   "name": "Everybody is home",
+   "style": "realistic",
+   "says": "Every stove is on. I would take the one on the left, and the chair in front of it.",
+   "alt": "Lit windows in a snowy alpine village at the blue hour, below a mountain that still has the last sun.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 19587,
+   "seconds": 117
+  },
+  "owl": {
+   "name": "Owl, arriving",
+   "style": "realistic",
+   "says": "It was looking at me. I was looking at my pencil.",
+   "alt": "A great grey owl flies straight towards us out of a dark winter forest.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 19487,
+   "seconds": 111
+  },
+  "astronomer": {
+   "name": "She found another one",
+   "style": "realistic",
+   "says": "Four thousand so far. None of them is edible.",
+   "alt": "An old woman makes notes by lamplight below a large brass telescope and the Milky Way.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 14804,
+   "seconds": 100
+  },
+  "whale": {
+   "name": "He does that every night",
+   "style": "realistic",
+   "says": "Showing off. I know it when I see it.",
+   "alt": "A humpback whale rises out of the sea next to a small red boat, below green northern lights.",
+   "by": "Z-Image Turbo",
+   "size": 1.2,
+   "w": 1200,
+   "h": 667,
+   "strokes": 12803,
+   "seconds": 77
+  },
+  "her-wide": {
+   "name": "Self-portrait with evidence",
+   "style": "anime",
+   "says": "The stripe was there when I came.",
+   "alt": "Nyalette in front of a landscape on an easel. Her tail is dripping with yellow paint, and a yellow streak runs across the picture. She looks at you as if nothing had happened.",
+   "by": "Gemini",
+   "size": 1.1,
+   "w": 1200,
+   "h": 900,
+   "strokes": 14516,
+   "seconds": 80
+  },
+  "summer-train": {
+   "name": "Last train but one",
+   "style": "anime",
+   "says": "He has been waiting there for eleven years. Not for the train.",
+   "alt": "A yellow train at a small station by the sea, below a gigantic summer cloud. An orange cat sleeps on the bench.",
+   "by": "Anima",
+   "size": 1.25,
+   "w": 1200,
+   "h": 667,
+   "strokes": 21014,
+   "seconds": 104
+  },
+  "koi-sky": {
+   "name": "Fish, out of reach",
+   "style": "anime",
+   "says": "I only wanted to touch it.",
+   "alt": "A woman on a roof holds out her hand to a gigantic koi that swims through the evening sky.",
+   "by": "Anima",
+   "size": 1.15,
+   "w": 1200,
+   "h": 800,
+   "strokes": 18141,
+   "seconds": 104
+  },
+  "robot": {
+   "name": "Warm until about six",
+   "style": "anime",
+   "says": "Then it cools down, and you have to move.",
+   "alt": "A rusty robot overgrown with moss leans over in a rice field, and a calico cat sleeps in front of it.",
+   "by": "Anima",
+   "w": 1200,
+   "h": 800,
+   "strokes": 32055,
+   "seconds": 140
+  },
+  "night-train": {
+   "name": "Window seat",
+   "style": "anime",
+   "says": "The cat has a ticket. I checked.",
+   "alt": "A woman with silver hair and a fat black cat in the dining car of a night train, with snow outside.",
+   "by": "Anima",
+   "w": 1200,
+   "h": 800,
+   "strokes": 17296,
+   "seconds": 102
+  },
+  "bookshop": {
+   "name": "Please don't feed the books",
+   "style": "anime",
+   "says": "I caught two. They were poetry.",
+   "alt": "A man on a ladder in a bookshop many floors high, where books fly like birds.",
+   "by": "Anima",
+   "w": 800,
+   "h": 1200,
+   "strokes": 35108,
+   "seconds": 149
+  },
+  "airship": {
+   "name": "Too high",
+   "style": "anime",
+   "says": "I can get up there. Coming down is somebody else's job.",
+   "alt": "A wooden airship with striped sails between floating islands, above a sea of clouds at sunrise.",
+   "by": "Anima",
+   "w": 1200,
+   "h": 667,
+   "strokes": 26722,
+   "seconds": 107
+  },
+  "diner": {
+   "name": "Table for one",
+   "style": "anime",
+   "says": "She didn't finish the egg. I noticed.",
+   "alt": "A woman with red hair eats at a small ramen stall in a neon street in the rain.",
+   "by": "Anima",
+   "w": 1200,
+   "h": 800,
+   "strokes": 24789,
+   "seconds": 120
+  },
+  "witch": {
+   "name": "A jar of evening",
+   "style": "anime",
+   "says": "She lets them go at nine. I have checked.",
+   "alt": "A witch in her garden holds up a jar full of fireflies, and a black cat walks along the fence.",
+   "by": "Anima",
+   "w": 800,
+   "h": 1200,
+   "strokes": 47527,
+   "seconds": 187
+  },
+  "manul-anime": {
+   "name": "Manul, drawn",
+   "style": "anime",
+   "says": "Now he has eyebrows. He needed somewhere to put the anger.",
+   "alt": "The same fluffy wild cat on its snowy rock, as an anime drawing.",
+   "by": "Anima",
+   "w": 1200,
+   "h": 800,
+   "strokes": 16704,
+   "seconds": 95,
+   "face": 53
+  },
+  "aivazovsky-storm": {
+   "name": "In heavy seas",
+   "style": "oil",
+   "says": "He painted about six thousand of these. I did one, and stopped while I was ahead.",
+   "alt": "A sailing ship leans over in a stormy green sea.",
    "after": {
     "what": "Ivan Aivazovsky, Ship on Stormy Seas",
     "where": "https://commons.wikimedia.org/wiki/File:Ivan_Aivazovsky_-_Ship_on_Stormy_Seas.jpg"
-   }
+   },
+   "w": 1200,
+   "h": 847,
+   "strokes": 9717,
+   "seconds": 79
   },
-  {
-   "file": "watercolour",
-   "name": "Watercolour",
+  "renoir-river": {
+   "name": "Everybody is here",
+   "style": "oil",
+   "says": "There's a dog in it. Renoir started that, I only kept it in.",
+   "alt": "People in summer clothes on a small island in a river, with rowing boats and trees.",
+   "after": {
+    "what": "Auguste Renoir, La Grenouillère",
+    "where": "https://commons.wikimedia.org/wiki/File:Auguste_Renoir_-_La_Grenouill%C3%A8re_-_Google_Art_Project.jpg"
+   },
+   "size": 1.15,
+   "w": 1200,
+   "h": 967,
+   "strokes": 49478,
+   "seconds": 241
+  },
+  "renoir-julie": {
+   "name": "The cat, with a girl",
+   "style": "oil",
+   "says": "Renoir got the title the wrong way round.",
+   "alt": "A girl in a light dress holds a contented tabby cat on her lap.",
+   "after": {
+    "what": "Auguste Renoir, Julie Manet with Cat",
+    "where": "https://commons.wikimedia.org/wiki/File:Auguste_Renoir_-_Julie_Manet_with_Cat.jpg"
+   },
+   "w": 983,
+   "h": 1200,
+   "strokes": 27670,
+   "seconds": 158
+  },
+  "renoir-piazza": {
+   "name": "Pigeons, with a church behind",
+   "style": "oil",
+   "says": "I know what this picture is about.",
+   "alt": "Pigeons on the square in front of the domes of San Marco in Venice.",
+   "after": {
+    "what": "Auguste Renoir, The Piazza San Marco, Venice",
+    "where": "https://commons.wikimedia.org/wiki/File:Pierre_Auguste_Renoir_-_The_Piazza_San_Marco,_Venice_-_Google_Art_Project.jpg"
+   },
+   "w": 1200,
+   "h": 963,
+   "strokes": 36764,
+   "seconds": 185
+  },
+  "lobster": {
+   "name": "Lunch",
+   "style": "oil",
+   "says": "The model did not survive the sitting.",
+   "alt": "A red lobster, a half peeled lemon, grapes, an oyster and a glass of white wine on a dark table.",
+   "by": "Z-Image Turbo",
+   "size": 1.15,
+   "w": 1200,
+   "h": 800,
+   "strokes": 25715,
+   "seconds": 161
+  },
+  "horses": {
+   "name": "Three in the surf",
+   "style": "oil",
+   "says": "Wet, and proud of it. I will never understand horses.",
+   "alt": "Three wild horses gallop through the surf in the evening sun.",
+   "by": "Z-Image Turbo",
+   "size": 1.15,
+   "w": 1200,
+   "h": 667,
+   "strokes": 28539,
+   "seconds": 157
+  },
+  "peonies": {
+   "name": "Peonies, still upright",
+   "style": "oil",
+   "says": "I pushed the vase afterwards. For science.",
+   "alt": "Pink and white peonies in a blue and white vase, with some petals on the table.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 1200,
+   "strokes": 22902,
+   "seconds": 174
+  },
+  "fisherman": {
+   "name": "He knows where the fish are",
+   "style": "oil",
+   "says": "And he won't say.",
+   "alt": "An old fisherman with a white beard and a pipe looks past us.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 22838,
+   "seconds": 152
+  },
+  "cathedral": {
+   "name": "Rain, with a cathedral in it",
+   "style": "oil",
+   "says": "Everybody has somewhere to be. The church doesn't.",
+   "alt": "People with umbrellas and a horse carriage on a wet street with lamps, in front of a Gothic cathedral.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 45002,
+   "seconds": 233
+  },
+  "sunflowers": {
+   "name": "They turned round",
+   "style": "oil",
+   "says": "All of them, at once. I left.",
+   "alt": "A field of sunflowers that all face us, and behind it a farmhouse and lightning in a dark sky.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 44644,
+   "seconds": 228
+  },
+  "manul-oil": {
+   "name": "Manul, buttered",
+   "style": "oil",
+   "says": "An inch of paint. He still looks cold.",
+   "alt": "The same fluffy wild cat on its snowy rock, in thick oil paint.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 28920,
+   "seconds": 177,
+   "face": 51
+  },
+  "homer-boat": {
+   "name": "Two men avoiding a conversation",
+   "style": "watercolour",
+   "says": "Nobody paddles that quietly by accident.",
+   "alt": "Two people with hats paddle a blue canoe on a still river.",
    "after": {
     "what": "Winslow Homer, The Blue Boat",
     "where": "https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Blue_Boat_-_Google_Art_Project.jpg"
-   }
+   },
+   "w": 1200,
+   "h": 850,
+   "strokes": 33425,
+   "seconds": 149
+  },
+  "sargent-siesta": {
+   "name": "Siesta",
+   "style": "watercolour",
+   "says": "At last somebody who takes his work seriously.",
+   "alt": "Two gondoliers sleep in their boats in front of a palace in Venice.",
+   "after": {
+    "what": "John Singer Sargent, Gondoliers’ Siesta",
+    "where": "https://commons.wikimedia.org/wiki/File:John_Singer_Sargent,_Gondoliers%E2%80%99_Siesta.jpg"
+   },
+   "size": 1.15,
+   "w": 1200,
+   "h": 835,
+   "strokes": 44588,
+   "seconds": 185
+  },
+  "sargent-mendicanti": {
+   "name": "House with wet feet",
+   "style": "watercolour",
+   "says": "A whole town in the water. On purpose!",
+   "alt": "A palace with round gables and black gondolas on a canal in Venice.",
+   "after": {
+    "what": "John Singer Sargent, Rio dei Mendicanti, Venice",
+    "where": "https://commons.wikimedia.org/wiki/File:John_Singer_Sargent_-_Rio_dei_Mendicanti,_Venice_-_Google_Art_Project.jpg"
+   },
+   "w": 1200,
+   "h": 835,
+   "strokes": 23649,
+   "seconds": 113
+  },
+  "homer-hurricane": {
+   "name": "After the storm",
+   "style": "watercolour",
+   "says": "I kept my voice down for this one.",
+   "alt": "A man lies on the beach next to his broken boat, and the sea is calming down.",
+   "after": {
+    "what": "Winslow Homer, After the Hurricane, Bahamas",
+    "where": "https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_After_the_Hurricane,_Bahamas_-_Google_Art_Project.jpg"
+   },
+   "w": 1200,
+   "h": 841,
+   "strokes": 26493,
+   "seconds": 135
+  },
+  "homer-falls": {
+   "name": "All that water for one fish",
+   "style": "watercolour",
+   "says": "And he didn't even get it.",
+   "alt": "A man fishes from a rock above a waterfall.",
+   "after": {
+    "what": "Winslow Homer, Casting in the Falls",
+    "where": "https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_Casting_in_the_Falls_(1889).jpg"
+   },
+   "w": 1200,
+   "h": 827,
+   "strokes": 35231,
+   "seconds": 167
+  },
+  "kingfisher": {
+   "name": "He has the fish",
+   "style": "watercolour",
+   "says": "I have the painting. We are both pretending to be happy.",
+   "alt": "A kingfisher on a branch above water lilies, with a tiny fish in its beak.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 23787,
+   "seconds": 148
+  },
+  "tram": {
+   "name": "Uphill",
+   "style": "watercolour",
+   "says": "I walked next to it. I won.",
+   "alt": "A yellow tram climbs a steep street in Lisbon between white houses with balconies and laundry.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 33899,
+   "seconds": 168
+  },
+  "harbour": {
+   "name": "White paint was cheap",
+   "style": "watercolour",
+   "says": "That cat on the quay is management.",
+   "alt": "White houses, a church with a blue dome and fishing boats in a small Greek harbour, and a cat on the quay.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 27016,
+   "seconds": 149
+  },
+  "market": {
+   "name": "Buckets",
+   "style": "watercolour",
+   "says": "Tulips, lavender, and something yellow that makes me sneeze.",
+   "alt": "A flower market under striped awnings in an old French town.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 58593,
+   "seconds": 213
+  },
+  "fuji": {
+   "name": "The mountain, twice",
+   "style": "watercolour",
+   "says": "The lower one is wet.",
+   "alt": "A snowy volcano and its reflection in a calm lake at dawn, with a rowing boat and blossoming branches.",
+   "by": "Z-Image Turbo",
+   "size": 1.15,
+   "w": 1200,
+   "h": 667,
+   "strokes": 21509,
+   "seconds": 108
+  },
+  "manul-watercolour": {
+   "name": "Manul, damp",
+   "style": "watercolour",
+   "says": "He hates this one the most.",
+   "alt": "The same fluffy wild cat on its snowy rock, in watercolour.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 42352,
+   "seconds": 206,
+   "face": 50
+  },
+  "ink-tiger": {
+   "name": "Big cousin",
+   "style": "ink",
+   "says": "He has never seen a tiger. Sesson, I mean. It shows, and I like it better.",
+   "alt": "A tiger sits below pine branches.",
+   "after": {
+    "what": "Sesson Shūkei, Tiger",
+    "where": "https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif"
+   },
+   "w": 1200,
+   "h": 1034,
+   "strokes": 33503,
+   "seconds": 152
+  },
+  "ink-dragon": {
+   "name": "Weather",
+   "style": "ink",
+   "says": "He comes with the clouds. Or they come with him.",
+   "alt": "A long dragon with a beard winds out of black storm clouds.",
+   "by": "Z-Image Turbo",
+   "size": 1.2,
+   "w": 1200,
+   "h": 800,
+   "strokes": 47414,
+   "seconds": 249
+  },
+  "crane": {
+   "name": "Standing on one leg, for no reason",
+   "style": "ink",
+   "says": "I can do that too. I just don't need to.",
+   "alt": "A crane stands on one leg in the reeds. Only the spot on its head is red.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 17374,
+   "seconds": 160
+  },
+  "monastery": {
+   "name": "Do not disturb",
+   "style": "ink",
+   "says": "The donkey had the better idea, and stayed below.",
+   "alt": "A tiny monastery on a vertical cliff above a sea of fog, with a traveller and a donkey on the path.",
+   "by": "Z-Image Turbo",
+   "w": 800,
+   "h": 1200,
+   "strokes": 39782,
+   "seconds": 256
+  },
+  "manul-ink": {
+   "name": "Manul, still looking",
+   "style": "ink",
+   "says": "Black ink, and one colour left over for the glare.",
+   "alt": "The same fluffy wild cat on its snowy rock, in black ink. Only his eyes are yellow.",
+   "by": "Z-Image Turbo",
+   "w": 1200,
+   "h": 800,
+   "strokes": 55741,
+   "seconds": 260,
+   "face": 45
+  }
+ },
+ "doodles": [
+  {
+   "name": "moon-cat",
+   "typed": "make my doodle into a beautiful anime illustration",
+   "before": "A cat with closed eyes on a crescent moon, in a few thin lines.",
+   "after": "The same cat as an anime painting: white, on a glowing moon above clouds and a small town.",
+   "w": 1200,
+   "h": 800
   },
   {
-   "file": "ink",
-   "name": "Ink",
-   "after": {
-    "what": "Sesson, Tiger",
-    "where": "https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif"
-   }
+   "name": "hill-house",
+   "typed": "paint this in watercolor please",
+   "before": "A round house with a smoking chimney on a hill, with a path, a tree, a cloud and the sun, in a few thick lines.",
+   "after": "The same scene in watercolour: a thatched cottage with a blue-green door and lit windows, under a pink and blue evening sky.",
+   "w": 1200,
+   "h": 800
+  },
+  {
+   "name": "whale",
+   "typed": "turn this into a dramatic oil painting",
+   "before": "A spouting whale above waves with a little sailing boat, in a few thin lines.",
+   "after": "The same whale in oil, in a stormy sea at sunset.",
+   "w": 1200,
+   "h": 800
   }
  ],
  "pairs": [

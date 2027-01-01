@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir site
           cd website
-          cp -r index.html style.css page.js player.js fonts pictures paintings ../site
+          cp -r index.html style.css page.js easel.js player.js fonts pictures paintings ../site
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
