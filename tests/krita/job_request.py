@@ -362,6 +362,31 @@ def her_room(t):
 
 
 @case
+def her_room_at_every_size(t):
+    """she stays or stays away. In some narrow panels she came and went by herself, four times a second"""
+    yield from t.make_room()
+    yield from t.ready()
+    yield from t.ask("what is it?", "idle")
+    p, bar, wrong = t.panel, t.panel.talk.verticalScrollBar(), []
+    p.setFloating(True)
+    for hint in "", "Nothing in this drawing looks like that. Say where it is.":
+        for wide in range(225, 300, 15):
+            for high in range(190, 300, 9):
+                p.resize(wide, high)
+                p.hint.say(hint)
+                seen_her = []
+                for _ in range(8):
+                    yield 12
+                    p.look()
+                    seen_her.append((p.her.isVisible(), bar.maximum() > 0))
+                end, size = seen_her[4:], p.widget().size()
+                if size.height() < panel.ROOM and (len(set(end)) > 1 or (True, True) in end):
+                    wrong.append((bool(hint), size.width(), size.height(), end))
+    p.setFloating(False)
+    t.check(not wrong, f"{len(wrong)} sizes: {wrong[:4]}")
+
+
+@case
 def change(t):
     yield from t.make_room()
     yield from t.ready()

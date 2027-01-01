@@ -214,8 +214,8 @@ class Talk(QScrollArea):
             self.clock.stop()
 
     def needs(self):
-        """how high it is without a scroll bar"""
-        return self.rows.heightForWidth(self.viewport().width())
+        """how high it has to be, so that there is no scroll bar"""
+        return max(self.rows.heightForWidth(self.width()), self.rows.minimumSize().height())
 
     def open_steps(self):
         return [x for v in self.views[-1:] for x in v.lines if not x.step.done]
@@ -347,7 +347,7 @@ class Panel(DockWidget):
         for x in (self.on, self.again, self.instead):
             rows.addWidget(x, 0, Qt.AlignmentFlag.AlignLeft)
         self.news, self.hint = Words(quiet=True), Words(quiet=True)
-        said = QVBoxLayout()
+        self.said = said = QVBoxLayout()
         said.setSpacing(8)
         said.addStretch(1)
         for x in (self.news, self.hint):
@@ -360,12 +360,13 @@ class Panel(DockWidget):
         self.edge.setSpacing(6)
         self.edge.addLayout(said, 1)
         self.edge.addWidget(self.place, 0, Qt.AlignmentFlag.AlignBottom)
-        below = QVBoxLayout()  # she looks over the edge of the field, so there is no room between them
+        # she looks over the edge of the field, so there is no room between them
+        self.below = below = QVBoxLayout()
         below.setSpacing(0)
         below.addLayout(self.edge)
         rows.addLayout(below)
 
-        frame = QFrame()
+        self.frame = frame = QFrame()
         frame.setObjectName("field")
         frame.setStyleSheet(
             "#field { background: palette(base); border: 1px solid palette(mid); border-radius: 6px }"
@@ -543,9 +544,13 @@ class Panel(DockWidget):
         """for her, above the field?"""
         if len(self.news.text() + self.hint.text()) > LONG:
             return False
-        # both together are as high with her as without her, so she doesn't come and go by herself
-        above = self.talk.height() + self.edge.geometry().height()
-        return self.widget().height() >= ROOM or self.talk.needs() + self.place.height() <= above
+        if self.widget().height() >= ROOM:
+            return True
+        # reckoned as if she were there, whether she is or not. Or else she would come and go by herself
+        row = self.below.geometry()
+        beside = self.said.heightForWidth(row.width() - self.edge.spacing() - self.place.width())
+        high = self.talk.height() + self.frame.y() - row.y()
+        return self.talk.needs() + max(beside, self.place.height()) <= high
 
     def other(self):
         """who could think about what you have asked last, if the one who should have can't at the moment"""
