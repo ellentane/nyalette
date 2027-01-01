@@ -197,6 +197,46 @@ def several_new_layers(t):
 
 
 @case
+def several_below_a_blur(t):
+    """a filter reaches beyond the new layers, so more has to be made anew than what they cover"""
+    doc, root = t.doc, t.doc.rootNode()
+    yield from your_group(t, t.node("Lines"))
+    everything = Selection()
+    everything.select(0, 0, doc.width(), doc.height(), 255)
+    through = doc.createGroupLayer("Through")
+    root.addChildNode(through, t.node("Group"))
+    for name, group in ("Blur", through), ("Blur inside", t.node("Group")):
+        group.addChildNode(doc.createFilterLayer(name, blur(40), everything), None)
+    t.node("Through").setPassThroughMode(True)
+    yield 300
+    doc.refreshProjection()
+    yield t.quiet()
+    yield from t.begin()
+    several(t, t.mine("Colour"), t.mine("Group"))
+    # right at the edge of the squares that Krita stores, so that the blur leaves them
+    new = t.copies.work.createNode("Edge", "paintlayer")
+    t.copies.work.rootNode().addChildNode(new, t.mine("Paper"))
+    square(new, 704, 704, 64, 64, 0xFF101010)
+    yield from t.keep()
+
+
+@case
+def one_below_a_blur(t):
+    """the same with a single new layer, and nothing else that would hide a mistake"""
+    everything = Selection()
+    everything.select(0, 0, t.doc.width(), t.doc.height(), 255)
+    t.doc.rootNode().addChildNode(t.doc.createFilterLayer("Blur", blur(40), everything), t.node("Lines"))
+    yield 300
+    t.doc.refreshProjection()
+    yield t.quiet()
+    yield from t.begin()
+    new = t.copies.work.createNode("Edge", "paintlayer")
+    t.copies.work.rootNode().addChildNode(new, t.mine("Colour"))
+    square(new, 704, 704, 64, 64, 0xFF101010)
+    yield from t.keep()
+
+
+@case
 def several_above_the_only_layer(t):
     yield from t.only("Paper")
     yield from t.begin()
@@ -241,6 +281,12 @@ def drawing_right_after_undo(t):
 @case
 def several_and_you_sorted_yours(t):
     """their neighbours lie the other way round by now, so the lowest new layer isn't the first one"""
+    everything = Selection()
+    everything.select(0, 0, t.doc.width(), t.doc.height(), 255)
+    t.doc.rootNode().addChildNode(t.doc.createFilterLayer("Blur", blur(40), everything), t.node("Paper"))
+    yield 300
+    t.doc.refreshProjection()
+    yield t.quiet()
     yield from t.begin()
     work, root = t.copies.work, t.copies.work.rootNode()
     for name, above, colour in ("One", "Colour", 0xFF2040C0), ("Two", "Lines", 0x80C04020):
@@ -250,7 +296,8 @@ def several_and_you_sorted_yours(t):
     yield t.helper.start("ny_put", t.doc, uid(t.node("Lines")), uid(t.node("Paper")), "")
     yield t.quiet()
     yield from t.keep()
-    t.check(tree(t.doc) == ["Paper", "Lines", "Two", "Colour", "One", "Bee"], f"{tree(t.doc)}")
+    want = ["Paper", "Lines", "Two", "Blur", "Colour", "One", "Bee"]
+    t.check(tree(t.doc) == want, f"{tree(t.doc)}")
 
 
 @case

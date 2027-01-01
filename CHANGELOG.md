@@ -8,6 +8,7 @@
 - **Five styles:** realistic, anime, oil, watercolour and ink. Say *paint a knight, anime style* or *a harbour in watercolour*. Each has its own order of work and its own brushes, and anime and ink keep their lines on a layer of their own. [Five ways to paint](docs/styles.md) shows them.
 - **Save the film.** When you have kept a painting, a button saves how it was painted, as a moving picture or a video.
 - **Repaired:** Krita could crash when you took back an edit with several new layers and went on drawing at once.
+- **Repaired:** under a blur or another filter layer, the rim of a new layer could stay in the picture after Ctrl+Z.
 - **Repaired:** a thing that was moved onto another one lay in front of its colours, but behind its lines. Now it lies in front of both.
 - **Repaired:** taking out something large could tear a hole into a layer with the grain of paper that lies over the whole picture.
 - **Repaired:** pale things within an outline, like a white page or a collar, could stay unpainted.

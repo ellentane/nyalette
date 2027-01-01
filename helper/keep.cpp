@@ -25,6 +25,7 @@
 #include <kis_image_signal_router.h>
 #include <kis_datamanager.h>
 #include <kis_group_layer.h>
+#include <kis_image_animation_interface.h>
 #include <kis_layer_properties_icons.h>
 #include <kis_layer_utils.h>
 #include <kis_stroke_strategy_undo_command_based.h>
@@ -89,6 +90,7 @@ struct Fresh
         QVector<KisNodeSP> layers;
         bool all = false; // the group has had no picture of its own
         QVector<QRect> were; // where the layers had something before they were taken out
+        int lowest = 0; // and how many others lay below all of them
     };
     QVector<Place> places;
 
@@ -135,31 +137,49 @@ public:
         if (!image || !m_last) return;
         for (Fresh::Place &p : m_fresh->places) {
             p.were.clear();
-            for (const KisNodeSP &layer : p.layers) cover(p.were, layer->extent() & image->bounds());
+            p.lowest = p.parent->childCount();
+            for (const KisNodeSP &layer : p.layers) {
+                cover(p.were, layer->extent() & image->bounds());
+                p.lowest = qMin(p.lowest, p.parent->index(layer));
+            }
         }
     }
     void partB() override
     {
         KisImageSP image = m_image.toStrongRef();
         if (!image) return;
-        if (m_last) {
-            come(image->bounds());
-            return;
+        for (const Fresh::Place &p : m_fresh->places) {
+            const QVector<QRect> rects = m_last ? come(p, image->bounds()) : go(p, image);
+            // a hidden layer says nothing to the pictures of an animation that Krita has in store
+            image->animationInterface()->notifyNodeChanged(p.parent.data(), rects, true);
         }
-        for (const Fresh::Place &p : m_fresh->places) // from its group, because a mask there can reach further
-            if (!p.were.isEmpty()) image->refreshGraphAsync(p.parent, p.were, image->bounds());
     }
 
 private:
-    void come(const QRect &page)
+    // Filters above can reach beyond the new layers. Krita thinks of that only if it begins with a layer and not with
+    // the group.
+    static QVector<QRect> come(const Fresh::Place &p, const QRect &page)
     {
-        for (const Fresh::Place &p : m_fresh->places) {
-            KisNodeSP lowest = p.parent->firstChild(); // what is above it is drawn along with it
-            while (lowest && !p.layers.contains(lowest)) lowest = lowest->nextSibling();
-            QVector<QRect> rects;
-            for (const KisNodeSP &layer : p.layers) cover(rects, p.all ? page : layer->extent() & page);
-            if (lowest) lowest->setDirty(rects);
-        }
+        KisNodeSP lowest = p.parent->firstChild(); // what is above it is drawn along with it
+        while (lowest && !p.layers.contains(lowest)) lowest = lowest->nextSibling();
+        QVector<QRect> rects;
+        for (const KisNodeSP &layer : p.layers) cover(rects, p.all ? page : layer->extent() & page);
+        if (lowest) lowest->setDirty(rects);
+        return rects;
+    }
+    static QVector<QRect> go(const Fresh::Place &p, KisImageSP image)
+    {
+        if (p.were.isEmpty()) return p.were;
+        const auto layer = [](KisNodeSP n) { return qobject_cast<const KisLayer *>(n.data()); };
+        KisNodeSP next = p.parent->at(p.lowest);
+        while (next && !layer(next)) next = next->nextSibling();
+        if (!next) next = p.lowest ? p.parent->at(p.lowest - 1) : KisNodeSP();
+        while (next && !layer(next)) next = next->prevSibling();
+        if (next)
+            next->setDirty(p.were);
+        else
+            image->refreshGraphAsync(p.parent, p.were, image->bounds());
+        return p.were;
     }
 
     KisImageWSP m_image;
