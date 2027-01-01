@@ -93,6 +93,17 @@ STROKES = {
     },
 }
 
+HERSELF = (  # so that she is the same woman in every picture
+    "a dignified woman in her thirties who is part manul, the wild cat: a huge, wide mane of blue-violet "
+    "hair like winter fur, flat on top, with a swept, uneven fringe; two broad, rounded, dark cat ears that "
+    "lie flat to both sides at its corners; large brass-yellow eyes under heavy, level lids, and a face that "
+    "shows nothing; a boxy raspberry wool jacket with a starched white collar and a brass silk scarf, dark "
+    "trousers, leather slippers; a thick, dark tail with pale bands, whose blunt tip has been in the paint. "
+    "You have a look of your own, so say that, too: the face is flat and graphic, with very few lines and "
+    "without modelling, and the fur, hair and clothes around it are painted in thick gouache with dry "
+    "bristle marks. It goes with the style anime"
+)
+
 # The words here are read by the model. They are the ones that were tried on the 22 requests.
 SPEC = {
     "remove": (
@@ -204,7 +215,8 @@ SPEC = {
                 "description": "all that the painting shows, for an image model that knows nothing else: the "
                 "subject, what is where and how large, light, colours, mood. What they left open is yours to "
                 "make worth looking at: a moment in which something happens, weather, an unusual light, "
-                "something near and something far away. How it is painted is up to style",
+                "something near and something far away. How it is painted is up to style. If it shows you, "
+                f"you are {HERSELF}",
             },
             style={
                 **TEXT,
