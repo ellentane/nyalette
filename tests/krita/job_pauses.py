@@ -208,6 +208,24 @@ def edit(t, pen, name, step):
     yield t.idle()
 
 
+def itself(t, pen):
+    """to compare with: Krita alone, when you hide a layer as large as the page and show it again"""
+    lowest, yours, w = t.doc.rootNode().childNodes()[0], t.doc.nodeByName("Notes"), Watch(pen)
+    for phase in "hiding a layer", "showing it again":
+        t.doc.setActiveNode(lowest)
+        yield 300
+        yield t.idle()
+        w.begin()
+        press("toggle_layer_visibility")
+        t.doc.setActiveNode(yours)  # the pen draws there
+        pen.draw()
+        yield 1000
+        yield pen.rest()
+        yield t.idle()
+        w.mark(phase)
+    log("Krita itself", phases=w.rows, visible=lowest.visible())
+
+
 def run():
     began = time.perf_counter()
     t = Person("pauses")
@@ -230,6 +248,7 @@ def run():
     yield pen.rest()
     w.mark("only the pen")
     log("without Nyalette", phases=w.rows)
+    yield from itself(t, pen)
     for name in os.environ.get("ONLY", "").split() or EDITS:
         yield from edit(t, pen, name, EDITS[name])
     log("done", squares=t.helper.call("ny_squares"))

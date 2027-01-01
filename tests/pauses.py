@@ -25,13 +25,13 @@ def measure(edits, out):
 def table(rows, most):
     """prints everything, and returns what is longer than `most` milliseconds"""
     over = []
-    print(f"{'':12} {'':18} {'stands still':>12} {'pen waits':>10} {'takes':>8}")
+    print(f"{'':16} {'':20} {'stands still':>12} {'pen waits':>10} {'takes':>8}")
     for r in rows:
         for phase, (still, pen, took) in r.get("phases", {}).items():
             bad = max(still, pen or 0) > most
             over += [f"{r['what']}, {phase}"] * bad
             waits = "" if pen is None else f"{pen:.0f} ms"
-            print(f"{r['what']:12} {phase:18} {still:9.0f} ms {waits:>10} {took:6.2f} s{'  <--' * bad}")
+            print(f"{r['what']:16} {phase:20} {still:9.0f} ms {waits:>10} {took:6.2f} s{'  <--' * bad}")
     return over
 
 
