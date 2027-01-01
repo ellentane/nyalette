@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """How the models get onto this computer. Whether they are any good is for the tests that use them."""
 
+import errno
 import hashlib
 import os
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
@@ -75,6 +77,20 @@ def test_what_an_older_nyalette_has_is_not_fetched_again(there, monkeypatch, tmp
     files = {str(f.relative_to(tmp_path / "new")): f.read_bytes() for f in (tmp_path / "new").glob("*/*")}
     assert files == {"eye/a": b"looks", "eye/b": b"b" * 2_000_000, "brush/c": b"c" * 5_000_000}
     assert (old / "eye/a").read_bytes() == b"wrong"
+
+
+def test_an_older_nyalette_can_be_on_another_disk(there, monkeypatch, tmp_path, capsys):
+    models.fetch()
+
+    def another_disk(self, to):
+        raise OSError(errno.EXDEV, "another disk")
+
+    monkeypatch.setattr(Path, "hardlink_to", another_disk)
+    monkeypatch.setenv("NYALETTE_MODELS", str(tmp_path / "new"))
+    capsys.readouterr()
+    models.fetch(tmp_path / "here")
+    assert capsys.readouterr().out == ""
+    assert sorted(f.name for f in (tmp_path / "new").glob("*/*")) == ["a", "b", "c"]
 
 
 def test_a_wrong_file_is_thrown_away(there):

@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import json
 import os
+import shutil
 import sys
 import urllib.request
 from pathlib import Path
@@ -88,7 +89,11 @@ def fetch_one(model, files, here, older):
             continue
         if older and right(older / name, about):
             (here / name).unlink(missing_ok=True)
-            (here / name).hardlink_to(older / name)
+            try:
+                (here / name).hardlink_to(older / name)
+            except OSError:  # it lies on another disk
+                shutil.copy(older / name, here / f"{name}.part")
+                (here / f"{name}.part").rename(here / name)
         else:
             missing[name] = about
     if missing:
