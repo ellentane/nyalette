@@ -282,6 +282,53 @@ def test_whiskers_are_drawn_with_a_pen(furry):
     assert not (alpha & (rgba[..., 2] > 120)).any(), "nothing is left of the sketch"
 
 
+@pytest.mark.parametrize("gap", [5, 8])
+def test_between_the_teeth_of_a_comb_is_empty_paper(gap):
+    """a narrow gap with something dark on both sides is not within an outline if it is open at one end"""
+    w, h, k = 900, 700, 4
+    image = Image.new("RGB", (w * k, h * k), "white")
+    pen, gaps = ImageDraw.Draw(image), np.zeros((h, w), bool)
+    pen.rectangle([200 * k, 150 * k, 700 * k, 190 * k], (70, 50, 40))
+    for x in range(200, 690, 6 + gap):
+        pen.rectangle([x * k, 190 * k, (x + 6) * k - 1, 480 * k], (70, 50, 40))
+        gaps[200:470, x + 7 : x + 5 + gap] = True
+    guide = np.asarray(image.resize((w, h), Image.Resampling.BOX))
+    bare, colour = things.paper(guide, np.full((h, w, 3), 255, np.uint8), (373, 480))
+    parts = [Thing(bare, 1.0, 0.7, 0.5, 0.0, bare=True), Thing(~bare, 0.5, 0.3, 0.5, 1.0)]
+    here = Scene(parts, (~bare).astype(np.int32), np.full(bare.shape, 0.9), bare, colour)
+    _, bare, _ = speedpaint.cut_out(Image.fromarray(guide), here, (w, h))
+    assert bare[gaps].mean() > 0.97
+
+
+@pytest.mark.parametrize("inside", [(250, 226, 208), (255, 255, 255)])
+@pytest.mark.parametrize("clear", [False, True])
+def test_within_an_outline_is_no_empty_paper(inside, clear):
+    """a ring with dark outlines, as pale as the paper or nearly so. If the picture says where the paper is,
+    there is some in its hole, too"""
+    w, h, k, ink = 900, 700, 4, (60, 36, 30)
+    image = Image.new("RGB", (w * k, h * k), "white")
+    pen = ImageDraw.Draw(image)
+    for r, colour in ((200, inside), (12, (255, 255, 255))):
+        pen.ellipse([k * v for v in (450 - r, 350 - r, 450 + r, 350 + r)], colour, ink, 4 * k)
+    guide = np.asarray(image.resize((w, h), Image.Resampling.BOX))
+    y, x = np.mgrid[:h, :w]
+    away = np.hypot(x - 449.5, y - 349.5)
+    hole = (away < 7.5) & clear
+    if clear:
+        guide = np.dstack([guide, np.where((away > 200) | hole, 0, 255).astype(np.uint8)])
+    bare, colour = things.paper(guide, np.full((h, w, 3), 255, np.uint8), (373, 480))
+    parts = [Thing(bare, 1.0, 0.7, 0.5, 0.0, bare=True), Thing(~bare, 0.5, 0.3, 0.5, 1.0)]
+    here = Scene(parts, (~bare).astype(np.int32), np.full(bare.shape, 0.9), bare, colour)
+    picture, bare, thin = speedpaint.cut_out(Image.fromarray(guide), here, (w, h))
+    ring = (away < 199) & (away > 14)
+    assert not bare[ring].any() and not thin.any()
+    assert bare[away > 202].all() and bare[hole & (away < 5)].all()
+    picture = np.asarray(picture).astype(int)
+    pale, line = (away < 194) & (away > 18), (away > 197) & (away < 199)
+    assert np.abs(picture[pale] - inside).max() < 12, "and the line gets no wider"
+    assert np.abs(picture[line] - ink).max() < 12
+
+
 def test_there_is_no_time_for_everything_in_a_busy_picture():
     guide, s = picture()
     chance = np.random.default_rng(1)

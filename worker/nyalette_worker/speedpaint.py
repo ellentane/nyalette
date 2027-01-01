@@ -129,6 +129,28 @@ def far_from(mask):
     return ndi.distance_transform_edt(~mask) if mask.any() else np.full(mask.shape, np.inf)
 
 
+def behind_a_line(off, y, x, bare):
+    """for some places, whether there is something much darker between them and the paper. off: how far every
+    place is from its colour. bare: where it certainly is"""
+    if not bare.any():
+        return np.zeros(len(y), bool)
+    to = ndi.distance_transform_edt(~bare, return_distances=False, return_indices=True)[:, y, x]
+    t = np.linspace(0, 1, 9)[:, None]
+    way = tuple((a + t * (b - a)).round().astype(int) for a, b in zip((y, x), to, strict=True))
+    return off[way].max(0) > np.maximum(2 * things.SAME, 2 * off[y, x])
+
+
+def reached(paper, known):
+    """where somebody gets who starts on paper that is certainly empty and never leaves it. Gaps of one or two
+    pixels are too narrow for that, because outlines have some"""
+    each = np.ones((3, 3))
+    pieces, count = ndi.label(ndi.binary_erosion(paper, each, border_value=1), each)
+    there = np.zeros(count + 1, bool)
+    there[pieces[known]] = True
+    there[0] = False
+    return ndi.binary_dilation(there[pieces], each, iterations=2)
+
+
 def cut_out(guide, scene, size):
     """the guide in this size with sharp edges between the empty paper and what stands on it: a brush paints
     them like that, and pale seams would be left of soft ones. And where the paper is, exactly, and what is
@@ -148,8 +170,18 @@ def cut_out(guide, scene, size):
     beside = off[ys, xs]
     strong, each, mine = beside.argmax(1), np.arange(len(y)), off[y, x]
     most = beside[each, strong]  # the edge runs where it is half as far from the paper as this
-    bare[y, x] = mine < np.maximum(things.SAME, 0.5 * most)
-    mixed = mine < 0.85 * most
+    known, pocket = bare.copy(), bare.copy()
+    known[y, x] = False
+    bare[y, x] = pale = mine < np.maximum(things.SAME, 0.5 * most)
+    # within a dark outline is no paper, however pale it is there, unless it is a hole of some width. Between
+    # the teeth of a comb there is: it is open at one end
+    pocket[y, x] &= pale
+    pocket = ndi.binary_opening(pocket, iterations=3)
+    paper = known.copy()
+    paper[y, x] = mine < things.SAME
+    shut = behind_a_line(off, y, x, known) & ~reached(paper, known)[y, x]
+    bare[y, x] &= pocket[y, x] | ~shut
+    mixed = (mine < 0.85 * most) & ndi.binary_dilation(bare, iterations=2)[y, x]
     picture[y[mixed], x[mixed]] = picture[ys[each, strong], xs[each, strong]][mixed]
     # no brush gets in between the teeth of fur, so people follow a calmer edge. But a whisker is no tooth
     width, soft = SMALLEST * math.sqrt(w * h), bare.astype(np.float32)
