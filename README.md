@@ -30,18 +30,16 @@ Nyalette is a drawing partner that lives in [Krita](https://krita.org). Type wha
 ## Five ways to paint
 
 <p align="center">
-  <img src="docs/assets/styles.webp" alt="Five paintings side by side: a realistic ginger cat at a window, Nyalette as an anime drawing, a ship in a storm in oil, two people in a blue boat in watercolour, and a tiger in ink." width="100%">
+  <img src="docs/assets/styles.webp" alt="The same grumpy wild cat five times, side by side: realistic, as an anime drawing with angry brows, in thick oil paint, in watercolour, and in black ink with yellow eyes." width="100%">
 </p>
-<p align="center"><sub>Realistic, anime, oil, watercolour and ink. The last three follow <a href="https://commons.wikimedia.org/wiki/File:Ivan_Aivazovsky_-_Ship_on_Stormy_Seas.jpg">Aivazovsky</a>, <a href="https://commons.wikimedia.org/wiki/File:Winslow_Homer_-_The_Blue_Boat_-_Google_Art_Project.jpg">Winslow Homer</a> and <a href="https://commons.wikimedia.org/wiki/File:Sesson_Sh%C5%ABkei_-_Tiger_-_1959.136.2_-_Cleveland_Museum_of_Art.tif">Sesson Shūkei</a>.</sub></p>
+<p align="center"><sub>One manul, five ways. He didn't like any of them.</sub></p>
 
 Each style has its own order of work and its own brushes: washes from light to dark, thick paint on top of thin, lines before colour. [Five ways to paint](docs/styles.md) shows how they come about, and how they did against each other.
 
 <p align="center">
-  <img src="docs/assets/painting-storm.webp" alt="A small fishing boat with a lantern climbs towards a huge green wave under a dark sky, with lightning at the horizon." width="100%">
-  <img src="docs/assets/painting-dragon.webp" alt="A red dragon spreads its wings on a snowy ridge in front of the low sun, and somebody with a staff looks up at it." width="49%">
-  <img src="docs/assets/painting-rain-city.webp" alt="Somebody with an umbrella walks down a wet street at night, next to a ginger cat, between food stalls and neon signs." width="49%">
+  <a href="https://ellentane.github.io/nyalette/"><img src="docs/assets/wall.webp" alt="Ten paintings on a wall: a red dragon above a snowy valley, a sunken galleon with a diver and a turtle, a yellow train at a seaside station, three horses in the surf, a snowy volcano behind cherry blossoms, an old fisherman with a pipe, a noodle stall in the rain, a lobster with a glass of wine, an ink dragon in storm clouds, and a whale below northern lights." width="100%"></a>
 </p>
-<p align="center"><sub>16,472 strokes for the storm, 20,065 for the dragon and 19,885 for the street, each in less than two minutes.</sub></p>
+<p align="center"><sub>Ten of the more than 50 paintings on <a href="https://ellentane.github.io/nyalette/">the website</a>, where you can play each of them back from the blank canvas and hold a magnifying glass over the brushwork. The picture to paint after came from Gemini for the red dragon, from Anima for the train and the noodle stall, and from Z-Image Turbo for the others.</sub></p>
 
 Gemini or another image model makes a picture first, and Nyalette paints after it, the way a painter works from a reference. Nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) tells what she learned from watching people.
 
@@ -103,7 +101,7 @@ You need:
 - `sudo pacman -S --needed cmake gcc git uv`
 - [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Nyalette thinks with it. With Claude Opus 5.6 a request costs about 6 to 8 cents at API prices; if you have a plan, it counts towards your quota there.
 - for paintings also Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), signed in. Gemini makes the reference pictures through it.
-- about 900 MB of disk. No graphics card is needed.
+- about 1 GB of disk. No graphics card is needed.
 
 ```sh
 git clone https://github.com/ellentane/nyalette

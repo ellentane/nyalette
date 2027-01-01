@@ -1,7 +1,7 @@
 # Five ways to paint
 
 <p align="center">
-  <img src="assets/styles.webp" alt="Five paintings side by side: a realistic ginger cat at a window, Nyalette as an anime drawing, a ship in a storm in oil, a wrecked boat on a beach in watercolour, and a tiger in ink." width="100%">
+  <img src="assets/styles.webp" alt="The same grumpy wild cat five times, side by side: realistic, as an anime drawing with angry brows, in thick oil paint, in watercolour, and in black ink with yellow eyes." width="100%">
 </p>
 
 Say how it should look, and Nyalette picks the style: *paint a knight, anime style* or *a harbour in watercolour*. If you say nothing about it, the painting is realistic.
