@@ -37,9 +37,14 @@ uv run python tests/pauses.py               # how long Krita and the pen have to
 
 Tests with known answers can't tell. For this there are 22 requests on 18 drawings, worded the way people type, like *hes turning 5!! copy my candle so theres 5 on the cake*. Six of them are about private drawings, and the other sixteen are in [docs/examples](examples). For each, a script knows from the layers of the drawing what has to change and what must not: the right shape in the right place, every other pixel as it was, and the identical drawing after one Ctrl+Z. No model has a say in the verdict.
 
-Before 1.0 all 22 were asked live in a real Krita, with `claude-opus-5-6`. 21 were right at once. In the last one the mast of a boat stayed, because Nyalette had misread the answer. That is repaired, but the script still counts it as wrong: beside the boat's reflection, 6,178 pixels of water have changed by at most 5 of 255 steps. You can't see that, but the rule allows none. All of the edits had the pixels of the preview and were gone after one Ctrl+Z.
+Before 2.0 all 22 were asked live in a real Krita, with `claude-opus-5-6`. The script counts 20 of them as right. In the other two nothing is wrong that you could see, but the rules stay as they are:
 
-Half of the results were there within 20 seconds, and the longest took 57. That is for the whole way, from Enter to the preview, and depends mostly on how much the model has to write. A request cost 6 cents on average at API prices.
+- **The boat that had to go is gone.** Beside its reflection, 5,301 pixels of water have changed, by at most 5 of 255 steps. The rule allows none. That was already so before 1.0, when 21 were right.
+- **The pencil butterfly that had to become bigger is twice as big.** The script compares it at a width of 70 pixels, where its lines are thinner than a pixel. Even an exact enlargement only gets 0.83 to 0.93 there, and hers got 0.75, where 0.80 is asked for. Compared at a quarter of the full size it gets 0.88. The one that was right before 1.0 gets 0.90.
+
+All of the edits had the pixels of the preview and were gone after one Ctrl+Z.
+
+Half of the results were there within 16 seconds, and the longest took 49. That is for the whole way, from Enter to the preview, and depends mostly on how much the model has to write. A request cost 7 cents on average at API prices.
 
 These requests were used while Nyalette was built, so they show that she holds what she has reached. They are no proof for requests that she has never seen.
 
