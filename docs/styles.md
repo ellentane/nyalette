@@ -73,11 +73,11 @@ A colour only appears if you ask for one. It comes at the end, on paper that was
 
 ## How good are they?
 
-Each style painted nine pictures, and the ordinary painter painted the same ones. Then fresh Claude sessions, which knew nothing about it, saw each pair in both orders and were asked which is the better oil painting, or whatever the style is. A pair is only won if both sessions prefer the same one.
+Each style painted nine pictures, anime a tenth one later, and the ordinary painter painted the same ones. Then fresh Claude sessions, which knew nothing about it, saw each pair in both orders and were asked which is the better oil painting, or whatever the style is. A pair is only won if both sessions prefer the same one.
 
 | Won against the ordinary painter | First version | Now | Lost now |
 |---|---|---|---|
-| anime | 4 of 9 | 7 of 9 | none |
+| anime | 4 of 9 | 8 of 10 | none |
 | oil | 4 of 9 | 8 of 9 | none |
 | watercolour | 1 of 9 | 9 of 9 | none |
 | ink | not judged | 8 of 9 | none |
@@ -85,7 +85,7 @@ Each style painted nine pictures, and the ordinary painter painted the same ones
 In the pairs that are missing, the two sessions disagreed. Three things to know about these numbers:
 
 - The judges are all the same model, and they aren't people.
-- What they said against the first versions is what got repaired, and then they saw the same nine pictures again, those in watercolour four times. So this shows that the faults are gone, and not how a style does on pictures that nobody has tried.
+- What they said against the first versions is what got repaired, and then they saw the same nine pictures again, those in watercolour four times. So this shows that the faults are gone, and not how a style does on pictures that nobody has tried. The only one of that kind is the tenth of anime, Nyalette at her easel. It was won.
 - The rough paper does a good part of the work for watercolour. With the same paper over the other painter's pictures, it won 8 of 9, and the judges called only one of them clear.
 
 What the judges still don't like: in oil, the strokes are rather even, and in calm skies they swirl. The grain of the paper is the same all over the sheet. And where the lines of an old ink drawing consist of dots, Nyalette dabs them instead of drawing them.

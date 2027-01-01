@@ -70,7 +70,7 @@ All three reasons had been put in on purpose. Nyalette asked for pictures that a
 
 On the way, something showed that no number had told. The brush stays in one place until that place is good enough, and in a sky with many colours it was never good enough. In the first layer 171 strokes went over the same 15% of the sky, while the rest waited. Now a first layer covers every place once.
 
-Fresh Claude sessions that knew nothing of this compared old and new, twelve pairs, each in both orders. The new one won all twelve. They also said what they missed: brushwork. It looked like a photo to some of them. Whoever wants to see the paint can now ask for [oil, watercolour or ink](styles.md).
+Fresh Claude sessions that knew nothing of this compared old and new, sixteen pairs, each in both orders. The new one won all sixteen. They also said what they missed: brushwork. It looked like a photo to some of them. Whoever wants to see the paint can now ask for [oil, watercolour or ink](styles.md).
 
 ## Forty cat girls and a manul
 
