@@ -46,15 +46,38 @@ Gemini or another image model makes a picture first, and Nyalette paints after i
 ## She paints your doodles
 
 <p align="center">
+  <img src="docs/assets/doodle-dragon.webp" alt="A line doodle of a dragon with one wing on a mountain below a round sun, and the same dragon painted: green with a glowing orange wing, on a snowy peak in front of the setting sun." width="100%"><br>
+  <sub><b>“an epic painting of my dragon”</b></sub>
+</p>
+<p align="center">
   <img src="docs/assets/doodle-moon-cat.webp" alt="A line doodle of a cat with closed eyes on a crescent moon, and the same cat as an anime painting: white, on a glowing moon above clouds and a small town." width="100%"><br>
   <sub><b>“make my doodle into a beautiful anime illustration”</b></sub>
 </p>
-<p align="center">
-  <img src="docs/assets/doodle-whale.webp" alt="A line doodle of a spouting whale above waves with a little sailing boat, and the same whale in oil in a stormy sea at sunset." width="100%"><br>
-  <sub><b>“turn this into a dramatic oil painting”</b></sub>
-</p>
 
-The painting follows your lines and gets layers of its own. Your doodle isn't erased, only hidden below. These two came out like this at the first try. The doodles are from a test, where a script draws them.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/doodle-hill-house.webp" alt="A line doodle of a round house on a hill with a path, a tree, a cloud and the sun, and the same scene in watercolour with a thatched cottage and a pink evening sky." width="100%"><br>
+      <sub><b>“paint this in watercolor please”</b></sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/doodle-mushroom.webp" alt="A line doodle of a mushroom with a door, a window and a chimney, and the same mushroom as a real little house in a forest." width="100%"><br>
+      <sub><b>“make this look real!”</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/assets/doodle-whale.webp" alt="A line doodle of a spouting whale above waves with a little sailing boat, and the same whale in oil in a stormy sea at sunset." width="100%"><br>
+      <sub><b>“turn this into a dramatic oil painting”</b></sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/assets/doodle-koi.webp" alt="A line doodle of two simple fish between two round shapes, and the same fish as carp in ink between two lily pads." width="100%"><br>
+      <sub><b>“ink painting of these fish, japanese style”</b></sub>
+    </td>
+  </tr>
+</table>
+
+The painting follows your lines and gets layers of its own. Your doodle isn't erased, only hidden below. All six came out like this at the first try. The doodles are from a test, where a script draws them.
 
 ## She changes your own drawings, too
 
