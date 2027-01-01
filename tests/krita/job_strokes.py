@@ -63,12 +63,13 @@ def outline(pixels):
 
 
 def like(brush, a, b):
-    """Among 12 equal lines of a shaky brush the ink differed by up to 2.8%, the middle and the spread by 2.9
-    pixels and the colour by 1.6. Those of the blender, which only changes what is there, twice as much"""
+    """Among 60 equal lines of a shaky brush the ink differed by up to 3%, the middle and the spread by 4.1
+    pixels and the colour by 2.3. Sumi falls apart into hairs and the blender only changes what is there, so
+    those of theirs by up to 4.5%, 7.3 pixels and 6.4"""
     if brush not in SHAKY:
         return (a == b).all()
     (much, where, colour), (now, there, other) = outline(a), outline(b)
-    k = 2 if brush == "blender" else 1
+    k = 2 if brush in ("blender", "sumi") else 1
     near = np.abs(where - there).max() < 5 * k and np.abs(colour - other).max() < 4 * k
     return near and abs(now / much - 1) < 0.06 * k
 

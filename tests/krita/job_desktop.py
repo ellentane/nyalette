@@ -2,7 +2,7 @@
 """Somebody with a real mouse on a desktop like Hyprland. What counts here is only what the screen shows."""
 
 import numpy as np
-from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtCore import QAbstractAnimation, QPoint, Qt
 from PyQt6.QtGui import QImage
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
@@ -36,8 +36,13 @@ def run():
     yield from t.ready()
     log("window", canvas=canvas().testAttribute(Qt.WidgetAttribute.WA_NativeWindow))
 
+    def still():
+        """Nyalette has changed her face, and nothing of her moves"""
+        return p.her.shown == p.her.mood and p.her.way.state() != QAbstractAnimation.State.Running
+
     def picture(name):
         yield 250
+        yield until(still, 2)
         yield desktop(picture=name)
         screen = numbers(QImage(str(OUT / f"{name}.png")))
         body = p.widget()
