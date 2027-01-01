@@ -76,13 +76,15 @@ class Area:
     """a part of the picture and what it should become. All fields have the same size, and `width` is that of
     the brush in their pixels"""
 
-    def __init__(self, paint, now, angle, may, off, width, rect, step, size, bare=None, rim=None, room=None):
+    def __init__(
+        self, paint, goal, now, angle, may, off, width, rect, step, size, bare=None, rim=None, room=None
+    ):
         """rect: where it is in the picture of this size, which is `step` times smaller than the drawing"""
         self.bare = np.zeros(may.shape, bool) if bare is None else bare  # where the paper is to stay empty
         self.rim = rim  # where the middle of the brush may be, so that its rim keeps to one side of that edge
         self.room = room  # for the pen, how far away that edge is: on something thin it never paints wider
         self.paint = paint  # the colours that it should have: red green blue, not rounded
-        self.goal = seen(bytes_of(paint))
+        self.goal = goal  # the same as people see them
         self.angle = angle  # which way the forms run
         self.may = self.all = may  # 0: hands off, 1: paint this. In between: a stroke may run on there
         self.off = off  # a difference up to this is good enough
@@ -180,6 +182,24 @@ class Area:
         self.pull[at] = 0
 
 
+def in_order(planned, at):
+    """strokes the way a hand makes them: the next one begins close to where the last one has ended, and
+    rather goes on in the same direction. planned: the points and the colour of each. at: where the hand is"""
+    if not planned:
+        return
+    ends = np.array([line[[0, -1]] for line, _ in planned])
+    way = ends[:, 1] - ends[:, 0]
+    way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6)
+    left, heading = np.ones(len(planned), bool), np.zeros(2)
+    while left.any():
+        far = np.linalg.norm(ends - at, axis=2) * (1.25 - 0.25 * np.outer(way @ heading, (1, -1)))
+        far[~left] = np.inf
+        i, end = divmod(int(far.argmin()), 2)
+        line, colour = planned[i]
+        left[i], heading, at = False, way[i] * (1 - 2 * end), ends[i, 1 - end]
+        yield line[:: 1 - 2 * end], colour
+
+
 class Hand:
     def __init__(self, chance):
         self.chance = chance
@@ -223,6 +243,16 @@ class Hand:
             area.changed(line[:, :2], widths, self.colour[1], way.cover * way.opacity)
             line[:, :2] = (line[:, :2] + area.corner + 0.5) * area.step
             yield line, area.width * area.step * size, None if area.bare[spot[1], spot[0]] else colour
+
+    def follow(self, area, way, planned):
+        """the same for strokes that have been worked out already, see many.py. planned: the points of each,
+        from the middle of the area's pixels, and its colour"""
+        at = np.zeros(2) if self.at is None else np.array(self.at) / area.step - area.corner
+        for points, colour in in_order(planned, at):
+            line = self.pressed(points, way, 0.04 * area.width)
+            line[:, :2] = (line[:, :2] + area.corner) * area.step
+            self.at = (points[-1] + area.corner) * area.step
+            yield line, area.width * area.step * way.size(points) * self.chance.uniform(0.9, 1.1), colour
 
     def _beside(self, area, at, near, r, floor):
         """the best place close to the last stroke, if there is one worth the while"""

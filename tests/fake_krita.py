@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
 
 import scene
 from nyalette_worker.drawing import KINDS, smaller
@@ -30,7 +31,7 @@ class FakeKrita:
         self.folder = Path(self.temporary.name)
         self.asked, self.marked, self.files = Counter(), None, 0
         self.said, self.drawn = [], []
-        self.brushes = ["ink", "pencil", "soft", "marker", "bristles", "flat", "round", "air"]
+        self.brushes = ["ink", "pencil", "soft", "marker", "bristles", "flat", "round", "air", "blender"]
 
     def do(self, order, **details):
         self.asked[order] += 1
@@ -113,9 +114,15 @@ class FakeKrita:
         colours = colour if isinstance(colour, list) else [colour] * len(lines)
         sizes = size if isinstance(size, list) else [size] * len(lines)
         for line, size, colour in zip(lines, sizes, colours, strict=True):
-            mask = np.zeros((self.work.h, self.work.w), np.float32)
+            low, high = line[:, :2].min(0) - size / 2 - 2, line[:, :2].max(0) + size / 2 + 3
+            left, top = low.astype(int).clip(0)
+            right, bottom = np.minimum(high.astype(int), (self.work.w, self.work.h))
+            if right <= left or bottom <= top:
+                continue
+            mask = np.zeros((bottom - top, right - left), np.float32)
+            line = line - (left, top, 0, 0)
             way = np.r_[0, np.cumsum(np.hypot(*np.diff(line[:, :2], axis=0).T))]
-            close = np.linspace(0, way[-1], int(way[-1]) + 2)  # one dot every pixel
+            close = np.linspace(0, way[-1], int(way[-1] / max(1, size / 8)) + 2)  # so close that it is a line
             for x, y, pressure, _ in np.stack([np.interp(close, way, v) for v in line.T], 1):
                 r = size * (np.interp(pressure, *INK[::-1]) if brush == "ink" else pressure) / 2
                 x0, y0 = (max(0, int(v - r - 1)) for v in (x, y))
@@ -123,11 +130,28 @@ class FakeKrita:
                 ys, xs = np.ogrid[: part.shape[0], : part.shape[1]]
                 inside = r - np.hypot(xs + x0 + 0.5 - x, ys + y0 + 0.5 - y)
                 np.maximum(part, (inside + 0.5).clip(0, 1), out=part)
+            box = left, top, right, bottom
             if colour < 0:
-                layer.rgba[..., 3] = (layer.rgba[..., 3] * (1 - mask * opacity)).round()
-                continue
-            rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
-            scene.lay(layer, mask * opacity, (0, 0, self.work.w, self.work.h), rgb)
+                alpha = layer.rgba[top:bottom, left:right, 3]
+                alpha[:] = (alpha * (1 - mask * opacity)).round()
+            elif brush == "blender":
+                self.blend(layer, mask * opacity, box, size / 5)
+            else:
+                rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
+                scene.lay(layer, mask * opacity, box, rgb)
+
+    @staticmethod
+    def blend(layer, mask, box, wide):
+        """a brush without a colour of its own: it mixes what is there"""
+        (left, top, right, bottom), far = box, int(3 * wide) + 1
+        near = max(0, top - far), max(0, left - far)
+        there = layer.rgba[near[0] : bottom + far, near[1] : right + far].astype(np.float32)
+        there[..., :3] *= there[..., 3:] / 255
+        mixed = ndi.gaussian_filter(there, (wide, wide, 0), mode="nearest")
+        at = slice(top - near[0], bottom - near[0]), slice(left - near[1], right - near[1])
+        there = there[at] + (mixed[at] - there[at]) * mask[..., None]
+        there[..., :3] *= 255 / np.maximum(there[..., 3:], 1)
+        layer.rgba[top:bottom, left:right] = there.round().clip(0, 255)
 
     def do_brushes(self):
         return {"there": self.brushes}

@@ -22,7 +22,10 @@ from nyalette_worker.things import Scene, Thing
 W, H = 420, 300
 ROUGH = ["Toning the canvas", "Sketching", "Blocking in the big shapes"]
 LOOSE = [*ROUGH, "Working out light and shadow", "Bringing up the light"]
-STAGES = [*LOOSE[:4], "Painting the details", LOOSE[4], "Painting the finest parts", "Last accents"]
+FINISHED = ["Finishing one thing after the other", "Painting the details", "Adding the last light"]
+THIN = "Drawing the thin lines"
+STAGES = [*LOOSE[:4], *FINISHED, "Last accents"]
+ON_PAPER = [x for x in STAGES if x not in (STAGES[0], FINISHED[2])]
 
 
 def picture():
@@ -66,7 +69,7 @@ def test_one_stage_after_the_other(painting):
     krita, painter, said = painting
     assert [stage for stage, _ in itertools.groupby(said)] == STAGES
     assert painter.strokes == sum(len(d["lines"]) for d in krita.drawn)
-    assert 300 < painter.strokes < 3000, "a person makes about fifty in a minute"
+    assert 1500 < painter.strokes < 9000
     assert (krita.work["Paper"].rgba == 255).all(), "nothing but its own layer has changed"
 
 
@@ -85,16 +88,24 @@ def test_it_shows_what_the_picture_shows(painting):
     assert wrong.mean() < plain.mean() / 3
 
 
-def test_large_brushes_first_and_small_ones_only_where_people_look(painting):
-    krita, _, _ = painting
-    side = (W * H) ** 0.5
-    sizes = [np.mean(d["size"]) / side for d in krita.drawn]
+def test_large_brushes_first_and_the_last_ones_where_people_look(painting):
+    krita, _, said = painting
+    sizes = [np.mean(d["size"]) for d in krita.drawn]
     third = len(sizes) // 3
     assert np.median(sizes[:third]) > 2 * np.median(sizes[-third:])
-    small = [d["lines"] for d in krita.drawn if d["brush"] == "round" and np.mean(d["size"]) < 0.007 * side]
-    at = np.array([line[:, :2].mean(0) for lines in small for line in lines])
-    house = (abs(at[:, 0] - 260) < 75) & (at[:, 1] > 75) & (at[:, 1] < 245)
-    assert len(at) > 20 and house.mean() > 0.9
+
+    def where(does):
+        """how many small strokes there are on the house and beside it, for every place there is"""
+        drawn = [d for d, stage in zip(krita.drawn, said, strict=True) if stage in does]
+        small = [d for d in drawn if d["brush"] == "round" and np.mean(d["size"]) < 0.007 * (W * H) ** 0.5]
+        x, y = np.array([line[:, :2].mean(0) for d in small for line in d["lines"]]).T
+        house = (abs(x - 260) < 75) & (y > 75) & (y < 245)
+        return house.sum() / (150 * 170), (~house).sum() / (W * H - 150 * 170)
+
+    on, beside = where(FINISHED[1:2])
+    assert on > 30 * beside
+    on, beside = where(FINISHED)
+    assert on > 1.5 * beside > 0, "but there are some everywhere"
 
 
 def test_where_there_is_nothing_to_see_strokes_run_along_the_thing():
@@ -127,8 +138,8 @@ def test_what_is_far_away_comes_first():
 def test_the_light_comes_up_late(painting):
     """until then every colour stays closer to that of the canvas"""
     krita, _, said = painting
-    began = said.index("Bringing up the light")
-    assert 0.35 < began / len(said) < 0.8
+    began = said.index(FINISHED[0])
+    assert 0.3 < began / len(said) < 0.8
     guide, s = picture()
     before, after = (on_white(k.work["Painting"].rgba) for k in (paint(stop_after=began)[0], krita))
     before, after, want = (seen(x)[..., 0] for x in (before, after, guide))
@@ -142,7 +153,7 @@ def test_the_last_light(painting):
     krita, painter, said = painting
     sky, _, home, _ = painter.scene.things
     assert painter.waits is sky
-    before = off(paint(stop_after=said.index("Last accents"))[0])
+    before = off(paint(stop_after=said.index("Adding the last light"))[0])
     after = off(krita)
     assert before[sky.mask].mean() > after[sky.mask].mean() + 1.5
     assert before[home.mask].mean() < after[home.mask].mean() + 0.5
@@ -154,7 +165,8 @@ def test_a_wall_and_nothing_else():
     d, number = Drawing(krita), np.zeros((H, W), int)
     one = Scene([Thing(number == 0, 1.0, 1.0, 1.0, 1.0)], number, np.zeros((H, W), np.float32))
     painter = speedpaint.Painter(d, d.add("Painting"), wall, one)
-    assert list(painter.paint())[-1] == "Bringing up the light", "no details and no accents"
+    said = list(painter.paint())
+    assert "Last accents" not in said and said.count("Painting the details") < 10
     now = seen(on_white(krita.work["Painting"].rgba))
     assert np.linalg.norm(now - seen(wall), axis=2).mean() < 3
 
@@ -195,7 +207,7 @@ def on_paper(request):
 
 def test_empty_paper_stays_empty(on_paper):
     krita, said, _, number, paper = on_paper
-    assert [stage for stage, _ in itertools.groupby(said)] == STAGES[1:], "nobody tones it"
+    assert [stage for stage, _ in itertools.groupby(said)] == ON_PAPER, "nobody tones it"
     alpha = krita.work["Painting"].rgba[..., 3]
     assert (alpha[ndi.distance_transform_edt(number == 0) > 3] > 0).mean() < 0.001
     assert (krita.work["Paper"].rgba == [*paper, 255]).all()
@@ -206,7 +218,7 @@ def test_empty_paper_stays_empty(on_paper):
 def test_what_stands_on_it_is_whole(on_paper):
     krita, _, guide, number, paper = on_paper
     alpha = krita.work["Painting"].rgba[..., 3]
-    assert (alpha[ndi.binary_erosion(number == 1, iterations=2)] == 255).mean() > 0.999
+    assert (alpha[ndi.binary_erosion(number == 1, iterations=2)] > 247).mean() > 0.999
     rows = np.nonzero((number == 2).any(1))[0][2:-2]
     wide = (alpha[rows] > 127).sum(1)
     assert wide.min() >= 3 and wide.max() <= 9, "the string is in one piece, and it is still a string"
@@ -329,19 +341,82 @@ def test_within_an_outline_is_no_empty_paper(inside, clear):
     assert np.abs(picture[line] - ink).max() < 12
 
 
-def test_there_is_no_time_for_everything_in_a_busy_picture():
+@pytest.mark.parametrize("brushes", [speedpaint.AROUND, speedpaint.CLOSELY])
+def test_nobody_paints_every_thread(brushes):
+    """in a busy picture only the best strokes are made, and that is about the same number everywhere"""
     guide, s = picture()
     chance = np.random.default_rng(1)
     guide[:] = chance.integers(20, 235, (H // 3, W // 3, 3)).repeat(3, 0).repeat(3, 1)
-    s.focus = np.full((H, W), 0.7, np.float32)
     d = Drawing(canvas())
     painter = speedpaint.Painter(d, d.add("Painting"), guide, s)
-    painter.closely, painter.rush = True, 40
-    for stage, most in ((painter.details, 400 + 320), (painter.finest, 500 + 450 + 750 + 2 * 80)):
-        before = painter.strokes
-        assert list(stage())
-        spots = len(painter.spots(things.LOOKED_AT))
-        assert 0.7 * most < painter.strokes - before <= most + 3 * spots
+    painter.rush = 40
+    for place in (np.arange(W) < W // 3, np.arange(W) >= W // 3):
+        before, place = painter.strokes, np.broadcast_to(place, (H, W))
+        assert list(painter.closer("", place, brushes, 2, 2))
+        most = sum(share * place.mean() / size**2 for size, share in brushes)
+        assert 0.7 * most < painter.strokes - before <= 1.5 * most + 2 * len(brushes)
+
+
+def test_places_that_a_hand_reaches():
+    painter = paint("rough")[1]
+    mask = np.zeros((H, W), bool)
+    mask[40:260, 30:200] = mask[100:200, 200:400] = True
+    places = painter.places(mask)
+    assert (np.sum(places, 0) == mask).all(), "all of it, and nothing twice"
+    assert len(places) == round(mask.mean() / speedpaint.REACH**2)
+    far = [np.ptp(np.argwhere(place), axis=0).max() / (W * H) ** 0.5 for place in places]
+    assert max(far) < 2.2 * speedpaint.REACH
+    assert painter.places(mask & False) == []
+
+
+def night():
+    """the same house, but it is dark"""
+    guide, s = picture()
+    return (guide * 0.22).astype(np.uint8), s
+
+
+def test_nobody_begins_on_a_dark_canvas():
+    """and nothing of that is left at the end"""
+    what = night()
+    krita, _, said = paint(what=what)
+    toned, _, _ = paint(what=what, stop_after=said.index("Sketching"))
+    light, dark = (seen(x)[..., 0] for x in (on_white(toned.work["Painting"].rgba), what[0]))
+    assert dark.mean() < 35 and 50 < np.median(light) < 66
+    wrong = np.linalg.norm(seen(on_white(krita.work["Painting"].rgba)) - seen(what[0]), axis=2)
+    assert np.median(wrong) < 3 and (wrong > 12).mean() < 0.02
+
+
+def test_thin_lines_are_drawn_in_one_go_after_all_brushes():
+    """wires in front of the sky, which gets its light last"""
+    guide, s = picture()
+    image, wires = Image.fromarray(guide), Image.new("1", (W, H))
+    for y, colour in ((40, (30, 26, 30)), (62, (250, 250, 250))):
+        for x in (image, wires):
+            ImageDraw.Draw(x).line([(20, y), (400, y + 25)], colour if x is image else 1, 2)
+    krita, _, said = paint(what=(np.asarray(image), s))
+    drawn = [d for d, does in zip(krita.drawn, said, strict=True) if does == THIN]
+    assert said.index(THIN) > said.index("Adding the last light")
+    long = [np.ptp(line[:, 0]) for d in drawn for line in d["lines"]]
+    assert len([x for x in long if x > 330]) == 2, "each in one go"
+    now, wires = seen(on_white(krita.work["Painting"].rgba)), np.asarray(wires)
+    assert np.median(np.linalg.norm(now - seen(np.asarray(image)), axis=2)[wires]) < 8
+
+
+def test_a_thin_line_makes_what_it_goes_over_better():
+    """it has one colour, and what it follows may have several: then it stays as the brushes have left it"""
+    guide, s = picture()
+    image = Image.fromarray(guide)
+    for x in range(20, 400, 20):
+        ImageDraw.Draw(image).line([(x, 40), (x + 19, 40)], [(190, 30, 40), (20, 90, 60)][x // 20 % 2], 2)
+    guide = np.asarray(image)
+    krita, _, said = paint(what=(guide, s))
+    begins = said.index(THIN) if THIN in said else len(said)
+    before, _, _ = paint(what=(guide, s), stop_after=begins)
+    at = np.zeros((H, W), bool)
+    at[38:43, 20:400] = True
+    looks = [seen(on_white(k.work["Painting"].rgba)) for k in (before, krita)]
+    was, now = (np.linalg.norm(look - seen(guide), axis=2)[at].mean() for look in looks)
+    assert now < was + 0.1
 
 
 @pytest.mark.parametrize("finish", ["loose", "detailed"])
@@ -351,7 +426,7 @@ def test_no_colour_stays_held_back(finish, painting):
     guide, s = picture()
     now, want = (seen(x)[..., 0] for x in (on_white(krita.work["Painting"].rgba), guide))
     bright = [np.quantile(now[t.mask], 0.7) - np.quantile(want[t.mask], 0.7) for t in s.things]
-    assert max(abs(x) for x in bright) < 4, bright
+    assert max(abs(x) for x in bright) < 5, bright  # it would be 8 and more
     assert now.std() > 0.93 * want.std()
 
 

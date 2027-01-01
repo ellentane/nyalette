@@ -22,6 +22,7 @@ BRUSHES = {
     "flat": "f) Bristles-5 Flat",
     "round": "b) Basic-5 Size Opacity",
     "air": "b) Airbrush Soft",
+    "blender": "k) Blender Blur",
 }
 POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
 AT_ONCE = 4000  # points that are handed over in one go, so that Krita never stands still for long

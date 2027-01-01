@@ -3,10 +3,11 @@
 
 They tone the canvas, sketch what goes where, and lay in one thing after the other with brushes that feel too
 big: first what is far away, right through behind what comes later. Then they work out light and shadow,
-again thing by thing. Up to here all colours are held back, close to the one of the toned canvas. Now the
-light comes up, first with wide and soft strokes. The small brushes are kept for the few places where people
-look. At the end the light goes on in one more place, and the last strokes are the brightest and the darkest
-ones. Everything else stays loose.
+again thing by thing. Up to here all colours are held back, close to the one of the toned canvas. Now one
+thing after the other is finished: its light comes up with wide and soft strokes, seams are blended, and small
+brushes go from place to place. Where people look comes later and gets the smallest ones. Then the light goes
+on in one more place, whiskers and masts are drawn in one go, and the last strokes are the brightest and the
+darkest ones.
 
 So nothing of the guide itself gets into the drawing, only strokes of Krita's brushes.
 """
@@ -14,34 +15,47 @@ So nothing of the guide itself gets into the drawing, only strokes of Krita's br
 import itertools
 import math
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-from . import things
+from . import many, things
 from .drawing import ERASE, Rect
-from .hand import PEN, Area, Hand, Way, bytes_of, seen
+from .hand import PEN, Area, Hand, Way, bytes_of, in_order, seen
 from .pixels import on_white
-from .strands import strands
+from .strands import measured, ridges, strands, traced
 
 FINE = 10  # a brush is about this many pixels wide in the picture that its strokes are planned on
 PLAN = 1500  # but that picture never gets larger than a square with this side
 LEAN, STEADY = math.radians(-38), 0.4  # how a hand moves by itself, where nothing says otherwise
 
 TONE, SKETCH, BLOCK = "Toning the canvas", "Sketching", "Blocking in the big shapes"
-LIGHT, DETAIL, LIFT = "Working out light and shadow", "Painting the details", "Bringing up the light"
-FINEST_PARTS, LAST = "Painting the finest parts", "Last accents"
+LIGHT, LIFT = "Working out light and shadow", "Bringing up the light"
+THINGS, DETAIL = "Finishing one thing after the other", "Painting the details"
+LATE, THIN, LAST = "Adding the last light", "Drawing the thin lines", "Last accents"
 FINISH = ("rough", "loose", "detailed")  # how far a painting may go
-HELD = 0.7  # how much of the picture's contrast there is before the light comes up
-TONED = 0.82  # how light the toned canvas is, compared with the picture
-PLAIN = 0.25  # small brushes don't paint where people look less than this,
+HELD = 0.6  # how much of the picture's contrast there is before the light comes up
+TONED = 0.82  # how light the toned canvas is, compared with the picture,
+MIDDLE, STAIN = 58, (168, 156, 146)  # but at least this light, with some of this warm grey in it
+SOFT = 1.6  # there is no edge where colours change by less than this, see many.edges
+PLAIN = 0.35  # nobody looks where it is less than this, from 0 to 1,
 QUIET = 0.8  # and a thing is quiet if that is more than this part of it
+REACH = 0.22  # a place that a hand works on without moving, as a part of the picture's side
 SLIM = 0.026  # no wide brush fits on a thing that is narrower than this
 RIM, ERASER_RIM = 0.4, 0.52  # how far its middle is from an edge that its rim goes along, in widths
 
-# what to take when somebody has removed one of Krita's brushes. Without an airbrush there is no soft light
-INSTEAD = {"flat": "bristles", "bristles": "marker", "round": "soft", "pencil": "ink", "air": ""}
+# what to take when somebody has removed one of Krita's brushes. Without an airbrush there is no soft light,
+# and without a blender the seams stay
+INSTEAD = {
+    "flat": "bristles",
+    "bristles": "marker",
+    "round": "soft",
+    "pencil": "ink",
+    "air": "",
+    "blender": "",
+}
 
 # Sizes of brushes are parts of the side of a square as large as the picture.
 LARGEST, SMALLEST, FINEST = 0.13, 0.0032, 0.0019
@@ -50,19 +64,27 @@ EVEN, LINE = 0.7, 3  # on empty paper: how much calmer edges get, and what is to
 MASSES = Way("bristles", short=0.7, even=2.5, like=15, keep=5, reach=3.2, turn=0.3, rough=1.8, taper=0.3)
 PLANES = Way("flat", short=0.8, long=7, keep=3.2, rough=1.3)
 AIR = Way("air", opacity=0.4, short=0.4, even=1, long=3, like=16, reach=2, rough=0.5)
-FORMS = Way(
-    "round", short=1.6, even=3, long=13, like=8, keep=2.2, reach=4, thin=(0.4, 0.25), taper=0.75, slim=True
-)
 ACCENTS = Way(
     "round", short=3, even=3, long=22, keep=2, reach=5, rough=0.8, thin=(0.4, 0.3), taper=0.9, slim=True
 )
 CLOSE = Way(
     "round", short=0.8, even=2, long=8, like=6, keep=1.6, reach=5, rough=0.8, thin=(0.3, 0.2), slim=True
 )
+MIST = Way("air", opacity=0.55, short=0.3, even=1, long=4, like=12, rough=0.3, thin=(0.4, 0.4), taper=0.5)
+SMALL = Way("round", short=0.7, even=2, long=11, like=7, rough=0.5, thin=(0.35, 0.3), taper=0.8, slim=True)
 ERASER = Way("round", short=0.6, even=9, long=12, like=99, keep=99, reach=4, thin=(0.1, 0.1), taper=0.1)
 STEM = Way("round", even=4, long=60, like=20, keep=4, reach=4, rough=1, thin=(0.15, 0.25), taper=0.5)
 STALK = replace(STEM, brush="ink")  # on empty paper, where it is known how wide it is at every place
 SEARCHING = Way("round", thin=(0.3, 0.1), taper=0.75)  # the lines of the sketch
+THREAD, THREADS = 0.04, 350  # how long a line is at least that is drawn like this, and how many there may be
+BETTER = 2  # and by how much it has to make better what it goes over, as people see it
+
+# small brushes, the largest first, and how many strokes there are at most for a square as wide as the brush:
+# whoever paints a cloth doesn't paint its threads
+AROUND = (0.0095, 0.2), (0.0063, 0.11), (0.0042, 0.06)
+CLOSELY = (0.0095, 0.3), (0.0063, 0.22), (0.0042, 0.15), (0.0028, 0.07)
+EYES = 0.0022, 0.0014  # and these only for what draws people like nothing else
+GREY = (128, 128, 128)  # a blender has no colour of its own
 
 
 def calm(rgb, r):
@@ -124,9 +146,19 @@ def part(mask, rect, size):
     return np.asarray(image.resize((rect.w, rect.h), Image.Resampling.BILINEAR, box=box))
 
 
+def tapered(n):
+    """how much a pen is pressed on a long thin line"""
+    return np.interp(np.linspace(0, 1, n), (0, 0.15, 0.75, 1), (0.5, 0.75, 0.7, 0.35))
+
+
 def far_from(mask):
     """how far every place is from something that may be nowhere"""
     return ndi.distance_transform_edt(~mask) if mask.any() else np.full(mask.shape, np.inf)
+
+
+def depth(bare):
+    """how far every place is from the edge of the empty paper"""
+    return np.maximum(*(ndi.distance_transform_edt(side) for side in (bare, ~bare))).astype(np.float32)
 
 
 def behind_a_line(off, y, x, bare):
@@ -214,11 +246,12 @@ class Painter:
             step = math.ceil(self.side / PLAN)
             size = -(-drawing.w // step), -(-drawing.h // step)
             self.guide, self.bare, self.thin = cut_out(self.guide, scene, size)
-            sides = (ndi.distance_transform_edt(side) for side in (self.bare, ~self.bare))
-            self.deep = np.maximum(*sides).astype(np.float32)  # how far every place is from the edge
+            self.deep = depth(self.bare)
         self.small = {}  # the guide in the sizes that strokes are planned on
+        self.ready = {}  # and the same as each brush can paint it
         self.painted = set()  # the things that are on the canvas by now
         self.fine = self.contrast()
+        self.ground = self.toned()
         self.strokes = 0
         self.rush = 1  # how many times as many strokes at once, for somebody who doesn't watch
         self.held = 1.0  # how much contrast there may be by now
@@ -230,7 +263,7 @@ class Painter:
         """finish: one of FINISH"""
         stages, self.closely = [self.tone, self.sketch, self.block_in], finish == "detailed"
         if self.closely:
-            stages += [self.light, self.details, self.lift, self.finest, self.lines, self.accents]
+            stages += [self.light, self.complete, self.late, self.threads, self.lines, self.accents]
         elif finish == "loose":
             stages += [self.light, self.lift, self.lines]
         self.held = 1.0 if finish == "rough" else HELD
@@ -244,6 +277,23 @@ class Painter:
         light = seen(np.asarray(self.guide.resize((w, h), Image.Resampling.BOX)))[..., 0]
         low, high = np.quantile(light[self.scene.focus >= np.quantile(self.scene.focus, 0.7)], (0.05, 0.95))
         return float(np.clip((high - low) / 45, 0.45, 1))
+
+    def toned(self):
+        """the colour of the canvas before anything is painted. Not even a scene at night gets one that is
+        darker than a middle tone: none of the people that we have measured begins like that"""
+        picture = np.asarray(self.guide)
+        colour = TONED * (picture if self.bare is None else picture[~self.bare]).reshape(-1, 3).mean(0)
+        for much in np.linspace(0, 1, 21) if self.bare is None else ():
+            mixed = colour + much * (STAIN - colour)
+            if seen(bytes_of(mixed))[0] >= MIDDLE:
+                return mixed
+        return colour
+
+    def after(self, picture):
+        """goes on with this as the picture to paint"""
+        self.guide = Image.fromarray(picture)
+        self.small.clear()
+        self.ready.clear()
 
     def look(self, rect=None, step=1):
         """what is painted by now, red green blue, on its paper"""
@@ -263,10 +313,7 @@ class Painter:
             if bare is not None:
                 bare = part(bare, Rect(0, 0, w, h), (w, h)) > 0.5
             if self.held < 1:
-                ground = TONED * (picture if bare is None else picture[~bare][None]).mean(
-                    (0, 1), dtype=np.float32
-                )
-                picture = bytes_of(ground + self.held * (picture - ground))
+                picture = bytes_of(self.ground + self.held * (picture - self.ground))
             if bare is not None:
                 picture = np.where(bare[..., None], np.uint8(self.scene.paper), picture)
             self.small[step, self.held] = picture
@@ -284,56 +331,82 @@ class Painter:
         x = ((np.arange(rect.w) + rect.x0 + 0.5) * w / size[0]).astype(int).clip(0, w - 1)
         return np.array([t.lean for t in self.scene.things])[self.scene.number[y[:, None], x]]
 
+    def filtered(self, step, width, r):
+        """a part of the picture in the colours that a brush of this width can paint, and where in it the
+        paper is to stay empty. r: that part, in the picture that is `step` times smaller than the drawing"""
+        whole = self.guided(step)
+        h, w = whole.shape[:2]
+        around = r.grown(math.ceil(2 * width)).both(Rect(0, 0, w, h))  # filters need to see a little more
+        inner, paint = r.moved(-around.x0, -around.y0).cut, whole[around.cut]
+        bare = None if self.bare is None else part(self.bare, around, (w, h)) > 0.5
+        if bare is not None and not bare.all():  # nothing of the paper gets into the colours beside it
+            nearest = ndi.distance_transform_edt(bare, return_distances=False, return_indices=True)
+            paint = paint[tuple(nearest)]
+        paint = calm(paint, int(width / 3)) if width > 6 else blur(paint.astype(np.float32), width / 6)
+        if bare is None:
+            return paint[inner], None
+        paint[bare] = self.scene.paper
+        return paint[inner], bare[inner]
+
+    def prepared(self, step, width):
+        """the same for the whole picture, and how people see it, and which way its forms run. It is kept,
+        because a brush comes back again and again, for one place after the other"""
+        key = step, width, self.held
+        if key not in self.ready:
+            h, w = self.guided(step).shape[:2]
+            all = Rect(0, 0, w, h)
+            paint, bare = self.filtered(step, width, all)
+            goal = seen(bytes_of(paint))
+            angle = along(goal, width, self.leaning(all, (w, h))).astype(np.float32)
+            self.ready[key] = bytes_of(paint), goal, angle, bare
+        return self.ready[key]
+
     def area(self, mask, size, off, loose, lean=None, later=None, flat=0.0, close=False, fits=False):
         """a part of the picture as a brush of this size can paint it, or None if that is nothing.
         mask: which part, as a map in the size of the scene. off, loose: how far off a colour may be where
-        people look, and where they don't. lean: which way the hand fills it; by itself, it follows whatever
-        lies there. later: what will be painted over it; it goes on behind that. flat: how much of it has just
-        one colour. close: the brush may go right up to the edge. fits: it is a pen that paints no wider than
-        a thing is, see STALK"""
+        people look, and where they don't. lean: which way the hand fills it, if it is painted by itself.
+        If not, it follows whatever lies there. later: what will be painted over it; it goes on behind that.
+        flat: how much of it has just one colour. close: the brush may go right up to the edge. fits: it is a
+        pen that paints no wider than a thing is, see STALK"""
         size *= self.side
         step = max(1, round(size / FINE), math.ceil(self.side / PLAN))
-        width, whole = max(1.5, size / step), self.guided(step)
-        H, W = whole.shape[:2]
+        width, (h, w) = max(1.5, size / step), self.guided(step).shape[:2]
         if not mask.any():
             return None
-        r, kx, ky = Rect.of(mask), W / mask.shape[1], H / mask.shape[0]
+        r, kx, ky = Rect.of(mask), w / mask.shape[1], h / mask.shape[0]
         r = Rect(int(r.x0 * kx), int(r.y0 * ky), math.ceil(r.x1 * kx), math.ceil(r.y1 * ky))
-        r = r.grown(2 if later is None else math.ceil(1.5 * width)).both(Rect(0, 0, W, H))
-        mine = part(mask, r, (W, H)) > 0.5
+        r = r.grown(2 if later is None else math.ceil(1.5 * width)).both(Rect(0, 0, w, h))
+        mine = part(mask, r, (w, h)) > 0.5
         if self.thin is not None:
-            mine &= part(self.thin, r, (W, H)) < 0.5  # that is for the pen, see lines()
+            mine &= part(self.thin, r, (w, h)) < 0.5  # that is for the pen, see lines()
         if not mine.any():
             return None
-        around = r.grown(math.ceil(2 * width)).both(Rect(0, 0, W, H))  # filters need to see a little more
-        inner = r.moved(-around.x0, -around.y0).cut
-        paint = whole[around.cut]
-        bare = None if self.bare is None else part(self.bare, around, (W, H)) > 0.5
-        if bare is not None and not bare.all():  # nothing of the paper gets into the colours beside it
-            paint = paint[
-                tuple(ndi.distance_transform_edt(bare, return_distances=False, return_indices=True))
-            ]
-        paint = calm(paint, int(width / 3)) if width > 6 else blur(paint.astype(np.float32), width / 6)
-        if bare is not None:
-            paint[bare] = self.scene.paper
-            bare = bare[inner]
         room, behind = mine, 0
-        if later is not None:
-            later = part(later, r, (W, H)) > 0.5
-            behind = self.go_on(paint[inner], mine, later, width, flat)
-            room = mine | later
-        lean = self.leaning(around, (W, H)) if lean is None else lean
-        angle = along(seen(bytes_of(paint)), width, lean, STEADY * (1 if later is None else 4))[inner]
+        if lean is None:
+            paint, goal, angle, bare = (None if x is None else x[r.cut] for x in self.prepared(step, width))
+        else:
+            paint, bare = self.filtered(step, width, r)
+            if later is not None:
+                later = part(later, r, (w, h)) > 0.5
+                behind = self.go_on(paint, mine, later, width, flat)
+                room = mine | later
+            goal = seen(bytes_of(paint))
+            angle = along(goal, width, lean, STEADY * (1 if later is None else 4))
         may = mine.astype(np.float32)
         if not close:  # a brush as wide as this must not get too near to what is painted already
             deep = ndi.distance_transform_edt(np.pad(room, 1, constant_values=True))[1:-1, 1:-1]
             may *= deep >= min(0.4 * width, 0.75 * float(deep[mine].max()))
-        off = off + (loose - off) * (1 - part(self.scene.focus, r, (W, H)))
+        off = off + (loose - off) * (1 - part(self.scene.focus, r, (w, h)))
         off *= self.fine * self.held
-        deep = None if bare is None else part(self.deep, r, (W, H)) * (W / self.deep.shape[1])
+        deep = None if bare is None else self.away(r, (w, h))
         rim = None if bare is None else self.rim(deep, width, bare, fits)
         may, room = np.maximum(may, behind), deep if fits else None
-        return Area(paint[inner], self.now(r, step), angle, may, off, width, r, step, (W, H), bare, rim, room)
+        now = self.now(r, step)
+        return Area(paint, goal, now, angle, may, off, width, r, step, (w, h), bare, rim, room)
+
+    def away(self, rect, size):
+        """how far every place is from the edge of the empty paper. rect: a part of a picture of this size"""
+        return part(self.deep, rect, size) * (size[0] / self.deep.shape[1])
 
     @staticmethod
     def rim(deep, width, bare, fits):
@@ -375,6 +448,48 @@ class Painter:
         if some:
             yield self.send(does, way.brush, some, way.opacity)
 
+    def quickly(self, does, way, mask, size, off, loose, most=9999, dabs=True, soft=False, rounds=2):
+        """many strokes at once, and then what a look at the canvas still finds, but at most half as many.
+        dabs: with very short ones. soft: only where the picture has no edges"""
+        way = replace(way, brush=self.brush(way.brush))
+        area = self.area(mask, size, off, loose, close=True)
+        if area is None or not way.brush:
+            return
+        where = ~area.bare
+        if soft:
+            edges, _ = many.edges(area.goal, area.width / 5)
+            where &= ndi.maximum_filter(edges, int(area.width / 2) | 1) < SOFT
+        for again in range(rounds):
+            if again:
+                area.compare(self.now(area.rect, area.step))
+            area.only(where)
+            planned = many.strokes(area, way, self.chance, most // (1 + again), dabs)
+            for some in itertools.batched(self.hand.follow(area, way, planned), 10 * self.rush, strict=False):
+                yield self.send(does, way.brush, some, way.opacity)
+
+    def soften(self, does, mask):
+        """seams that the picture doesn't have are blended away, and where it is soft, an airbrush sets the
+        colours right"""
+        blender = self.brush("blender")
+        for size in (0.03, 0.014) if blender else ():
+            area = self.area(mask, size, 3, 3)
+            if area is None:
+                continue
+            if self.bare is not None:  # or it would mix empty paper into the paint
+                area.only(~area.bare & (self.away(area.rect, area.size) > 0.7 * area.width))
+            strokes = map(partial(self.rubbed, area), many.seams(area))
+            for some in itertools.batched(strokes, 6 * self.rush, strict=False):
+                yield self.send(does, blender, some)
+        for size in (0.05, 0.022):
+            yield from self.quickly(does, MIST, mask, size, 1.3, 1.3, soft=True)
+
+    @staticmethod
+    def rubbed(area, line):
+        """a stroke with a blender"""
+        press = 0.75 - 0.26 * np.abs(np.linspace(-1, 1, len(line))) ** 3
+        line = (line + area.corner + 0.5) * area.step
+        return np.column_stack([line, press]), area.width * area.step, GREY
+
     def send(self, does, brush, strokes, opacity=1.0):
         """strokes: x, y and pressure of their points, the size of the brush in pixels, and the colour, or
         None to take paint away with it"""
@@ -393,7 +508,7 @@ class Painter:
             return
         w, h, side = self.d.w, self.d.h, self.side
         few = np.asarray(self.guide.resize((24, 16), Image.Resampling.BOX), np.float32)
-        few = TONED * (0.55 * ndi.gaussian_filter(few, (3, 4, 0), mode="nearest") + 0.45 * few.mean((0, 1)))
+        few = self.ground + 0.55 * TONED * (blur(few, 3.5) - few.mean((0, 1)))
 
         def colour(x, y):
             return few[int(min(max(y, 0), 0.99) * 16), int(min(max(x, 0), 0.99) * 24)]
@@ -462,7 +577,7 @@ class Painter:
 
     def slim(self, does, thing):
         """a stem or a mast: a brush as wide as it is goes along it"""
-        if thing.wide < SLIM and not thing.part:
+        if thing.wide < SLIM and not thing.part and thing.mask.any():
             y, x = np.nonzero(thing.mask)
             wide = len(x) / math.hypot(np.ptp(x), np.ptp(y)) / thing.mask.size**0.5
             way, wide = (STEM, wide) if self.bare is None else (STALK, 1.4 * wide)
@@ -486,12 +601,10 @@ class Painter:
         """shadows and then lights, one thing after the other, with smaller brushes where people look"""
         for thing in self.things:
             yield from self.slim(LIGHT, thing)
-            for size, loose in ((0.03, 6), (0.02, 6.5), (0.013, 7)):
+            for size, loose in ((0.03, 6), (0.02, 6.5), (0.013, 7))[: 2 if self.closely else 3]:
                 if size > 0.5 * thing.wide or (size > 0.025 and thing.wide < 0.12):
                     continue
-                area = self.area(
-                    thing.mask, size, 3.5, loose if thing.main > 0.3 else 1.5 * loose, thing.lean
-                )
+                area = self.area(thing.mask, size, 3.5, loose if thing.main > 0.3 else 1.5 * loose)
                 for lighter in (False, True) if area else ():
                     area.compare(self.now(area.rect, area.step))
                     more = area.goal[..., 0] - area.now[..., 0]
@@ -499,24 +612,28 @@ class Painter:
                     yield from self.go(LIGHT, PLANES, area, 0.4, at_once=1 if size > 0.015 else 2)
         yield from self.tidy(LIGHT)
 
-    def lift(self):
-        """no colour is held back any more, in one thing after the other. It begins where the most is missing,
-        which is where the light is. But the brightest place that is quiet has to wait for the end"""
-        self.held = 1.0
+    def missing(self):
+        """how far off every place still is, and how light it should be, as maps in the size of the scene"""
         h, w = self.scene.number.shape
         want, there = (
             seen(np.asarray(Image.fromarray(x).resize((w, h), Image.Resampling.BOX)))
             for x in (self.guided(4), self.look(step=4))
         )
-        missing = np.linalg.norm(blur(want - there, 4), axis=2)
-        if self.closely:
-            plain, much = self.scene.focus <= PLAIN, {t: missing[t.mask].sum() for t in self.things}
-            quiet = [t for t in much if plain[t.mask].mean() > QUIET and 0.05 < much[t] / missing.sum() < 0.8]
-            self.waits = max(quiet, key=lambda t: want[t.mask, 0].mean(), default=None)
+        return np.linalg.norm(blur(want - there, 4), axis=2), want[..., 0]
+
+    def release(self):
+        """from now on no colour is held back"""
+        self.held = 1.0
+        self.ready.clear()  # nobody needs those any more
+
+    def lift(self):
+        """no colour is held back any more, in one thing after the other. It begins where the most is missing,
+        which is where the light is"""
+        self.release()
+        missing, _ = self.missing()
         for thing in sorted(self.things, key=lambda t: -float(missing[t.mask].mean())):
-            if thing is not self.waits:
-                yield from self.glow(LIFT, thing)
-            yield from self.brighten(LIFT, thing, quiet=thing is not self.waits)
+            yield from self.glow(LIFT, thing)
+            yield from self.brighten(LIFT, thing)
         yield from self.tidy(LIFT)
 
     def glow(self, does, thing):
@@ -525,80 +642,162 @@ class Painter:
             if size < 0.6 * thing.wide:
                 yield from self.go(does, AIR, self.glaze(thing, size), 1, most)
 
-    def brighten(self, does, thing, quiet=True, close=True):
-        """the lights and the shadows themselves. quiet: where nobody looks. close: where people do, and there
-        only what is far off, because smaller brushes do the rest. In the sky around it they don't"""
+    def brighten(self, does, thing):
+        """the lights and the shadows themselves. If small brushes come later, they do the rest where people
+        look, and what is beside it, which may be finished by now, must not suffer"""
+        if not thing.mask.any():
+            return
         yield from self.slim(does, thing)
         plain = self.scene.focus <= PLAIN if self.closely else np.ones_like(thing.mask)
         around = plain[thing.mask].mean() > QUIET
-        for where, wanted in ((plain, quiet), (~plain, close)):
-            for size, loose in ((0.02, 6), (0.013, 7)) if wanted else ():
+        for where in (plain, ~plain):
+            for size, loose in ((0.04, 5.5), (0.02, 6), (0.013, 7)):
                 if size < 0.5 * thing.wide:
                     loose = loose if thing.main > 0.3 else 1.4 * loose
                     off = (4, loose) if where is plain or around else (8, 8)
-                    area = self.area(thing.mask & where, size, *off, thing.lean, close=True)
+                    close = size < SLIM and not self.closely  # or it would run over what is small
+                    area = self.area(thing.mask & where, size, *off, close=close)
                     yield from self.go(does, PLANES, area, 0.3 if self.closely else 0.6, at_once=2)
 
     def glaze(self, thing, size, more=1.6):
         """a thing as soft light changes it. more: how much further the colours go than they should end up,
         because only a part of such a stroke stays"""
-        area = self.area(thing.mask, size, 2, 2.5, thing.lean)
+        area = self.area(thing.mask, size, 2, 2.5)
         if area:
             there = self.look(Rect(*(v * area.step for v in area.rect)).both(self.d.all), area.step)
             there = blur(there.astype(np.float32), area.width / 4)
-            soft = blur(area.paint, area.width / 4)
+            soft = blur(area.paint.astype(np.float32), area.width / 4)
             area.goal = seen(bytes_of(soft))
             area.compare(seen(bytes_of(there)))
             area.paint = there + more * (soft - there)
         return area
 
-    def spots(self, focus, room=0.2):
-        """where people look, as places that are finished one by one; what matters most comes last"""
-        eyes = self.scene.focus
-        y, x = np.nonzero(eyes > focus)
+    def places(self, mask):
+        """a part of the picture in pieces that are about as large as a hand reaches without moving"""
+        y, x = np.nonzero(mask)
         if not len(x):
             return []
-        many = max(1, round(len(x) / (room**2 * eyes.size)))
-        at = np.stack([x, y], 1).astype(np.float32)
-        middle = at[self.chance.choice(len(at), many, replace=False)]
+        at = np.column_stack([x, y]).astype(np.float32)
+        few = at[:: math.ceil(len(at) / 4000)]
+        many = min(len(few), max(1, round(len(at) / (REACH**2 * mask.size))))
+        middle = few[self.chance.choice(len(few), many, replace=False)]
+
+        def nearest(at):
+            return ((at[:, None] - middle[None]) ** 2).sum(2).argmin(1)
+
         for _ in range(12):  # k-means
-            near = ((at[:, None] - middle[None]) ** 2).sum(2).argmin(1)
+            near = nearest(few)
             middle = np.stack(
-                [at[near == i].mean(0) if (near == i).any() else middle[i] for i in range(many)]
+                [few[near == i].mean(0) if (near == i).any() else middle[i] for i in range(many)]
             )
-        spots = [np.zeros(eyes.shape, bool) for _ in range(many)]
-        for i, spot in enumerate(spots):
-            spot[y[near == i], x[near == i]] = True
-        return sorted((s for s in spots if s.any()), key=lambda s: np.quantile(eyes[s], 0.8))
+        near, pieces = nearest(at), np.zeros((many, *mask.shape), bool)
+        pieces[near, y, x] = True
+        return [piece for piece in pieces if piece.any()]
 
-    def details(self):
-        """small brushes, but only where people look, and there one place after the other"""
-        yield from self.closer(DETAIL, (0.0095, things.LOOKED_AT, 0.35, 400), (0.0063, 0.35, 0.2, 320))
+    def closer(self, does, place, brushes, off, loose):
+        """small brushes in one place, the largest first"""
+        for size, share in brushes:
+            reach = math.ceil(1.5 * size * place.size**0.5)  # into the next place, or a seam would stay
+            more = ndi.binary_dilation(place, iterations=reach)
+            most = math.ceil(share * place.mean() / size**2)
+            yield from self.quickly(does, SMALL, more, size, off, loose, most, dabs=brushes is CLOSELY)
 
-    def closer(self, does, *brushes):
-        """brushes: how large, how much people have to look there, how much of what is wrong it mends, and how
-        many strokes there is time for. In a busy picture that is too few, and only the worst is mended"""
+    def eyes(self, does, off=2.2):
+        """eyes, faces and all else that draws people, what matters most at the end"""
+        parts = (t for t in self.scene.things if t.part)
+        for thing in sorted(parts, key=lambda t: t.main):
+            around = ndi.binary_dilation(thing.mask, iterations=4)
+            for size in EYES:
+                yield from self.quickly(does, SMALL, around, size, off, off)
+
+    def around(self, does, mask):
+        """what nobody looks at first, one place after the other and always the nearest"""
+        left = [(np.argwhere(place).mean(0), place) for place in self.places(mask)]
+        while left:
+            at = (0, 0) if self.hand.at is None else self.hand.at[::-1] * mask.shape[0] / self.d.h
+            nearest = min(range(len(left)), key=lambda i: math.dist(left[i][0], at))
+            yield from self.closer(does, left.pop(nearest)[1], AROUND, 3.6, 3.6)
+
+    def shine(self, does, thing, where):
+        """a part of a thing in its full light: first with strokes that cover, and then they are softened"""
+        part = replace(thing, mask=where)
+        yield from self.brighten(does, part)
+        yield from self.glow(does, part)
+        yield from self.soften(does, where)
+
+    def complete(self):
+        """one thing after the other, from far to near. What people look at comes after all of them, and what
+        matters most at the very end. But the brightest thing that is quiet has to wait even longer"""
+        self.release()
         eyes = self.scene.focus
-        spots = self.spots(things.LOOKED_AT)
-        everything = sum(float(eyes[spot].sum()) for spot in spots)
-        for spot in spots:
-            for size, focus, share, most in brushes:
-                over = math.ceil(2 * size * eyes.size**0.5)  # into the next place, or a seam would stay
-                spot_and_more = ndi.binary_dilation(spot, iterations=over) & (eyes > focus)
-                area = self.area(spot_and_more, size, 3.2, 7, close=True)
-                most = math.ceil(most * float(eyes[spot].sum()) / everything)
-                yield from self.go(does, FORMS, area, share, most, at_once=3)
+        missing, light = self.missing()
+        if self.bare is None:
+            much = {t: missing[t.mask].sum() / missing.sum() for t in self.things}
+            quiet = [t for t in much if (eyes[t.mask] <= PLAIN).mean() > QUIET and 0.05 < much[t] < 0.8]
+            self.waits = max(quiet, key=lambda t: light[t.mask].mean(), default=None)
+        for thing in self.things:
+            if thing is self.waits:  # but not beside what people look at
+                yield from self.shine(THINGS, thing, thing.mask & (eyes > PLAIN))
+            else:
+                yield from self.shine(THINGS, thing, thing.mask)
+                yield from self.around(THINGS, thing.mask & (eyes <= PLAIN))
+        yield from self.tidy(THINGS)
+        for place in sorted(self.places(eyes > PLAIN), key=lambda place: np.quantile(eyes[place], 0.8)):
+            yield from self.closer(DETAIL, place, CLOSELY, 2.4, 3.2)
+        yield from self.eyes(DETAIL)
+        yield from self.tidy(DETAIL, edges=True)
 
-    def finest(self):
-        """the same places again in the full light, and at the end those that everybody looks at first"""
-        brushes = (0.0095, things.LOOKED_AT, 0.3, 500), (0.0063, 0.3, 0.3, 450), (0.0042, 0.42, 0.35, 750)
-        yield from self.closer(FINEST_PARTS, *brushes)
-        for part in sorted((t for t in self.scene.things if t.part), key=lambda t: t.main):
-            around = ndi.binary_dilation(part.mask, iterations=3)
-            for size in (0.0042, 0.0026):  # an eye is painted as if there were nothing else
-                area = self.area(around, size, 2.5, 3, close=True)
-                yield from self.go(FINEST_PARTS, CLOSE, area, 0.6, 80, at_once=2)
-        yield from self.tidy(FINEST_PARTS, edges=True)
+    def late(self):
+        """the light that has waited, but not on what is finished by now. And then a step back: what is still
+        wrong anywhere gets a few larger strokes"""
+        does, everywhere = DETAIL, np.ones_like(self.scene.focus, bool)
+        if self.waits:
+            does, quiet = LATE, self.waits.mask & (self.scene.focus <= PLAIN)
+            yield from self.shine(does, self.waits, quiet)
+            yield from self.soften(does, self.waits.mask)  # also where the two parts meet
+            yield from self.around(does, quiet)
+        for size in (0.0095, 0.0063):
+            yield from self.quickly(does, SMALL, everywhere, size, 4, 5, 400, dabs=False, rounds=1)
+
+    def threads(self):
+        """whiskers, masts and wires: what is long and thinner than the smallest brush is drawn with the pen,
+        in one go. First what is darker than all beside it, and then what is lighter"""
+        step = math.ceil(self.side / PLAN)
+        picture, fine = self.guided(step), max(0.7, SMALLEST * self.side / step / 3)
+        h, w = picture.shape[:2]
+        all, want = Rect(0, 0, w, h), seen(picture)
+        off = np.linalg.norm(want - self.now(all, step), axis=2)
+        matters = 0.3 + part(self.scene.focus, all, (w, h))
+        shortest = int(THREAD * self.side / step)
+        for sign, tone in ((1, 0.4), (-1, 0.6)):
+            light = sign * want[..., 0]
+            much = ridges(light, (fine, 1.6 * fine))
+            if self.bare is not None:  # what stands out there has been drawn already
+                much[(part(self.bare, all, (w, h)) > 0) | (part(self.thin, all, (w, h)) > 0)] = 0
+            found = []
+            for line in strands(traced(much, 1.4, 5.4), shortest, 180, 9999, self.d.krita.check):
+                self.d.krita.check()
+                line, wide, clear = measured(light, line)
+                x, y = line.round().astype(int).clip(0, (w - 1, h - 1)).T
+                long = np.linalg.norm(np.diff(line, axis=0), axis=1).sum()
+                wrong = np.median(off[y, x])
+                if min(clear, wrong) < 4 or math.dist(line[0], line[-1]) < 0.8 * long:
+                    continue
+                size = step * 1.15 * min(4 * fine, wide)
+                colour = np.quantile(picture[y, x], tone, axis=0)
+                left = np.linalg.norm(want[y, x] - seen(bytes_of(colour)), axis=1)
+                if (off[y, x] - left).mean() < BETTER:  # one colour may be too little, as across an eye
+                    continue
+                points = line[np.linspace(0, len(line) - 1, max(4, len(line) // 5)).astype(int)]
+                found.append((wrong * long * matters[y, x].mean(), points, (size, colour)))
+            found = [f[1:] for f in sorted(found, key=lambda f: -f[0])[:THREADS]]
+            at = np.zeros(2) if self.hand.at is None else self.hand.at / step
+            strokes = (
+                (np.column_stack([(points + 0.5) * step, tapered(len(points))]), *how)
+                for points, how in in_order(found, at)
+            )
+            for some in itertools.batched(strokes, 4 * self.rush, strict=False):
+                yield self.send(THIN, "ink", some)
 
     def lines(self):
         """legs, whiskers and strings: what is too thin on the empty paper for a brush is for the pen, after
@@ -613,7 +812,7 @@ class Painter:
         def some(line, step):
             return line[np.linspace(0, len(line) - 1, max(4, len(line) // step)).astype(int)]
 
-        for line in strands(self.thin, LINE * width / 2):
+        for line in strands(self.thin, LINE * width / 2, most=9999):
             x, y = line.round().astype(int).T
             at = (line + 0.5) * k
             wide = ndi.gaussian_filter1d(2 * self.deep[y, x], 3, mode="nearest")
@@ -629,10 +828,7 @@ class Painter:
                 yield self.send(LAST, brush, few)
 
     def accents(self):
-        """at the very end the light that has waited, the brightest and the darkest places, and fine lines"""
-        if self.waits:
-            yield from self.glow(LAST, self.waits)
-            yield from self.brighten(LAST, self.waits, close=False)
+        """the last strokes: the brightest and the darkest places, and fine lines"""
         for size, focus, strong, most in (
             (SMALLEST, 0.25, 8, 90),
             (SMALLEST, 0.5, 4, 250),

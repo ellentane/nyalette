@@ -192,7 +192,7 @@ SPEC = {
     ),
     "speedpaint": (
         "Paint a realistic picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. "
-        "It takes about two minutes. Use it when they want a painting, a scene or their drawing to look "
+        "It takes about three minutes. Use it when they want a painting, a scene or their drawing to look "
         "real; not for small changes, flat shading or line drawings. An image model makes a guide from your "
         "description first, and the strokes follow that guide.",
         fields(
@@ -200,7 +200,9 @@ SPEC = {
             picture={
                 **TEXT,
                 "description": "all that the painting shows, for an image model that knows nothing else: the "
-                "subject, what is where and how large, light, colours, mood",
+                "subject, what is where and how large, light, colours, mood. What they left open is yours to "
+                "make worth looking at: a moment in which something happens, weather, an unusual light, "
+                "something near and something far away",
             },
             layer={**TEXT, "description": "the name of a new layer"},
             alone={
@@ -305,13 +307,16 @@ def short(what, most=40):
     return what
 
 
-# What a painting can be made after. The rest of the picture stays quiet, as painters leave it
+# What a painting can be made after
 PAINTABLE = (
-    "A realistic picture with one clear subject, large clear shapes and one strong light. Away from the "
-    "subject everything is soft and simple, and only what people look at first is finely detailed. No text, "
-    "no signature, no border, no frame."
+    "A realistic picture with one clear subject and one strong light, which makes clear lights and shadows. "
+    "It is rich in detail and texture everywhere, and finest where people look first. No text, no signature, "
+    "no border, no frame."
 )
-WHOLE = "It fills the whole canvas, up to every edge."
+WHOLE = (
+    "It fills the whole canvas, up to every edge, and it has depth: something near, the subject, and "
+    "something far behind it, paler and softer."
+)
 ALONE = (
     "There is nothing behind it or around it, and no shadow on the ground. All of that stays empty and has "
     "exactly the plain colour of the attached picture's paper."
@@ -1229,7 +1234,8 @@ class Tools:
         )
         with self.steps.on("Looking at what is where"):
             scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
-        painter, before, now, shown, more = Painter(self.d, target, guide, scene), 0, 0, 0.0, ""
+            painter = Painter(self.d, target, guide, scene)
+        before, now, shown, more = 0, 0, 0.0, ""
         for stage, batches in itertools.groupby(painter.paint(finish)):
             with self.steps.on(stage) as line:
                 for _ in batches:
