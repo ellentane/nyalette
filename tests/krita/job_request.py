@@ -34,7 +34,7 @@ from inside import (
     tabs,
     until,
 )
-from nyalette import assistants, her, partner, store
+from nyalette import assistants, her, panel, partner, store
 from nyalette import request as r
 from nyalette.copies import top_step
 from person import LEFT, Person
@@ -335,6 +335,30 @@ def her_ears(t):
     t.panel.shows_her.trigger()
     yield 300
     t.check(she.isVisible() and store.settings()["her"] == "shown", "she doesn't come back")
+
+
+@case
+def her_room(t):
+    """in a low panel she is there as long as nothing has to be scrolled for it"""
+    yield from t.make_room(240)
+    yield from t.ready()
+    she, bar = t.panel.her, t.panel.talk.verticalScrollBar()
+    yield until(she.isVisible, 2)
+    high = t.panel.widget().height()
+    t.check(high < panel.ROOM, f"this panel isn't low: {high}")
+    t.check(she.isVisible() and not bar.maximum(), f"no room for her, or for what it says: {bar.maximum()}")
+    t.panel.grab().save(str(OUT / "panel-low.png"))
+    for _ in range(3):
+        yield from t.ask("what is it?", "idle")
+    yield 600
+    seen_her = set()
+    for _ in range(12):
+        seen_her.add(she.isVisible())
+        yield 100
+    t.check(seen_her == {False}, f"beside a long conversation she is there: {seen_her}")
+    yield from t.make_room()
+    yield until(she.isVisible, 2)
+    t.check(she.isVisible(), "she doesn't come back when there is room")
 
 
 @case

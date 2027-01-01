@@ -70,10 +70,10 @@ class Person(Case):
         yield 250
         self.before, self.was, self.top = state(self.doc), look(), top_step(self.helper, self.doc)
 
-    def make_room(self):
+    def make_room(self, high=430):
         """at first the panel is low. Somebody who uses it makes it taller, and then nothing in it moves"""
         window = app.activeWindow().qwindow()
-        window.resizeDocks([self.panel], [430], Qt.Orientation.Vertical)
+        window.resizeDocks([self.panel], [high], Qt.Orientation.Vertical)
         yield 300
 
     def idle(self):

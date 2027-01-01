@@ -34,8 +34,8 @@ PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
 CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
 TALL = 430  # pixels that a conversation needs
-ROOM = 300  # in a lower panel Nyalette herself would be in the way,
-LONG = 80  # and beside a message with more letters
+ROOM = 300  # in a lower panel Nyalette only shows herself while nothing has to be scrolled for it,
+LONG = 80  # and never beside a message with more letters
 
 START = (
     "Say what you would like to have changed in this drawing, or what Nyalette should paint, and go on "
@@ -213,6 +213,10 @@ class Talk(QScrollArea):
         else:
             self.clock.stop()
 
+    def needs(self):
+        """how high it is without a scroll bar"""
+        return self.rows.heightForWidth(self.viewport().width())
+
     def open_steps(self):
         return [x for v in self.views[-1:] for x in v.lines if not x.step.done]
 
@@ -352,13 +356,13 @@ class Panel(DockWidget):
         said.addSpacing(8)
         self.place = Place(body)
         self.her = self.place.her
-        edge = QHBoxLayout()
-        edge.setSpacing(6)
-        edge.addLayout(said, 1)
-        edge.addWidget(self.place, 0, Qt.AlignmentFlag.AlignBottom)
+        self.edge = QHBoxLayout()
+        self.edge.setSpacing(6)
+        self.edge.addLayout(said, 1)
+        self.edge.addWidget(self.place, 0, Qt.AlignmentFlag.AlignBottom)
         below = QVBoxLayout()  # she looks over the edge of the field, so there is no room between them
         below.setSpacing(0)
-        below.addLayout(edge)
+        below.addLayout(self.edge)
         rows.addLayout(below)
 
         frame = QFrame()
@@ -533,8 +537,15 @@ class Panel(DockWidget):
         self.instead.setVisible(bool(other))
         self.news.say(k.news or k.about_film.get(r) or k.about_film.get(None, ""))
         self.her.feels(mood(r, bool(self.field.toPlainText()), k.helper.why == CRASHED))
-        room = self.widget().height() >= ROOM and len(self.news.text() + self.hint.text()) <= LONG
-        self.place.setVisible(k.wants_her and room)
+        self.place.setVisible(k.wants_her and self.has_room())
+
+    def has_room(self):
+        """for her, above the field?"""
+        if len(self.news.text() + self.hint.text()) > LONG:
+            return False
+        # both together are as high with her as without her, so she doesn't come and go by herself
+        above = self.talk.height() + self.edge.geometry().height()
+        return self.widget().height() >= ROOM or self.talk.needs() + self.place.height() <= above
 
     def other(self):
         """who could think about what you have asked last, if the one who should have can't at the moment"""

@@ -42,7 +42,7 @@ She looks over the edge of the field where you type and is sure that you can't s
 | ears back, looking past you | you have discarded it or taken it back |
 | ears back, eyes wide with tiny pupils | something went wrong |
 
-After eight seconds she has forgotten about it, unless something went wrong. If the panel is low or has a longer message for you, she makes room. **Show Nyalette** in the menu sends her away and brings her back.
+After eight seconds she has forgotten about it, unless something went wrong. If she would be in the way of the conversation or of a longer message, she makes room. **Show Nyalette** in the menu sends her away and brings her back.
 
 ## What you can ask for
 
