@@ -16,8 +16,8 @@ They need what the installation needs, and `bubblewrap` and `xorg-server-xvfb`. 
 | | Tests | What they are about |
 |---|---|---|
 | `tests/test_krita.py` | 163 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
-| `tests/test_install.py`, `test_build.py`, `test_try.py` | 42 | Installing, updating, removing and trying it, in an empty home folder |
-| `tests/worker` | 1,028 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
+| `tests/test_install.py`, `test_build.py`, `test_try.py` | 49 | Installing, updating, removing and trying it, in an empty home folder |
+| `tests/worker` | 1,029 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
 
 ## The long ones
 

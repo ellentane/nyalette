@@ -15,6 +15,7 @@ have told it.
 
 import argparse
 import contextlib
+import errno
 import json
 import os
 import shutil
@@ -53,6 +54,11 @@ GEMINI = (
     "When you ask for a painting, Gemini makes a reference picture for it, through your Antigravity. It gets "
     "a description, and also your drawing if the painting is to follow it. The menu in the panel can change "
     "that."
+)
+UNREADABLE = (
+    "{name} keeps a list of your private drawings, and I can't read it. It is in {file} now. Please open "
+    "those drawings once more and switch on “Keep this drawing private” again. That is only needed for files "
+    "like PNG, because a KRA file knows it by itself."
 )
 NO_PICTURES = (
     "For paintings Nyalette needs somebody who makes a reference picture. Install Google's Antigravity and "
@@ -155,30 +161,62 @@ def replace(what, to):
 
 
 # ---- what Kriter knows about you
+def same(a, b):
+    """is one of these folders a link to the other?"""
+    return a.exists() and b.exists() and a.samefile(b)
+
+
+def told_last(a, b):
+    """was the first of these files written after the second?"""
+    return a.exists() and (not b.exists() or a.stat().st_mtime_ns > b.stat().st_mtime_ns)
+
+
 def private(folder):
-    """the files that nothing is sent of, see store.py"""
+    """the files that nothing is sent of, see store.py. A list that nobody can read is put aside"""
     try:
         return set(json.loads((folder / "private.json").read_text()))
-    except (FileNotFoundError, ValueError, TypeError):  # there is no list, or none that anybody can read
+    except FileNotFoundError:
+        return set()
+    except (ValueError, TypeError):
+        aside = DATA / f"private-{folder.name}.json"
+        replace(folder / "private.json", aside)
+        print(UNREADABLE.format(name=folder.name.capitalize(), file=aside))
         return set()
 
 
+def move(drawing, to):
+    try:
+        drawing.rename(to)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        beside = to.with_name(f"{to.name}.new")  # it lies on another disk
+        shutil.copy2(drawing, beside)
+        beside.rename(to)
+        drawing.unlink()
+
+
 def take_over():
-    """what you have told Kriter still counts, unless you have told Nyalette something else since then"""
-    for name in ("settings.json", "log"):
-        if (OLD / name).exists() and not (DATA / name).exists():
-            copy(OLD / name, DATA / name)
-    if private(OLD) - private(DATA):  # what is on either list is private
+    """what you have told Kriter still counts, unless you have told Nyalette something else since then. When
+    this is interrupted, nothing is there by half, so the next time it goes on from there"""
+    if not OLD.exists() or same(OLD, DATA):
+        return
+    if told_last(OLD / "settings.json", DATA / "settings.json"):
+        replace(OLD / "settings.json", DATA / "settings.json")
+    if (OLD / "log").exists() and not (DATA / "log").exists():
+        replace(OLD / "log", DATA / "log")
+    old, ours = private(OLD), private(DATA)
+    if old - ours:  # what is on either list is private
         new = DATA / "private.json.new"
         new.touch(mode=0o600)
-        files = sorted(private(OLD) | private(DATA))
-        new.write_text(json.dumps(files, ensure_ascii=False, indent=1) + "\n")
+        new.write_text(json.dumps(sorted(old | ours), ensure_ascii=False, indent=1) + "\n")
         new.replace(DATA / "private.json")
     for drawing in list((OLD / "safety").glob("*")):
         to = DATA / "safety" / drawing.name
         if not to.exists():
             to.parent.mkdir(mode=0o700, exist_ok=True)
-            drawing.rename(to)
+            move(drawing, to)
+    os.sync()  # what Kriter has is deleted soon, and a power cut must not leave you with neither
 
 
 # ---- Krita
@@ -276,13 +314,18 @@ def remove():
 
 
 def take_out(name):
-    """everything that is there under this name, except safety copies"""
+    """everything that is there under this name, except safety copies and what Nyalette uses, too"""
     data, cache = SHARE / name, build.CACHE.with_name(name)
-    for what in [plugins() / name, plugins() / f"{name}.desktop", *cache.glob("krita-*")]:
+    for what in (plugins() / name, plugins() / f"{name}.desktop"):
         delete(what)
-    for part in data.glob("*"):
-        if part.name != "safety":
-            delete(part)
+    for folder, ours in ((data, DATA), (cache, build.CACHE)):
+        if name == OLD_NAME and same(folder, ours):
+            if folder.is_symlink():
+                folder.unlink()
+        else:
+            for part in folder.glob("*" if folder == data else "krita-*"):
+                if part.name != "safety":
+                    delete(part)
     for empty in (data / "safety", data, cache):
         with contextlib.suppress(OSError):  # or not
             empty.rmdir()

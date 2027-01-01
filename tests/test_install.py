@@ -2,12 +2,14 @@
 """install.py in a throwaway home folder without a network. Only what would come from there is replaced by
 stand-ins, which lie in tests/install."""
 
+import errno
 import hashlib
 import json
 import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -166,6 +168,109 @@ def test_what_you_have_told_nyalette_counts_more(downloaded):
     assert sorted(f.name for f in (home.data / "safety").iterdir()) == ["a.kra", "b.kra"]
     assert (home.data / "safety/b.kra").read_text() == "a drawing"
     assert [f.name for f in data.rglob("*")] == ["safety", "b.kra"], "no safety copy gets lost"
+
+
+@pytest.fixture
+def folders(tmp_path, monkeypatch):
+    """Kriter's and Nyalette's, and an installation without everything that takes long"""
+    old, new = tmp_path / "share/kriter", tmp_path / "share/nyalette"
+    for name, where in {"SHARE": old.parent, "DATA": new, "OLD": old}.items():
+        monkeypatch.setattr(install, name, where)
+    monkeypatch.setattr(install, "KRITARC", tmp_path / "kritarc")
+    monkeypatch.setattr(install.build, "CACHE", tmp_path / "cache/nyalette")
+    monkeypatch.setattr(install, "wait_until_closed", lambda why: None)
+    monkeypatch.setattr(install.signal, "signal", lambda *how: None)
+
+    def prepare(there):
+        for name in install.PLUGIN:
+            (there / "source" / name).mkdir(parents=True, exist_ok=True)
+
+    monkeypatch.setattr(install, "prepare", prepare)
+    (old / "log").mkdir(parents=True)
+    (old / "safety").mkdir()
+    for name, text in YOURS.items():
+        (old / name).write_text(text)
+    return old, new
+
+
+YOURS = {"settings.json": '{"effort": "high"}', "private.json": '[\n "/home/test/me.png"\n]\n'}
+YOURS |= {"log/requests.jsonl": "{}\n", "log/worker.txt": "it began", "safety/a.kra": "a drawing"}
+
+
+def there(folder):
+    return {name: (folder / name).read_text() for name in YOURS if (folder / name).exists()}
+
+
+@pytest.mark.parametrize("link", ["kriter", "nyalette"])
+def test_both_folders_can_be_the_same(folders, link):
+    """because you have made one of them a link to the other"""
+    old, new = folders
+    if link == "kriter":
+        old.rename(new)
+        old.symlink_to(new)
+    else:
+        new.symlink_to(old)
+    install.install()
+    assert there(new) == YOURS
+    assert (new / "source").exists() and not (link == "kriter" and old.is_symlink())
+
+
+@pytest.mark.parametrize("name", ["settings.json", "log", "safety/a.kra"])
+def test_a_full_disk_while_it_takes_over(folders, monkeypatch, name):
+    """what was written by then is no reason to think that it is all there"""
+    old, new = folders
+    rename = Path.rename
+
+    def another_disk(self, to):
+        if old / "safety" in self.parents:
+            raise OSError(errno.EXDEV, "another disk")
+        return rename(self, to)
+
+    def full(how):
+        def copy(what, to):
+            if what != old / name:
+                return how(what, to)
+            if what.is_dir():
+                to.mkdir()
+                to /= "worker.txt"
+            to.write_text("it b")
+            raise OSError(errno.ENOSPC, "no space left")
+
+        return copy
+
+    monkeypatch.setattr(Path, "rename", another_disk)
+    with monkeypatch.context() as m:
+        m.setattr(install, "copy", full(install.copy))
+        m.setattr(shutil, "copy2", full(shutil.copy2))
+        with pytest.raises(OSError, match="no space left"):
+            install.install()
+    assert there(old).keys() | there(new).keys() == YOURS.keys()
+    install.install()
+    assert there(new) == YOURS and not old.exists()
+    assert not list(new.rglob("*.new"))
+
+
+def test_who_was_told_last(folders, monkeypatch):
+    """the first try fails, you go on with Kriter and change something, and try again"""
+    old, new = folders
+    with monkeypatch.context() as m:
+        m.setattr(install, "switch", lambda on: 1 / 0)
+        with pytest.raises(ZeroDivisionError):
+            install.install()
+    later = time.time() + 5
+    (old / "settings.json").write_text('{"effort": "low"}')
+    os.utime(old / "settings.json", (later, later))
+    install.install()
+    assert (new / "settings.json").read_text() == '{"effort": "low"}'
+
+
+def test_a_list_that_nobody_can_read(folders, capsys):
+    """the drawings on it are private no more, so at least you have to know"""
+    old, new = folders
+    (old / "private.json").write_text('["/home/test/me.png",]')
+    install.install()
+    assert (new / "private-kriter.json").read_text() == '["/home/test/me.png",]'
+    assert str(new / "private-kriter.json") in capsys.readouterr().out
 
 
 def test_kriter_can_be_removed_too(downloaded):
