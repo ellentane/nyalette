@@ -27,16 +27,19 @@ from krita import DockWidget, Krita
 
 from . import assistants, store
 from .helper import CRASHED
+from .her import Place, mood
 from .partner import nyalette
 
 PINK, INK = "#e270d6", "#2d1c37"
 QUIET = QPalette.ColorRole.PlaceholderText
 CANVASES = "KisOpenGLCanvas2", "KisQPainterCanvas"
 TALL = 430  # pixels that a conversation needs
+ROOM = 300  # in a lower panel Nyalette herself would be in the way,
+LONG = 80  # and beside a message with more letters
 
 START = (
     "Say what you would like to have changed in this drawing, or what Nyalette should paint, and go on "
-    "drawing while it works. Nothing changes until you have seen it and pressed Keep."
+    "drawing while she works. Nothing changes until you have seen it and pressed Keep."
 )
 ON_TOP = "You can ask for a copy of something in the drawing, or for colour over a part of it."
 NO_DRAWING = "Open a drawing, then you can ask Nyalette for a change."
@@ -340,9 +343,23 @@ class Panel(DockWidget):
         for x in (self.on, self.again, self.instead):
             rows.addWidget(x, 0, Qt.AlignmentFlag.AlignLeft)
         self.news, self.hint = Words(quiet=True), Words(quiet=True)
+        said = QVBoxLayout()
+        said.setSpacing(8)
+        said.addStretch(1)
         for x in (self.news, self.hint):
             x.setContentsMargins(2, 0, 2, 0)  # below each other with the conversation
-            rows.addWidget(x)
+            said.addWidget(x)
+        said.addSpacing(8)
+        self.place = Place(body)
+        self.her = self.place.her
+        edge = QHBoxLayout()
+        edge.setSpacing(6)
+        edge.addLayout(said, 1)
+        edge.addWidget(self.place, 0, Qt.AlignmentFlag.AlignBottom)
+        below = QVBoxLayout()  # she looks over the edge of the field, so there is no room between them
+        below.setSpacing(0)
+        below.addLayout(edge)
+        rows.addLayout(below)
 
         frame = QFrame()
         frame.setObjectName("field")
@@ -366,7 +383,7 @@ class Panel(DockWidget):
         self.go.clicked.connect(self.press_go)
         self.icons = {"Send (Enter)": drawn(arrow), "Stop": drawn(square)}
         row.addWidget(self.go, 0, Qt.AlignmentFlag.AlignBottom)
-        rows.addWidget(frame)
+        below.addWidget(frame)
         self.setWidget(body)
 
         self.timer = QTimer(self)  # Krita doesn't say when the undo history changes
@@ -400,6 +417,9 @@ class Panel(DockWidget):
         self.thinks = self.one_of(menu.addMenu("Think with"), assistants.NAMES, assistants.choose)
         pictures = menu.addMenu("Reference pictures from")
         self.makes = self.one_of(pictures, assistants.PICTURES, assistants.choose_pictures)
+        self.shows_her = menu.addAction("Show Nyalette")
+        self.shows_her.setCheckable(True)
+        self.shows_her.triggered.connect(self.show_her)
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
@@ -421,6 +441,7 @@ class Panel(DockWidget):
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
         self.unlog.setEnabled(not self.nyalette.log.empty)
+        self.shows_her.setChecked(self.nyalette.wants_her)
         for actions, there, who in (
             (self.thinks, assistants.installed(), assistants.chosen()),
             (self.makes, assistants.makers(), assistants.pictures_from()),
@@ -511,6 +532,9 @@ class Panel(DockWidget):
         self.instead.setText(INSTEAD.format(assistants.NAMES.get(other)))
         self.instead.setVisible(bool(other))
         self.news.say(k.news or k.about_film.get(r) or k.about_film.get(None, ""))
+        self.her.feels(mood(r, bool(self.field.toPlainText()), k.helper.why == CRASHED))
+        room = self.widget().height() >= ROOM and len(self.news.text() + self.hint.text()) <= LONG
+        self.place.setVisible(k.wants_her and room)
 
     def other(self):
         """who could think about what you have asked last, if the one who should have can't at the moment"""
@@ -523,6 +547,7 @@ class Panel(DockWidget):
         self.hint.say("")
         if self.field.toPlainText():
             self.nyalette.link.wake()
+        self.look()
 
     def press_go(self):
         if self.request.state == "working":
@@ -565,6 +590,11 @@ class Panel(DockWidget):
     def save_film(self, request, film, file):
         self.nyalette.save_film(request, film, file)
         self.look()
+
+    def show_her(self, yes):
+        self.nyalette.wants_her = yes
+        self.look()
+        self.hint.say(store.change("her", "shown" if yes else "hidden"))
 
     def build(self):
         self.nyalette.build()

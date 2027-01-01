@@ -10,6 +10,7 @@ import shutil
 import signal
 import time
 from contextlib import contextmanager
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -33,7 +34,7 @@ from inside import (
     tabs,
     until,
 )
-from nyalette import assistants, partner, store
+from nyalette import assistants, her, partner, store
 from nyalette import request as r
 from nyalette.copies import top_step
 from person import LEFT, Person
@@ -258,6 +259,82 @@ def discard(t):
     t.like(look(), t.was, "the canvas after Discard", most=0)
     t.check(t.reads()[-1] == "Discarded.", f"{t.reads()}")
     t.check(not t.panel.choice.isVisible(), "the buttons are still there")
+
+
+@case
+def her_ears(t):
+    """Nyalette looks over the edge of the field, and her ears and eyes tell how things are"""
+    yield from t.make_room()
+    yield from t.ready()
+    she = t.panel.her
+    her.LASTS = 60  # on a busy computer she would have forgotten it before this looks
+
+    def feels(mood, why):
+        yield until(lambda: she.mood == she.shown == mood, 3)
+        t.check(she.mood == she.shown == mood, f"{why}: she is {she.mood}, and {she.shown} can be seen")
+        t.check(not she.face(mood).isNull(), f"there is no picture of her when she is {mood}")
+        t.check(she.toolTip() == she.accessibleName() == her.SAYS[mood], f"{she.toolTip()!r}")
+
+    yield from feels(her.CALM, "at first")
+    moods = her.CALM, her.CURIOUS, her.PAINTING, her.PLEASED, her.OFFENDED, her.CAUGHT
+    faces = [she.face(mood).toImage() for mood in moods]
+    t.check(all(a != b for a, b in combinations(faces, 2)), "she looks the same in two moods")
+    t.check(len({(f.width(), f.height()) for f in faces}) == 1, "she jumps when her mood changes")
+    low = she.mapToGlobal(she.rect().bottomLeft()).y() + 1 - her.FINGERS
+    edge = t.panel.field.parentWidget().mapToGlobal(t.panel.field.parentWidget().rect().topLeft()).y()
+    t.check(abs(low - edge) <= 1, f"she doesn't hold on to the field: {low}, {edge}")
+    under = app.activeWindow().qwindow().childAt(she.mapTo(app.activeWindow().qwindow(), she.rect().center()))
+    t.check(under is she, f"{under} lies over her")
+    t.type("copy the bee", enter=False)
+    yield from feels(her.CURIOUS, "while you type")
+    t.type("", enter=True)
+    t.check(she.mood == her.PAINTING, f"while it works she is {she.mood}")
+    yield from t.becomes("showing")
+    yield from feels(her.CALM, "when you decide")
+    t.click(t.panel.discard)
+    yield from t.becomes("idle")
+    yield from feels(her.OFFENDED, "after Discard")
+    yield from t.ask("copy the bee")
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield from feels(her.PLEASED, "after Keep")
+    t.panel.grab().save(str(OUT / "panel-pleased.png"))
+    yield from t.ask("what is it?", "idle")
+    yield from feels(her.CALM, "after an answer")
+    press("edit_undo")
+    yield from feels(her.OFFENDED, "after Ctrl+Z, with a question in between")
+    her.LASTS = 0
+    yield from feels(her.CALM, "after a while")
+    yield from t.ask("copy the moon", "idle")
+    yield from feels(her.CAUGHT, "after something that didn't work, however long ago that was")
+    her.LASTS = 60
+    for press_it, mood in ((t.panel.keep, her.PLEASED), (t.panel.discard, her.OFFENDED)):
+        yield from t.ask("copy the bee")
+        yield from feels(her.CALM, "when you decide, after something that didn't work")
+        yield from t.ask("copy the moon")
+        yield from feels(her.CAUGHT, "after a change that didn't work")
+        t.click(press_it)
+        yield from t.becomes("idle")
+        yield from feels(mood, "after such a change and your decision")
+    her.LASTS = 0
+    yield from feels(her.CALM, "after a while")
+    t.panel.hint.say("This is longer than what fits beside her. " * 3)
+    yield 600
+    t.check(not she.isVisible(), "she takes the room that a long message needs")
+    t.panel.hint.say("")
+    yield 600
+    t.check(she.isVisible(), "she doesn't come back after a long message")
+    QTest.mouseClick(she, LEFT)
+    yield from feels(her.OFFENDED, "when you poke her")
+    yield until(lambda: she.mood == her.CALM, her.POKED + 2)
+    t.panel.more.menu().aboutToShow.emit()
+    t.check(t.panel.shows_her.isChecked(), "the menu doesn't know that she is there")
+    t.panel.shows_her.trigger()
+    yield 300
+    t.check(not she.isVisible() and store.settings()["her"] == "hidden", "she doesn't go")
+    t.panel.shows_her.trigger()
+    yield 300
+    t.check(she.isVisible() and store.settings()["her"] == "shown", "she doesn't come back")
 
 
 @case
@@ -921,7 +998,7 @@ def a_choice_that_is_gone(t):
         t.check(kept == {"thinks_with": "codex", "effort": "low", "mine": 1}, f"{kept}")
         store.SETTINGS.write_text("{broken")
         t.panel.thinks["codex"].trigger()
-        t.check("can't change its settings" in t.panel.hint.text(), t.panel.hint.text())
+        t.check("can't change her settings" in t.panel.hint.text(), t.panel.hint.text())
         t.check(store.SETTINGS.read_text() == "{broken", "it has written over what you have there")
 
 

@@ -4,12 +4,13 @@
 import json
 import os
 
+from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from cases import case, run_cases
 from inside import OUT, Pauses, app, close, open_drawing, paint, state, until
-from nyalette import request, store
-from person import Person
+from nyalette import her, request, store
+from person import LEFT, Person
 
 EVER = store.EVERY + 1
 
@@ -228,6 +229,10 @@ def a_private_drawing(t):
     private(t)
     yield 300
     t.check(t.request.state == "idle", "it goes on with a drawing that is private now")
+    t.panel.look()
+    t.check(t.panel.her.mood == her.AWAY, f"she looks at a private drawing: {t.panel.her.mood}")
+    QTest.mouseClick(t.panel.her, LEFT)
+    t.check(t.panel.her.mood == her.AWAY, f"after a click she looks at it: {t.panel.her.mood}")
     t.check(not t.panel.field.isEnabled() and not t.panel.go.isEnabled(), "you can still type something")
     heard = asked.read_text()
     t.check(heard.count("\n") == before.count("\n") + 1, "the test began with something else")

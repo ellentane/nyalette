@@ -29,6 +29,21 @@ There is no button for corrections. While a result lies over your canvas, just t
 
 If you only want to know something, ask. Then the answer is a sentence, and nothing in your drawing changes.
 
+### Nyalette herself
+
+She looks over the edge of the field where you type and is sure that you can't see her. She says nothing, but her ears and eyes do:
+
+| | |
+|---|---|
+| ears flat, eyes half closed | nothing is going on, or it is your turn to decide |
+| ears up, eyes wide | you are typing |
+| ears up, frowning at her work | she is working |
+| ears flat, eyes closed | you have kept it. With a private drawing she doesn't look at all. |
+| ears back, looking past you | you have discarded it or taken it back |
+| ears back, eyes wide with tiny pupils | something went wrong |
+
+After eight seconds she has forgotten about it, unless something went wrong. If the panel is low or has a longer message for you, she makes room. **Show Nyalette** in the menu sends her away and brings her back.
+
 ## What you can ask for
 
 Nyalette has nine tools. The model picks from them and can combine several in one request.
@@ -117,6 +132,7 @@ They are in `~/.local/share/nyalette/settings.json`. You can make that file your
 | `effort` | how long the model thinks: `low`, `medium` or `high`. It was tested with `medium`. |
 | `pictures_from` | who makes the reference pictures for paintings: `gemini` or `address`. The menu writes it here. |
 | `pictures`, `pictures_key` | the address and the key of another image model |
+| `her` | `shown` or `hidden`: Nyalette in the panel. The menu writes it here. |
 
 ## Updates
 

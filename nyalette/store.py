@@ -206,8 +206,9 @@ TESTED = {
     "pictures_from": "",  # see assistants.py as well
     "pictures": "",  # the address of an image model; without one it is the provider that codex uses
     "pictures_key": "",
+    "her": "shown",  # or "hidden": Nyalette in the panel
 }
-NOT_CHANGED = "Nyalette can't change its settings in {file}. {why}"
+NOT_CHANGED = "Nyalette can't change her settings in {file}. {why}"
 
 
 def settings(file=SETTINGS):

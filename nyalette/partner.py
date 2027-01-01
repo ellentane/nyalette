@@ -37,6 +37,7 @@ class Nyalette(QObject):
         self.busy, self.asked = None, {}  # the request that the worker is on, and what it was told
         self.jobs, self.ending = 0, {}  # those that you have stopped, and until when they may take for that
         self.building, self.news = None, ""  # the helper, and what there is to say about that
+        self.wants_her = store.settings()["her"] != "hidden"  # in every window
         self.film = ""  # the key of the one that the worker has, that of the last painting
         self.saving = None  # the job that makes a file of it, for which request, and where
         self.about_film = {}  # {request: what came of that}. None: for everybody, its drawing is closed

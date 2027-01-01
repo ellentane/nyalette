@@ -27,7 +27,7 @@ UPDATED = (
 )
 CRASHED = (
     "Last time, Krita ended while Nyalette was working in it. "
-    "To be safe, Nyalette only adds new layers until you switch its helper on again."
+    "To be safe, Nyalette only adds new layers until you switch her helper on again."
 )
 
 DOC, ID, NAME = c_void_p, c_char_p, c_char_p

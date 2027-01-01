@@ -29,7 +29,7 @@ COLOURS = (
     "Nyalette can only work with RGB colours in 8 bits so far, and this drawing has {colours}. "
     "Image > Convert Image Color Space changes that."
 )
-BUSY = "Nyalette is still busy with {name}. Wait for it, or stop it there."
+BUSY = "Nyalette is still busy with {name}. Wait for her, or stop her there."
 PRIVATE = "This drawing is private, so Nyalette sends nothing of it. You can change that in the menu."
 ONLY_HERE = (
     "Krita can save that only in .kra files, so Nyalette remembers it for this file, as long as it stays "
@@ -47,7 +47,8 @@ MEANWHILE = {  # what you did while Nyalette was working, and what became of its
     "moved": "You moved {names}, so what Nyalette did there is left out.",
     "yours": "What you have changed about {names} stays.",
 }
-UNDECIDED, KEPT_IT = "not decided yet", "they kept it"
+UNDECIDED, KEPT_IT, DISCARDED = "not decided yet", "they kept it", "they discarded it"
+UNDONE, FAILED = "they took it back", "it did not work"
 OPEN = "Waiting until you have finished what is open, like a move or a filter"
 FRAME = "Waiting until you are back in frame {n} of your animation"
 
@@ -110,6 +111,7 @@ class Request(QObject):
         self.where = BELOW  # that step was when somebody last could tell
         self.filming = self.filmed = None  # the Film of what you see, and that of the last painting you kept
         self.kept_note, self.snaps = KEPT, False  # snaps: with it your brush began to snap to guides
+        self.came, self.came_at = "", 0.0  # what became of the last thing that was decided here, and when
 
     @property
     def open(self):
@@ -141,6 +143,7 @@ class Request(QObject):
         self.nyalette.busy = self
         self.turns.append(Turn(words))
         self.edit = [*(self.edit if change else []), self.turn]
+        self.came = ""
         self._go("working", self._ask(words, change))
         return ""
 
@@ -161,7 +164,7 @@ class Request(QObject):
 
     def discard(self):
         if self.state == "showing":
-            self._over("Discarded.", "they discarded it")
+            self._over("Discarded.", DISCARDED)
 
     def keep_private(self, on):
         """nothing of this drawing is sent any more, or it may be again. Returns what is wrong with that"""
@@ -286,7 +289,7 @@ class Request(QObject):
         if note == turn.note:
             return False
         turn.note = note
-        self._came_to(turn, "they took it back" if note == TAKEN else KEPT_IT)
+        self._came_to(turn, UNDONE if note == TAKEN else KEPT_IT)
         self.changed.emit()
         return True
 
@@ -367,12 +370,13 @@ class Request(QObject):
             self.turn.hints = [self.end.get("why", "Stopped.")]
             if self.end.get("unable"):
                 self.turn.instead = next((x for x in assistants.installed() if x != self.thinks), "")
-            self._came_to(self.turn, "it did not work", why=self.turn.hints[0])
+            self._came_to(self.turn, FAILED, why=self.turn.hints[0])
         self._finish()
 
     def _came_to(self, turn, what, **more):
         """for the model, when you ask the next time, and for the log"""
-        turn.became = what
+        turn.became = self.came = what
+        self.came_at = time.monotonic()
         self._log("ended", words=turn.you, how=what, **more)
 
     def _log(self, what, **more):
@@ -467,7 +471,7 @@ class Request(QObject):
         if self.can_undo and krita.activeDocument() == self.doc:
             krita.action("edit_undo").trigger()
 
-    def _over(self, note="", became="it did not work"):
+    def _over(self, note="", became=FAILED):
         """back to the beginning, with nothing hidden left"""
         if self.flow:
             self.flow.stop()
@@ -485,6 +489,7 @@ class Request(QObject):
         for t in self.edit:
             if t.became == UNDECIDED:
                 self._came_to(t, became)
+        self.came, self.came_at = became, time.monotonic()  # the last turn can have come to nothing before
         self.state = "idle"
         self.changed.emit()
 

@@ -16,7 +16,7 @@ from PyQt6.QtGui import QImage
 
 from .copies import RESIZED, Changed, hidden, locked
 from .host import NUMBERS, Host, Refused
-from .request import KEPT, KEPT_IT, NOTHING, PLAIN, Request
+from .request import FAILED, KEPT, KEPT_IT, NOTHING, PLAIN, Request
 
 ROWS = 256  # so many are read in one go, so that Krita never stands still for long
 KRITAS_OWN = "decorations-wrapper-layer", "referenceimageslayer"  # name or type of what is no layer of yours
@@ -186,6 +186,6 @@ class OnTop(Request):
         self.layer, self.kept_in = layer.uniqueId(), self.turn
         self._over(KEPT, KEPT_IT)
 
-    def _over(self, note="", became="it did not work"):
+    def _over(self, note="", became=FAILED):
         self.turn.picture = None
         super()._over(note, became)
