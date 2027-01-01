@@ -3,6 +3,14 @@
 ## 2.0.0 (not out yet)
 
 - **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. If you have Kriter installed, `git pull` and `python3 install.py` are all it takes: Nyalette takes its place and brings your settings, private drawings, safety copies, log and models along. What you have kept from trials with `try.py` stays in `~/.cache/kriter/try`.
+- **She has a face.** Nyalette looks over the edge of the field where you type, sure that nobody can see her. Her ears and eyes tell what is going on. Ask her for a self-portrait if you want to see more of her, or send her away in the menu.
+- **Paintings are worked out everywhere.** Around the subject, 1.1 lost almost half of the fine edges of its reference picture, and a tenth of all the edges in a painting had never been in that picture. Now 94% are kept around the subject and 99% on it, and hardly anything is made up. A painting has 8,000 to 27,000 strokes instead of 2,100 to 5,400, and takes one and a quarter to two and a half minutes.
+- **Five styles:** realistic, anime, oil, watercolour and ink. Say *paint a knight, anime style* or *a harbour in watercolour*. Each has its own order of work and its own brushes, and anime and ink keep their lines on a layer of their own. [Five ways to paint](docs/styles.md) shows them.
+- **Save the film.** When you have kept a painting, a button saves how it was painted, as a moving picture or a video.
+- **Repaired:** a thing that was moved onto another one lay in front of its colours, but behind its lines. Now it lies in front of both.
+- **Repaired:** taking out something large could tear a hole into a layer with the grain of paper that lies over the whole picture.
+- **Repaired:** pale things within an outline, like a white page or a collar, could stay unpainted.
+- **Repaired:** in the first layer of a painting the brush went over the same place again and again if that had many colours.
 
 ## 1.1.0 (2026-12-31)
 

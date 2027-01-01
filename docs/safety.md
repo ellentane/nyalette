@@ -4,7 +4,7 @@
 
 When you ask for something, Krita makes a hidden copy of the drawing. That costs almost nothing, because both share every part that nobody changes. All that Nyalette does happens on the copy, and what you see over your canvas is the difference between the two, drawn by Krita itself.
 
-When you press Keep, only the pixels, layers and guides that differ are carried over. If you have painted in the meantime, your strokes stay, and Nyalette tells you what it left out.
+When you press Keep, only the pixels, layers and guides that differ are carried over. If you have painted in the meantime, your strokes stay, and Nyalette tells you what she left out.
 
 All of this is **one step** in Krita's history. It doesn't matter whether it was one stroke or four thousand.
 
@@ -12,7 +12,7 @@ All of this is **one step** in Krita's history. It doesn't matter whether it was
 
 A **safety copy** of the drawing is saved when you ask, unless the last one is less than five minutes old. The newest ten stay in `~/.local/share/nyalette/safety`, or fewer if they need more than 2 GB. They are ordinary `.kra` files, and the panel's menu opens them.
 
-Nyalette also **looks at the result** before you see it. It compares every pixel with the drawing as it was. If the model meant to change only the bee, and something else has changed as well, that is taken back and the model gets one more try.
+Nyalette also **looks at the result** before you see it. She compares every pixel with the drawing as it was. If the model meant to change only the bee, and something else has changed as well, that is taken back and the model gets one more try.
 
 ## When Krita crashes
 
@@ -47,7 +47,7 @@ Finding things, filling holes and seeing what a picture is about all happen on y
 
 ## What Nyalette switches off
 
-The programs that it uses like to phone home. Nyalette turns that off, and its tests write down every name that is looked up to make sure of it:
+The programs that she uses like to phone home. Nyalette turns that off, and the tests write down every name that is looked up to make sure of it:
 
 - **onnxruntime**, which runs these models, reports to Microsoft on Linux: about your processor, your system, and the path of the program, which usually has your login name in it.
 - **Codex** looks for plugins on GitHub and at ChatGPT each time it starts.

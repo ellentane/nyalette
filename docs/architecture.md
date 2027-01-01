@@ -65,7 +65,7 @@ All four run on the processor with onnxruntime. Their versions and checksums are
 
 ## Codex and Claude Code
 
-Nyalette has no sign-in of its own and never sees yours. It starts the program that you have installed, as it is, and talks with it in lines of JSON. The model can only look at the picture and answer. The answer has to fit a schema, and Nyalette checks it again anyway.
+Nyalette has no sign-in of her own and never sees yours. She starts the program that you have installed, as it is, and talks with it in lines of JSON. The model can only look at the picture and answer. The answer has to fit a schema, and Nyalette checks it again anyway.
 
 | | How it runs | What stays out |
 |---|---|---|

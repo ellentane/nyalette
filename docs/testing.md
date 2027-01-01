@@ -15,9 +15,9 @@ They need what the installation needs, and `bubblewrap` and `xorg-server-xvfb`. 
 
 | | Tests | What they are about |
 |---|---|---|
-| `tests/test_krita.py` | 163 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
+| `tests/test_krita.py` | 167 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
 | `tests/test_install.py`, `test_build.py`, `test_try.py` | 49 | Installing, updating, removing and trying it, in an empty home folder |
-| `tests/worker` | 1,029 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
+| `tests/worker` | 1,200 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
 
 ## The long ones
 
@@ -41,7 +41,7 @@ Before 1.0 all 22 were asked live in a real Krita, with `claude-opus-5-6`. 21 we
 
 Half of the results were there within 20 seconds, and the longest took 57. That is for the whole way, from Enter to the preview, and depends mostly on how much the model has to write. A request cost 6 cents on average at API prices.
 
-These requests were used while Nyalette was built, so they show that it holds what it has reached. They are no proof for requests that it has never seen.
+These requests were used while Nyalette was built, so they show that she holds what she has reached. They are no proof for requests that she has never seen.
 
 ## Nobody is told
 
