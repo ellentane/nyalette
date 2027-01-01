@@ -146,7 +146,10 @@ class Area:
         on = np.asarray(image) > 0
         now = self.now[at]
         now[on] += (colour - now[on]) * cover
-        self.wrong[at][on] = np.linalg.norm(self.goal[at][on] - now[on], axis=1)
+        wrong = np.linalg.norm(self.goal[at][on] - now[on], axis=1)
+        if self.anyway:  # once is enough for a first shape: what isn't right yet is for the strokes over it
+            wrong = np.minimum(wrong, self.off[at][on])
+        self.wrong[at][on] = wrong
         b = self.blur
         near = self.window(at[1].start - b, at[0].start - b, at[1].stop + b, at[0].stop + b)
         self.pull[near] = self._pull(near)

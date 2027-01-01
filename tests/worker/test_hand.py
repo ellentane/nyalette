@@ -146,6 +146,18 @@ def test_a_first_shape_is_painted_even_if_nothing_is_wrong():
     assert len(painted(a)) > 10
 
 
+def test_a_first_shape_covers_every_place_and_none_again_and_again():
+    """a beam of light has more colours than one stroke can have, and that is no reason to stay there"""
+    paint = np.full((H, W, 3), BLUE, np.float32)
+    paint[50:80] = np.linspace(BLUE, (255, 230, 170), 30)[:, None]
+    a = area(paint)
+    before = a.now.copy()
+    a.everywhere()
+    strokes = painted(a, most=round(a.missing))
+    assert (a.now != before).any(2).mean() > 0.97
+    assert a.missing == 0 and len(strokes) < 90
+
+
 def test_a_small_light_gets_a_dab():
     paint = np.full((H, W, 3), BLUE, np.float32)
     y, x = np.mgrid[:H, :W]
