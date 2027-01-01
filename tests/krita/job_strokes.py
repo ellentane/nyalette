@@ -20,7 +20,7 @@ def wave(x, y, points=30, step=20.0):
     return np.stack([x + step * i, y + 15.0 * (i % 7), 0.2 + 0.75 * i / points, 12.0 * i], 1)
 
 
-SHAKY = "pencil", "blender"  # Krita draws no line with them twice
+SHAKY = "pencil", "blender", "thick", "wash", "fringe", "sumi", "rough"  # Krita draws no line with them twice
 
 
 def sheet(t, name, brush):

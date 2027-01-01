@@ -19,7 +19,14 @@ BEND = 0.22  # a stroke turns by no more than this, as an angle, on a third of i
 ACROSS = np.array([-0.35, 0.0, 0.35])  # where to look across a stroke, in widths
 
 # how wide Krita's brushes really paint, as parts of their size: strokes that run up and down, and sideways
-WIDE = {"bristles": (0.92, 0.81), "flat": (0.99, 0.36), "air": (0.8, 0.8)}
+WIDE = {
+    "bristles": (0.92, 0.81),
+    "flat": (0.99, 0.36),
+    "air": (0.8, 0.8),
+    "rake": (0.86, 0.86),
+    "wash": (0.6, 0.97),
+    "fringe": (0.9, 0.9),
+}
 # and the pen: for each pressure how wide it is. The other brushes let the paper through when pressed lightly
 PEN = (
     (0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 1),

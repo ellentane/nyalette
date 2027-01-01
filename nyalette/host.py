@@ -23,6 +23,12 @@ BRUSHES = {
     "round": "b) Basic-5 Size Opacity",
     "air": "b) Airbrush Soft",
     "blender": "k) Blender Blur",
+    "thick": "m) RGBA 02 Thickpaint",
+    "rake": "m) RGBA 03 Rake",
+    "wash": "j) Waterpaint Soft Edges",
+    "fringe": "j) Waterpaint Hard Edges",
+    "sumi": "d) Ink-8 Sumi-e",
+    "rough": "d) Ink-7 Brush Rough",
 }
 POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
 AT_ONCE = 4000  # points that are handed over in one go, so that Krita never stands still for long

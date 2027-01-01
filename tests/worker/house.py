@@ -77,6 +77,8 @@ def paint(kind, finish="detailed", what=None, watch=None):
     painter = kind(d, d.add("House"), guide, there, 1)
     painter.rush, said = 4, []
     for stage in painter.paint(finish):
+        for some in krita.drawn:
+            some.setdefault("stage", stage)
         said.append(stage)
         if watch:
             watch(krita, stage)
@@ -84,10 +86,11 @@ def paint(kind, finish="detailed", what=None, watch=None):
 
 
 def looks(krita):
-    """the whole picture, red green blue"""
+    """the whole picture, red green blue, but without the grain of paper that may lie over it"""
     now = np.full((H, W, 3), 255, np.uint8)
     for layer in krita.work.layers:
-        now = on_white(layer.rgba, now)
+        if layer.name != "House, paper":
+            now = on_white(layer.rgba, now)
     return now
 
 

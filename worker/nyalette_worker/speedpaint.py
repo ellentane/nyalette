@@ -9,7 +9,8 @@ brushes go from place to place. Where people look comes later and gets the small
 on in one more place, whiskers and masts are drawn in one go, and the last strokes are the brightest and the
 darkest ones.
 
-So nothing of the guide itself gets into the drawing, only strokes of Krita's brushes.
+So nothing of the guide itself gets into the drawing, only strokes of Krita's brushes. The one thing in any
+style that isn't a stroke is the grain of a watercolour's paper.
 """
 
 import itertools
@@ -55,6 +56,12 @@ INSTEAD = {
     "pencil": "ink",
     "air": "",
     "blender": "",
+    "rake": "thick",
+    "thick": "bristles",
+    "fringe": "wash",
+    "wash": "round",
+    "sumi": "rough",
+    "rough": "ink",
 }
 
 # Sizes of brushes are parts of the side of a square as large as the picture.
@@ -238,6 +245,7 @@ class Painter:
     def __init__(self, drawing, layer, guide, scene, seed=None):
         self.d, self.layer, self.scene = drawing, layer, scene
         self.layers = [layer]  # all that belong to the painting
+        self.sheet = []  # those of them that nobody has painted on
         self.things = [t for t in scene.things if not t.bare]
         self.guide, self.bare, self.thin = Image.fromarray(guide), None, None
         self.chance = np.random.default_rng(int(guide[::16, ::16].sum()) if seed is None else seed)

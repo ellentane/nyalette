@@ -32,6 +32,7 @@ class FakeKrita:
         self.asked, self.marked, self.files = Counter(), None, 0
         self.said, self.drawn = [], []
         self.brushes = ["ink", "pencil", "soft", "marker", "bristles", "flat", "round", "air", "blender"]
+        self.brushes += ["thick", "rake", "wash", "fringe", "sumi", "rough"]
 
     def do(self, order, **details):
         self.asked[order] += 1

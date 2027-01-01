@@ -20,7 +20,21 @@ from scipy import ndimage as ndi
 from .drawing import Rect
 from .hand import PEN, Way, bytes_of, in_order, seen
 from .pixels import on_white
-from .speedpaint import CLOSELY, DETAIL, ERASER, EYES, PLAIN, PLAN, SKETCH, SMALL, TONE, Painter, depth, part
+from .speedpaint import (
+    BETTER,
+    CLOSELY,
+    DETAIL,
+    ERASER,
+    EYES,
+    PLAIN,
+    PLAN,
+    SKETCH,
+    SMALL,
+    TONE,
+    Painter,
+    depth,
+    part,
+)
 from .strands import between, ridges, strands, traced, widths
 
 INK, FLATS = "Inking the lines", "Laying in flat colours"
@@ -66,11 +80,13 @@ def planes(rgb, much):
     return bytes_of(255 * x)
 
 
-def inked(rgb, matters, check=lambda: None):
-    """the dark lines of a picture, each with how wide it is at every point, and where they are. matters: how
-    much people look at each place. check: called all the time, and may raise to end it"""
+def inked(rgb, matters, shortest=SHORT, faint=FAINT, check=lambda: None):
+    """the dark lines of a picture, each with how wide it is at every point, then the same for what is too
+    short, and where the lines are. matters: how much people look at each place. shortest: what is shorter is
+    a stroke of a brush. faint: what is hardly darker than both sides is for a brush, too. check: called all
+    the time, and may raise to end it"""
     (h, w), light = rgb.shape[:2], seen(rgb)[..., 0]
-    k, found, there = math.sqrt(h * w) / SIDE, [], Image.new("1", (w, h))
+    k, found, brief, there = math.sqrt(h * w) / SIDE, [], [], Image.new("1", (w, h))
     much, pen = ridges(light, [k * s for s in THICK]), ImageDraw.Draw(there)
     # both sides of a lock of hair are lines, and not the lock
     much[between(much, max(1, round(CLOSE * k)))] = 0
@@ -81,12 +97,15 @@ def inked(rgb, matters, check=lambda: None):
         x, y = line.round().astype(int).clip(0, (w - 1, h - 1)).T
         short = np.interp(matters[y, x].mean(), (0.5, 0.8), (SHORT, FACE))
         widest = BROAD if np.median(light[y, x]) < BLACK else WIDEST
-        if len(line) < short * k or np.median(wide) > widest * k or np.median(darker) < FAINT:
+        if len(line) < short * k or np.median(wide) > widest * k or np.median(darker) < faint:
+            continue
+        if len(line) < shortest * k:
+            brief.append((line, wide))
             continue
         found.append((line, wide))
         for (a, b), r in zip(itertools.pairwise((line + 0.5).tolist()), wide.tolist(), strict=False):
             pen.line([*a, *b], 1, max(1, round(r)))
-    return found, np.asarray(there)
+    return found, brief, np.asarray(there)
 
 
 def without(rgb, there, sign=1, bare=None):
@@ -150,9 +169,12 @@ def touch(at):
 
 
 class Inker(Painter):
-    """draws the lines of a picture with a pen, on a layer of their own, and sets small lights at the end.
-    guide, scene: as for every Painter. layer: the one for the colours; those for lines and highlights are
-    added when it comes to them"""
+    """draws the lines of a picture with a pen, and sets small lights at the end. guide, scene: as for every
+    Painter. layer: the one for the colours; those for lines and highlights are added when it comes to them"""
+
+    shortest, faint = SHORT, FAINT
+    shines = True  # small lights are set with the pen as well, each with one touch
+    apart = True  # the lines get a layer of their own, and so does what goes over them
 
     def __init__(self, drawing, layer, guide, scene, seed=None):
         super().__init__(drawing, layer, guide, scene, seed)
@@ -161,14 +183,17 @@ class Inker(Painter):
         guide = guide if guide.shape[2] == 3 else on_white(guide, scene.paper)
         self.whole_picture = np.asarray(Image.fromarray(guide).resize(size, Image.Resampling.LANCZOS))
         matters = part(scene.focus, Rect(0, 0, *size), size)
-        self.inks, there = inked(self.whole_picture, matters, drawing.krita.check)
+        how = self.shortest, self.faint, drawing.krita.check
+        self.inks, self.brief, there = inked(self.whole_picture, matters, *how)
         if self.bare is not None:  # a hair on empty paper is a line and nothing else, and no brush goes there
             self.bare |= self.thin & ndi.binary_dilation(there, iterations=2)
             self.deep, self.thin = depth(self.bare), np.zeros_like(self.bare)
         self.coloured = without(self.whole_picture, there, bare=self.bare)
-        self.glints = glints(self.coloured, there if self.bare is None else there | self.bare, matters)
-        self.coloured = without(self.coloured, self.glints > 0, -1)
+        if self.shines:
+            self.glints = glints(self.coloured, there if self.bare is None else there | self.bare, matters)
+            self.coloured = without(self.coloured, self.glints > 0, -1)
         self.colours, self.matters = layer, matters
+        self.lit = None  # the layer for what goes over the lines
 
     def look(self, rect=None, step=1):
         """what is painted by now: below the lines only the colours, and above them everything"""
@@ -184,10 +209,16 @@ class Inker(Painter):
         self.layers.append(self.d.add(f"{self.colours.name}, {name}", "above", self.layers[-1]))
         return self.layers[-1]
 
-    def inking(self, apart=True):
-        """clean lines, first of what the picture is about. Where one gets thinner, the hand presses less.
-        apart: they get a layer of their own"""
-        self.layer, number = self.above("lines") if apart else self.colours, self.scene.number
+    def on_top(self):
+        """the layer for what goes over the lines. If they have none of their own, everything is on one: then
+        whoever moves something in the finished painting takes all of its paint along"""
+        if self.apart and self.lit is None:
+            self.lit = self.above("light")
+        return self.lit or self.colours
+
+    def inking(self):
+        """clean lines, first of what the picture is about. Where one gets thinner, the hand presses less"""
+        self.layer, number = self.above("lines") if self.apart else self.colours, self.scene.number
         k = np.array([number.shape[1], number.shape[0]]) / self.whole_picture.shape[1::-1]
         of = {}
         for line, wide in self.inks:
@@ -203,6 +234,20 @@ class Inker(Painter):
             for some in itertools.batched(strokes, 2 * self.rush, strict=False):
                 yield self.send(INK, "ink", some)
         self.layer = self.colours
+
+    def short(self, does):
+        """short dark strokes with the tip of the brush, but only where there isn't one yet"""
+        now, strokes = seen(self.look(step=self.step)), []
+        want = seen(self.whole_picture)
+        for line, wide in self.brief:
+            points, size, colour = self.pen(line, wide)
+            x, y = line.round().astype(int).clip(0, np.array(now.shape[1::-1]) - 1).T
+            off, left = (np.linalg.norm(want[y, x] - c, axis=1) for c in (now[y, x], seen(bytes_of(colour))))
+            if (off - left).mean() > BETTER:
+                strokes.append((points[:, :2], (points, size, colour)))
+        at = np.zeros(2) if self.hand.at is None else self.hand.at
+        for few in itertools.batched(in_order(strokes, at), 3 * self.rush, strict=False):
+            yield self.send(does, "ink", [how for _, how in few])
 
     def rub_out(self):
         """on empty paper nobody leaves the pencil below the lines"""
@@ -248,7 +293,7 @@ class Inker(Painter):
                 line = np.column_stack([(line + 0.5) * self.step, np.ones(len(line))])
                 found[int(self.matters[y, x].mean() > PLAIN)].append((line, (wide * self.step, colour)))
         if any(found):
-            self.layer = self.above("light")
+            self.layer = self.on_top()
         for some in found:
             at = np.zeros(2) if self.hand.at is None else self.hand.at
             some = in_order([(line[:, :2], (line, *how)) for line, how in some], at)
@@ -259,8 +304,7 @@ class Inker(Painter):
         """a last look at all of it, with its lines. Lines and colours are told apart beforehand, and in
         something as small as an eye or a mouth nothing is left of the colours then. So what people look at
         is painted over wherever it isn't like the picture yet"""
-        if self.layer is self.colours:
-            self.layer = self.above("light")
+        self.layer = self.on_top()
         self.after(self.whole_picture)
         for size in (*(size for size, _ in CLOSELY[-2:]), *EYES):
             yield from self.quickly(TOUCH, SMALL, self.scene.focus > PLAIN, size, 3.5, 5)

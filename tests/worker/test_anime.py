@@ -143,7 +143,7 @@ def test_planes():
 
 def test_colours_go_on_below_the_lines():
     guide, _, drawn = picture()
-    colours = anime.without(guide, anime.inked(guide, np.ones(drawn.shape))[1])
+    colours = anime.without(guide, anime.inked(guide, np.ones(drawn.shape))[2])
     assert np.quantile(seen(colours)[..., 0][drawn], 0.02) > 45
     assert np.abs(colours[395, 480].astype(int) - (236, 214, 190)).max() < 12
     assert np.abs(colours[406, 480].astype(int) - (104, 160, 104)).max() < 12
@@ -157,7 +157,7 @@ def test_a_dark_lock_between_two_lines_keeps_its_colour():
     for x in (180, 189):
         pen.line([(x * K, 30 * K), ((x + 40) * K, 270 * K)], DARK, 2 * K)
     guide = np.asarray(image.resize((400, 300), Image.Resampling.BOX))
-    lines, there = anime.inked(guide, np.zeros((300, 400)))
+    lines, _, there = anime.inked(guide, np.zeros((300, 400)))
     assert len(lines) == 2, "one on each side"
     colours = anime.without(guide, there).astype(int)
     for y in range(60, 240, 20):
