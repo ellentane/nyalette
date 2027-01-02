@@ -37,10 +37,13 @@ BACK, WORDS, DIM, PINK = (27, 25, 31), (244, 238, 246), (128, 120, 134), (226, 1
 STEPS = "Ask", "See", "Keep", "Undo"
 SHARP = 2  # Krita is filmed this much larger, so that it is still sharp when the camera is close
 
+# she paints for minutes. These parts of it are shown, from 0 for the first stroke to 1 for the last
+PARTS = [[0, 0.06], [0.2, 0.25], [0.4, 0.46], [0.62, 0.67], [0.8, 0.85], [0.96, 1]]
+
 # drawing: a file in docs/examples. acts: see krita/job_film.py. A place in time is the name of a mark, and
 # seconds after it. fast: from, to, how many times faster. look: from when on the camera looks where.
-# from, to: what of it is shown. Below it are the four STEPS, with "steps" saying from when on which one is
-# lit, or, with "says", what the panel says at that moment
+# parts: from, to, and which parts of that are shown. from, to: what of all of it is shown. Below it are the
+# four STEPS, with "steps" saying from when on which one is lit, or, with "says", what the panel says then
 FILMS = {
     "remove": {
         "drawing": "lighthouse.ora",
@@ -114,6 +117,27 @@ FILMS = {
             ["Painting the details", 0, "showing", -0.6, 30],
         ],
         "look": [["start", 0, "all"], ["Imagining the picture", 0, "drawing"], ["showing", 0.3, "all"]],
+        "says": True,
+    },
+    "person": {
+        "drawing": "canvas.ora",
+        "screen": "1280x800x10",
+        "acts": [
+            ["wait", 0.6],
+            ["ask", "paint a manul in a really bad mood"],
+            ["wait", 2.5],
+            ["keep"],
+            ["wait", 2.5],
+        ],
+        "from": ["asked", -0.9],
+        "to": ["kept", 1.6],
+        "fast": [
+            ["sign", 0.4, "Sketching", 0, 40],
+            ["Sketching", 0, "Painting", 0, 7],
+            ["Painting", 0, "showing", -0.6, 7],
+        ],
+        "parts": ["Painting", "showing", PARTS],
+        "look": [["start", 0, "all"]],
         "says": True,
     },
 }
@@ -193,7 +217,12 @@ class Cut:
         """for every picture of the result, when it was filmed"""
         t, end = (self.when(*self.film.get(k, [k2, 0])) for k, k2 in (("from", "start"), ("to", "end")))
         fast = [(self.when(a, b), self.when(c, d), n) for a, b, c, d, n in self.film.get("fast", [])]
+        begin, done, parts = self.film.get("parts", ("start", "start", []))
+        begin, done = self.when(begin, 0), self.when(done, 0)
+        parts = [[begin + x * (done - begin) for x in part] for part in parts]
         while t < end:
+            if begin <= t < done and not any(a <= t < b for a, b in parts):
+                t = min((a for a, _ in parts if a > t), default=done)
             yield t
             t += next((n for a, b, n in fast if a <= t < b), 1) / self.rate
 
@@ -253,7 +282,8 @@ class Cut:
             x += w + self.foot * 0.9
         for a, b, c, e, n in self.film.get("fast", []):
             if self.when(a, b) <= t < self.when(c, e):
-                d.text((im.width - self.foot * 0.6, y), f"{n} times faster", DIM, self.font, anchor="rm")
+                how = f"{n} times faster" + ", and parts left out" * (self.film.get("parts", [""])[0] == a)
+                d.text((im.width - self.foot * 0.6, y), how, DIM, self.font, anchor="rm")
         return whole
 
 
