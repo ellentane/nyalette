@@ -77,3 +77,15 @@ Fresh Claude sessions that knew nothing of this compared old and new, sixteen pa
 Nyalette was to have a face. Gemini drew forty suggestions, and all of them were the same pretty girl with cat ears in other clothes. Nobody would have known her again.
 
 More clothes didn't help. What helped was to decide first who she is. A manul is a wild cat from the steppe with a flat head, low ears and a look as if you had just walked in without knocking. So Nyalette is a woman in her thirties who thinks of herself as a great and dignified painter, while the rest of her is a cat. She looks over the edge of a table and is sure that nobody can see her. Her floor is cold, so she stands on her own tail. The tail has been in the paint again, and she says that this was intended. Her face never shows any of it. Her ears do, and that is how you can tell in the panel what is going on.
+
+## Theatre
+
+Version 2.0 painted well, and nobody would have taken it for a person. It never drew a guideline, never turned the canvas, never went near and never took anything back. So these things were added. A program now mirrored the picture four times, circled six things with the lasso and undid 40% of its sketch, because recordings of designers had shown that.
+
+The first person who saw the films turned them down: robotic, and theatrical. Each of these gestures was then switched off in turn, and the painting came out the same to the last pixel. They had no reason, and it showed. All of it was thrown away.
+
+What was missing was not the gestures but what causes them. Nyalette had the finished picture in her head, exactly. Somebody who knows where everything is needs no guideline. So now she gets an idea of the picture that is a little wrong, and a hand that misses. She has no list of things to do. She looks at what is there, something bothers her, and she goes and changes that.
+
+After that, the faults told where to look. She painted details from so far away that her strokes were 3 mm long on a tablet, so she learned to go near. She drew parts of the sketch that were off her own screen, because nothing had told her that she can't see them. And Codex or Claude, who now and then looks along, had said five times that a blue patch wrecks the picture, while she kept filling small holes: she heard it, but it had no consequences. Now what bothers her most comes first.
+
+In the blind tests that came with every change, she was first taken for the person in 1 of 6 clips of painting, and at the end in 5 of 15. For her drawings it is 11 of 15. So she can draw like a person. Painting like one is still ahead of her.

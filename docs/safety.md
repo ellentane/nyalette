@@ -31,6 +31,7 @@ Only when you press Enter, and only this:
 | Who gets it | What |
 |---|---|
 | the model behind your Codex or Claude Code, whichever you have chosen | what you typed, your last five questions with the answers, one picture of the drawing, at most 1,568 pixels on its longer side, the size of the drawing, and a list of its layers: name, kind, group and settings like opacity, locked or hidden, and where on the canvas they have something |
+| the same model, while Nyalette [paints like a person](speedpaint.md) | the reference picture and parts of it enlarged, what the painting is to show, and about seven times what she has painted so far, with her latest remarks. If the painting follows your drawing, the reference shows what that shows. |
 | Gemini, through your Antigravity, or the image model whose address you have set. Only for paintings | a description of the painting, written by the first model. If the painting is to follow your drawing, also a picture of it. |
 
 While Gemini works on a picture, its name stands in the panel. No file, no name of a file and nothing of your other drawings goes along. Each of these programs adds something that it has no switch for:

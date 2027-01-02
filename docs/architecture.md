@@ -82,9 +82,28 @@ The tool knows seven shapes. If your canvas has another one, it is sent in the m
 
 Antigravity retries for minutes when it can't reach its model, and says so only in its log. So Nyalette reads that log, and tells you after a few seconds.
 
+### The artist
+
+`worker/nyalette_worker/artist/` paints realistic pictures as a person does. `speedpaint.py` paints everything else, and also steps in when the artist can't begin. What [a painting like that](speedpaint.md) is made of:
+
+| | |
+|---|---|
+| `study.py`, `lines.py` | what she knows before the first stroke: the parts of the picture and the lines that she would draw of them. The assistant says it, several questions at a time, and SAM finds where exactly things end |
+| `idea.py` | what she takes the picture for: every part with a place, a size, a tilt and a colour, each a little wrong |
+| `painter.py`, `sketch.py` | what she does next, one intention after the other |
+| `judge.py`, `eyes.py` | what she notices, and the assistant who looks along |
+| `habits.py`, `means.py` | how her hand moves, and which brush is for what |
+| `view.py`, `page.py`, `easel.py` | her screen, her layers, and every stroke with its way back |
+
+She has a clock of her own. A stroke takes as long there as a hand would need, and a painting takes her about two hours in it. Real time has nothing to do with that, because Krita draws a stroke in a few milliseconds. Her layers are also kept in the worker's memory, so she can look at the whole picture and take a stroke back without asking Krita for it.
+
+When she looks somewhere else, the worker says so, and the panel moves the canvas (`follow.py`) with the same functions that Krita's own shortcuts use.
+
 ### The film
 
 While it paints, the worker looks at the whole drawing four times a second and keeps small pictures of it in its memory (`film.py`), at most 260. If there are more, every second one goes, so a long painting runs faster and not longer. Apart from the first second, looking may take a twentieth of the time. If it goes wrong, there is no film, but the painting goes on.
+
+The one over her shoulder goes by the artist's clock. It is drawn from her own layers as she has them on her screen, 960 pixels wide, every 0.45 seconds of her time while she sketches and every 6 while she paints. Of the sketch it keeps every picture.
 
 The worker only has the film of the last painting, and that can be in another drawing than the one in front. So every film has a key. The request that it belongs to remembers the key together with the undo step of the painting, and offers the film only as long as that step is in the drawing.
 

@@ -15,9 +15,9 @@ They need what the installation needs, and `bubblewrap` and `xorg-server-xvfb`. 
 
 | | Tests | What they are about |
 |---|---|---|
-| `tests/test_krita.py` | 175 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose |
+| `tests/test_krita.py` | 179 | **In a real Krita.** Asking, stopping, keeping, undoing, painting in between, the preview at every zoom and angle, strokes with pressure, safety copies, private drawings, quitting in the middle of everything, updates of Krita, a crash on purpose, and the canvas that goes along with her until the pen comes near |
 | `tests/test_install.py`, `test_build.py`, `test_try.py` | 49 | Installing, updating, removing and trying it, in an empty home folder |
-| `tests/worker` | 1,208 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
+| `tests/worker` | 1,260 | **The tools.** Every drawing is made by a script with layers, so it is known which pixel belongs to what, also after everything has been merged into one picture |
 
 ## The long ones
 
@@ -32,6 +32,8 @@ uv run python tests/pauses.py               # how long Krita and the pen have to
 **Endurance.** Three hundred random edits in one Krita, with somebody who paints, undoes, zooms and changes layers in between. After each one, the drawing has to be exactly what it should be. The first two versions of the helper passed every short test, and then took Krita down after 71 and after 83 edits. That is why this test exists.
 
 **Pauses.** On an A4 page with 600 dots per inch (4,961 × 7,016 pixels), the pen should never wait longer than a quarter of a second. Krita alone needs up to 0.18 s there when you hide a layer as large as the page or show it again. Small edits keep the pen waiting for 0.21 s at most. Watercolour is the hardest case, because it brings two layers as large as the page: 0.25 s right after Keep, and in one of four runs 0.29 s while Nyalette was still painting. On a day when the same computer held its processor at 2.3 GHz instead of up to 5.4, version 1.0 took up to 0.36 s right after Keep, so on a slow computer the pen can stick there for a moment.
+
+While the canvas goes along with her, it stands still for at most 0.11 s at a time. When the pen comes near, it takes as long until everything is back where you had left it.
 
 ## Does it do what was asked?
 

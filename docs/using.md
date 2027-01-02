@@ -68,7 +68,9 @@ What helps:
 
 ## Paintings
 
-A painting takes two to three minutes, and you can watch it come about. It gets a layer of its own. Anime and ink put their lines on a second one. Their last touches get one too, in anime together with the small highlights, so that you can change them by themselves. A watercolour has one with the grain of its paper. If it is to replace something that you have drawn, that layer is hidden and not deleted.
+You can watch a painting come about. A realistic one takes about six minutes, because Nyalette [paints it like a person](speedpaint.md): guidelines first, near for small things, and what goes wrong is taken back. The other styles take two to three minutes. If you don't want to wait for a realistic one either, choose **Paint → Quickly** in [the menu](#the-menu).
+
+A painting gets a layer of its own. Anime and ink put their lines on a second one. Their last touches get one too, in anime together with the small highlights, so that you can change them by themselves. A watercolour has one with the grain of its paper. If it is to replace something that you have drawn, that layer is hidden and not deleted.
 
 Say how it should look, like *as an anime picture* or *in thick oil paint*. If you don't, it gets realistic. [Five ways to paint](styles.md) shows them all. And if you want to see Nyalette herself, ask her for a self-portrait.
 
@@ -81,9 +83,20 @@ Nyalette paints after a reference picture, and somebody has to make that first. 
 
 [What leaves your computer](safety.md#what-leaves-your-computer) tells what they get.
 
+### The canvas goes along
+
+While she paints like a person, your canvas shows what she looks at: near for an eye, back for the whole, turned for a long line, mirrored to find what is crooked.
+
+It is only lent to her. As soon as your pen comes near the tablet or you press something, it is yours again and lies as you had left it. If you scroll or zoom, it stays where that takes you. She doesn't get it back for this painting. **Canvas follows Nyalette** in the menu switches this off.
+
 ### Save the film
 
-When you have kept a painting, **Save the film** makes a file that shows how it was painted, in 24 seconds at most. It is a moving picture (`.webp`), which browsers and most chats play by themselves. If [ffmpeg](https://ffmpeg.org/) is installed, you can also have a video (`.mp4`).
+When you have kept a painting, **Save the film** makes a file that shows how it was painted. If she has painted it like a person, you can choose between two of them:
+
+- **All of the painting** shows the whole picture, in 24 seconds at most.
+- **Over her shoulder** shows what she saw, with every zoom, every turn and what she took back, in about a minute.
+
+It is a moving picture (`.webp`), which browsers and most chats play by themselves. If [ffmpeg](https://ffmpeg.org/) is installed, you can also have a video (`.mp4`).
 
 Until you ask for the file, the film only exists in memory, and only that of your last painting. What you have changed about the painting before you kept it is in the film, too. It is gone after the next painting, or when you close the drawing.
 
@@ -102,6 +115,9 @@ It is behind the three dots beside the field.
 - **Delete the log.** It has your questions and Nyalette's answers as text, never a picture. It stays on your computer.
 - **Think with.** Codex or Claude, see below.
 - **Reference pictures from.** Gemini or another image model, see [Paintings](#paintings).
+- **Paint.** Like a person or quickly, see [Paintings](#paintings). Only realistic ones know the difference.
+- **Canvas follows Nyalette.** See [The canvas goes along](#the-canvas-goes-along).
+- **Show Nyalette.** See [Nyalette herself](#nyalette-herself).
 
 ## Codex or Claude
 
@@ -109,7 +125,7 @@ Nyalette thinks with a program that you have installed and signed in to, [Codex]
 
 If the one that you have chosen can't answer, because its quota is used up for example, the panel says so and has a button for the other: **Ask Claude instead**. It puts the same question again, and the next ones as well.
 
-What you ask counts towards your plan there, or is charged to your key. Claude Code also works with an API key, in the variable `ANTHROPIC_API_KEY`. You sign in there and never in Nyalette, and the terms of OpenAI or Anthropic apply as with everything else that you do in these programs. The same goes for Gemini and the terms of Google.
+What you ask counts towards your plan there, or is charged to your key. A painting [like a person's](speedpaint.md) takes about as much of it as ten other requests, because the model also says what is in the picture, which lines it would draw, and now and then what is still wrong. Claude Code also works with an API key, in the variable `ANTHROPIC_API_KEY`. You sign in there and never in Nyalette, and the terms of OpenAI or Anthropic apply as with everything else that you do in these programs. The same goes for Gemini and the terms of Google.
 
 ## Settings
 
@@ -134,6 +150,8 @@ They are in `~/.local/share/nyalette/settings.json`. You can make that file your
 | `effort` | how long the model thinks: `low`, `medium` or `high`. It was tested with `medium`. |
 | `pictures_from` | who makes the reference pictures for paintings: `gemini` or `address`. The menu writes it here. |
 | `pictures`, `pictures_key` | the address and the key of another image model |
+| `paints` | `carefully`, which is like a person, or `quickly`. The menu writes it here. |
+| `follows` | `yes` or `no`: the canvas goes along while she paints like a person. The menu writes it here. |
 | `her` | `shown` or `hidden`: Nyalette in the panel. The menu writes it here. |
 
 ## Updates

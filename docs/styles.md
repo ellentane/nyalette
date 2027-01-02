@@ -20,7 +20,7 @@ One Ctrl+Z takes back a painting in any of them, with all its layers.
 
 ## Realistic
 
-[How a painting comes about](speedpaint.md) tells this one in full.
+This is the only style in which Nyalette [paints like a person](speedpaint.md), with guidelines, a view that moves, and strokes that she takes back. The others follow a fixed order, each its own.
 
 ## Anime
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0 (2027-01-02)
+
+- **She paints like a person.** In realistic paintings Nyalette used to know from the first stroke where everything belongs. Now she has an idea of the picture that is a bit wrong, and a hand that isn't exact. So she starts with guidelines, goes near for small things, turns the canvas for a long line, looks at what came out, and takes back what made it worse. About six times she leans back, and Codex or Claude says what is still wrong. [How a painting comes about](docs/speedpaint.md) tells how, and how often she was taken for a person.
+- **Your canvas goes along.** You see what she looks at while she paints. As soon as your pen comes near, it is yours again and lies as you had left it. A switch in the menu turns that off.
+- **A film over her shoulder.** **Save the film** now also offers what she saw, with every zoom and every undo.
+- **What that costs.** A realistic painting takes about six minutes instead of two to three, and about as much of your quota as ten other requests. **Paint → Quickly** in the menu brings back the way of 2.0. Anime, oil, watercolour and ink are still painted that way.
+- **20 more of Krita's brushes,** for fur, snow, rock, foliage and water.
+- **The website** lets you watch her at work, on her own screen.
+
 ## 2.0.0 (2027-01-01)
 
 - **A new name.** Kriter is called Nyalette now, from *nya* and *palette*. If you have Kriter installed, `git pull` and `python3 install.py` are all it takes: Nyalette takes its place and brings your settings, private drawings, safety copies, log and models along. What you have kept from trials with `try.py` stays in `~/.cache/kriter/try`.

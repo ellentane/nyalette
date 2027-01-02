@@ -1,61 +1,63 @@
 # How a painting comes about
 
 <p align="center">
-  <img src="assets/stages.webp" alt="Eight moments of one painting: the toned canvas, a loose sketch of a boat in front of a wave, large flat shapes for sky, wave and boat, then more and more light, spray and ropes, and at last the finished picture." width="100%">
+  <img src="assets/over-her-shoulder.webp" alt="Nyalette sits with her back to you in front of a large screen and paints a wild cat in the snow: guidelines, a pencil drawing, then paint. She goes near for the face, moves along, and takes strokes back." width="100%">
 </p>
-<p align="center"><sub>One painting at eight moments, from the toned canvas to the last accents.</sub></p>
+<p align="center"><sub>The screen, the strokes and what she says are from the recording of one painting: 5,546 strokes, and 330 of them she took back. Her pauses are cut short, and the drawing runs slower than the paint.</sub></p>
 
-The first version of this went over the whole picture again and again, with a smaller brush each time. The result was fine, but the video looked like a photo that loads. Nobody paints like that.
+The first version went over the whole picture again and again, with a smaller brush each time, and the video looked like a photo that loads. The second one worked in the order that painters work in, but it knew from the first stroke exactly where everything belongs. So it never looked twice, never missed, and had nothing to take back.
 
-So before the second version, there was a lot of watching: about a hundred pages and videos in which painters explain how they work, some thirty studies, and eight recordings that were measured step by step.
+Now Nyalette paints realistic pictures as a person does who works from a reference. She sees the picture that she paints after, but what she puts on the canvas is her own idea of it, and that is always a bit wrong. Her hand isn't exact either. Everything else follows from that: she needs guidelines, has to go near to see something small, looks at what came out, and puts right what bothers her.
 
-## What people do, and Nyalette does now
+**None of it is put on.** In a trial before this, she mirrored the picture four times and circled six things in every painting, at fixed moments. When that was switched off, the painting came out the same to the last pixel, so it was theatre and went into the bin.
 
-1. **Get rid of the white.** [James Gurney](https://www.internationalartist.com/issues/166/The-Blast-Rule), [Amir Zand](https://web.archive.org/web/20191209053827/https://3dtotal.com/tutorials/t/speed-painting-a-cyberpunk-city-amir-zand-photoshop-2d) and many others begin with a stain or a fill. Nyalette tones the canvas with about twenty very large strokes, in the picture's own colours and a warm grey. She never begins darker than a middle tone: in all eight recordings the first layer was about as light as the finished picture or lighter.
-2. **Sketch loosely**, only to see what goes where. The sketch disappears later.
-3. **Block in big shapes, from far to near.** The sky goes right through behind the tree, and the tree is painted over it. In [294 recorded acrylic paintings](https://arxiv.org/abs/2409.20556) that is the usual order.
-4. **Stay in one place.** People work on one or two areas at a time, and the next stroke begins close to the last one and runs in the same direction.
-5. **Hold the contrast back.** The strongest lights and darks come last. Until then all colours are at about 60% of their strength.
-6. **Most detail where people look.** [David Revoy](https://www.davidrevoy.com/article829/krita-speedpainting-timelapse-the-run) about one of these paintings: "only a small part of the artwork was detailed: the characters". Nyalette works out the whole picture, because a sky or a street that stays a blob looks unfinished. But only the subject gets the finer brushes, and only eyes and the like the finest.
-7. **Use brushes that feel too big**, and only a few of them. Nyalette has eight. One of them carries no paint and only blends, for skies, water and skin.
-8. **Accents at the end:** the brightest and the darkest spots, whiskers, a glint in the eye.
+## What she does
 
-## The guide
+1. **Guidelines.** The flow of the body, a cross on the face, eye level, and the lines of a street that run to one point. What has a guideline is placed with less than half the error of what has none.
+2. **Loose shapes,** to see where everything goes. She measures each thing from what is there already, by eye. If the head came out too big, the body sits too low, until she notices.
+3. **The drawing.** Lines are drawn in one sweep, and short ones side by side for fur. When a long line runs badly across her wrist, she [turns the canvas](https://tips.clip-studio.com/en-us/articles/1599) first.
+4. **Big shapes,** from far to near, with a brush that feels too big, in a tone that holds the contrast back. The sky goes right through behind the tree.
+5. **Light and shadow, then form, then details,** and every part only as far as it deserves. Eyes, hands and faces get the finest brushes. The rest stays loose, and you can see the strokes.
+6. **Until nothing calls for more.** There is no fixed number of strokes. At the end she rubs out pencil lines that still show.
 
-Nyalette doesn't compose. Gemini or [another image model](using.md#paintings) makes a picture from your description first, and Nyalette paints after it, the way a painter works from a reference. Three small models look at that picture and tell what is in it, how far away everything is, and what it is about. That is how Nyalette knows what lies behind what, and where the detail belongs.
+## What makes her do it
 
-**Nothing of the guide gets into your drawing.** All that arrives there are strokes of Krita's own brushes, 8,000 to 27,000 of them in twelve test pictures, and each took one and a quarter to just over two and a half minutes. If the guide is dull, the painting is dull.
+- **She goes near when something is small.** A stroke of 14 pixels on a screen is 3 mm on a tablet, and nobody draws that. So she zooms in until it is a few centimetres, works there, and goes back.
+- **She looks at every attempt.** After 4 to 28 strokes she compares the place with how it was. If it isn't better, all of them go.
+- **She often notices late.** A stroke that went wrong only strikes her some strokes later, and then she has to undo back to it, like everybody with Ctrl+Z.
+- **She mirrors the picture to see it afresh.** The longer she looks at one place, the less she notices there. After mirroring she sees what is crooked and puts that right.
+- **She leans back, and somebody looks along.** About six times, Codex or Claude gets the reference and her canvas and says what bothers it most, like "chest is dead, where's that warm cream ruff?". That is what you read in the panel, and what she works on next. It doesn't paint.
+- **The brush fits the material:** hair for fur, soft and crumbly ones for snow, glazes for hills in the distance, flat strokes for water. She has 35 of Krita's own brushes and takes ten to fifteen for a picture.
 
-That goes wrong now and then. In 33 of 39 test pictures the detail went to the subject. In the other six the subject was small, and something beside it got the care.
+## The reference
+
+Nyalette doesn't compose. Gemini or [another image model](using.md#paintings) makes a picture from your description first, and she paints after that, the way a painter works from a photo. Codex or Claude names what is in it and says which lines it would draw, and small models on your computer find out where exactly each thing ends.
+
+**Nothing of the reference gets into your drawing.** All that arrives there are strokes of Krita's own brushes. If the reference is dull, the painting is dull.
 
 If you ask for your own drawing to look real, the image model gets a picture of it, and the painting follows your outlines. Paper that you left empty stays empty.
 
-A single thing with nothing around it gets a clean outline. Whatever is thin on it, like legs, whiskers and strings, is drawn with a pen, each line in one go.
-
 ## Does it look human?
 
-Three measures tell people from machines: how often a stroke leads away from the finished picture, how often a place is painted over, and how differently in time the places are finished. Twelve test pictures, painted by version 1.1 and by this one, next to eight recordings of people:
+Fresh Claude sessions saw two clips side by side, one by a painter and one by Nyalette, and said which is the person. The clips come from 15 recordings of ten painters. In the table, 50% means that they could only guess:
 
-| | People | Version 1.1 | Now |
-|---|---|---|---|
-| steps that lead away from the finished picture | 2.9–8.8% | 0.8–3.8% | 0–3.8% |
-| pictures within the range of people | | 3 of 12 | **1 of 12** |
-| times that a place is changed | 3–7 | 2–4 | 2–4 |
-| pictures within the range of people | | 11 of 12 | 10 of 12 |
-| half of the places are finished after | 28–99% of the time | 8–50% | 23–50% |
-| pictures within the range of people | | 8 of 12 | 10 of 12 |
+| | Taken for the person | Told apart |
+|---|---|---|
+| While she draws, three pictures | 6 of 9 | 91% |
+| While she paints, three pictures | 3 of 9 | 91% |
+| A cat after that, while she draws | 5 of 6 | 69% |
+| The same cat, while she paints | 2 of 6 | 94% |
 
-In how she moves over the canvas and in when things get finished, Nyalette is within the range of people almost every time. What gives her away is the first line. People find their picture on the way, try something and cover it again. Nyalette knows from the first stroke where she is going, and since she paints more detail, she takes even fewer detours than before.
+So her drawing can pass for a person's, and her painting usually doesn't yet. What gives her away are dabs whose colours look picked from a photo, and places that stay unfinished for a while. No painter was taken for a program.
 
-One thing is left out on purpose. People make mistakes in view of the camera, move an arm and paint it again. Nyalette could pretend to do that, but she doesn't.
+Measured against those painters, she moves her view as often as they do and rests as long. On the screen you see her take paint back less often than most of them, 0.2 to 0.6 times a minute instead of 0.4 to 5.9.
 
-## Four of them
+## Quickly
 
-<p align="center">
-  <img src="assets/painting-cat.webp" alt="A ginger cat on a windowsill between a warm lamp and a blue evening street" width="49%">
-  <img src="assets/painting-lighthouse.webp" alt="A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea." width="49%">
-  <img src="assets/painting-forest.webp" alt="A tiny house with a lit window between the roots of a huge mossy oak, and a deer that drinks from a brook in front of it" width="49%">
-  <img src="assets/painting-girl.webp" alt="A girl with a pearl earring and a blue headscarf, looking over her shoulder" width="49%">
-</p>
+The menu has **Paint → Quickly** for when you don't want to wait. Then she knows where everything belongs and goes straight for it, as she did in 2.0: a toned canvas, a loose sketch, and shapes from far to near that get finer and finer, in two to three minutes. That looks smoother and more like a photo. Anime, oil, watercolour and ink are always painted that way, [each in its own order](styles.md).
 
-The girl was painted after [Vermeer](https://commons.wikimedia.org/wiki/File:1665_Girl_with_a_Pearl_Earring.jpg), whose picture is in the public domain. The guides of the other three came from image models, as they do when you ask, those of the lighthouse and the forest from Gemini.
+It is also what happens when Codex or Claude can't answer while she prepares.
+
+## Save the film
+
+When you have kept a painting, you can save how it was made, as you see it at the top of this page or as a film of the whole picture. [Using Nyalette](using.md#save-the-film) tells how.
