@@ -30,6 +30,14 @@ This is the only style in which Nyalette [paints like a person](speedpaint.md), 
 
 Sketch, lines, flat colours, shadows, soft light, details, highlights, and then a last look at the whole picture. That is [the order that illustrators work in](https://gamedev.net/tutorials/visual-arts/stages-of-drawing-illustration-in-anime-style-r5906), and [their guides](https://tips.clip-studio.com/en-us/articles/1507) also keep the lines on a layer of their own.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="assets/herself-still.webp">
+    <img src="assets/herself.webp" alt="Somebody types “paint a self-portrait” into a panel in Krita. Nyalette sketches herself in blue, draws the lines in ink, and lays colours, shadows and light below them, until she looks over the edge of the picture with flat ears. Then somebody presses Keep." width="100%">
+  </picture>
+</p>
+<p align="center"><sub>“paint a self-portrait”. Krita, the panel and every stroke are real. What she says is shortened from an answer that Claude gave earlier, and Gemini had made the reference picture beforehand.</sub></p>
+
 Nyalette follows every outline of the reference picture with a pen, each in one go, and presses harder where the line is thicker. When the lines are done, the sketch is rubbed out. The colours go onto the layer below the lines, first flat, then with shadows that have [hard edges](https://www.clipstudio.net/how-to-draw/archives/162911). So you can recolour the hair without touching a line, or hide the colours and keep the line art.
 
 In an eye, the lines lie so close together that hardly any colour is left between them. That is what the last look is for: where something small isn't right yet, Nyalette paints over the lines, on the layer with the highlights.

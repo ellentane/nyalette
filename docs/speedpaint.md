@@ -26,7 +26,7 @@ Now Nyalette paints realistic pictures as a person does who works from a referen
 - **She looks at every attempt.** After 4 to 28 strokes she compares the place with how it was. If it isn't better, all of them go.
 - **She often notices late.** A stroke that went wrong only strikes her some strokes later, and then she has to undo back to it, like everybody with Ctrl+Z.
 - **She mirrors the picture to see it afresh.** The longer she looks at one place, the less she notices there. After mirroring she sees what is crooked and puts that right.
-- **She leans back, and somebody looks along.** About six times, Codex or Claude gets the reference and her canvas and says what bothers it most, like "chest is dead, where's that warm cream ruff?". That is what you read in the panel, and what she works on next. It doesn't paint.
+- **She leans back, and somebody looks along.** About seven times, Codex or Claude gets the reference and her canvas and says what bothers it most, like "chest is dead, where's that warm cream ruff?". That is what you read in the panel, and what she works on next. It doesn't paint.
 - **The brush fits the material:** hair for fur, soft and crumbly ones for snow, glazes for hills in the distance, flat strokes for water. She has 35 of Krita's own brushes and takes ten to fifteen for a picture.
 
 ## The reference
@@ -39,16 +39,16 @@ If you ask for your own drawing to look real, the image model gets a picture of 
 
 ## Does it look human?
 
-Fresh Claude sessions saw two clips side by side, one by a painter and one by Nyalette, and said which is the person. The clips come from 15 recordings of ten painters. In the table, 50% means that they could only guess:
+Fresh Claude sessions each saw a clip by a painter and one by Nyalette. They said of both whether a person or a program had made it, and how sure they were. Both could be called a person. The clips come from 15 recordings of ten painters. "Told apart" says how often a clip of hers looked more like a program to them than one by a painter, and 50% would mean that they could only guess:
 
-| | Taken for the person | Told apart |
+| | Taken for a person | Told apart |
 |---|---|---|
 | While she draws, three pictures | 6 of 9 | 91% |
 | While she paints, three pictures | 3 of 9 | 91% |
 | A cat after that, while she draws | 5 of 6 | 69% |
 | The same cat, while she paints | 2 of 6 | 94% |
 
-So her drawing can pass for a person's, and her painting usually doesn't yet. What gives her away are dabs whose colours look picked from a photo, and places that stay unfinished for a while. No painter was taken for a program.
+So her drawing often passes for a person's, though the judges were surer about real ones, and her painting usually doesn't pass yet. What gives her away are dabs whose colours look picked from a photo, and places that stay unfinished for a while. No painter was taken for a program.
 
 Measured against those painters, she moves her view as often as they do and rests as long. On the screen you see her take paint back less often than most of them, 0.2 to 0.6 times a minute instead of 0.4 to 5.9.
 

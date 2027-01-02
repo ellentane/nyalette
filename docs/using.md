@@ -68,7 +68,7 @@ What helps:
 
 ## Paintings
 
-You can watch a painting come about. A realistic one takes about six minutes, because Nyalette [paints it like a person](speedpaint.md): guidelines first, near for small things, and what goes wrong is taken back. The other styles take two to three minutes. If you don't want to wait for a realistic one either, choose **Paint → Quickly** in [the menu](#the-menu).
+You can watch a painting come about. A realistic one takes about eight minutes, because Nyalette [paints it like a person](speedpaint.md): guidelines first, near for small things, and what goes wrong is taken back. The other styles take two to three minutes. If you don't want to wait for a realistic one either, choose **Paint → Quickly** in [the menu](#the-menu).
 
 A painting gets a layer of its own. Anime and ink put their lines on a second one. Their last touches get one too, in anime together with the small highlights, so that you can change them by themselves. A watercolour has one with the grain of its paper. If it is to replace something that you have drawn, that layer is hidden and not deleted.
 

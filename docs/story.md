@@ -88,4 +88,4 @@ What was missing was not the gestures but what causes them. Nyalette had the fin
 
 After that, the faults told where to look. She painted details from so far away that her strokes were 3 mm long on a tablet, so she learned to go near. She drew parts of the sketch that were off her own screen, because nothing had told her that she can't see them. And Codex or Claude, who now and then looks along, had said five times that a blue patch wrecks the picture, while she kept filling small holes: she heard it, but it had no consequences. Now what bothers her most comes first.
 
-In the blind tests that came with every change, she was first taken for the person in 1 of 6 clips of painting, and at the end in 5 of 15. For her drawings it is 11 of 15. So she can draw like a person. Painting like one is still ahead of her.
+In the blind tests that came with every change, she was first taken for a person in 1 of 6 clips of painting, and at the end in 5 of 15. For her drawings it is 11 of 15. The judges were still surer about the real painters. So her drawing often passes, and painting like a person is still ahead of her.

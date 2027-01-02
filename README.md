@@ -6,8 +6,8 @@
 </h1>
 
 <p align="center">
-  <b>She paints in your Krita, and she changes only what you ask for.</b><br>
-  <a href="https://ellentane.github.io/nyalette/">Drag through her paintings, stroke by stroke</a>
+  <b>She paints in your Krita, the way a person paints.</b><br>
+  <a href="https://ellentane.github.io/nyalette/">Look over her shoulder, stroke by stroke</a>
 </p>
 
 <p align="center">
@@ -18,14 +18,55 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/herself-still.webp">
-    <img src="docs/assets/herself.webp" alt="Somebody types “paint a self-portrait” into a panel in Krita. Nyalette sketches herself in blue, draws the lines in ink, and lays colours, shadows and light below them, until she looks over the edge of the picture with flat ears. Then somebody presses Keep." width="100%">
-  </picture>
+  <a href="https://ellentane.github.io/nyalette/"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/over-her-shoulder-still.webp">
+    <img src="docs/assets/over-her-shoulder.webp" alt="Nyalette sits with her back to you in front of a large screen and paints a grumpy wild cat in the snow. She begins with a line for its body, draws it in pencil, lays in large shapes, and goes near for the eyes. Now and then she mutters, like “chest is dead, where's that warm cream ruff?”. The tip of her tail has the colour that she is painting with." width="100%">
+  </picture></a>
 </p>
-<p align="center"><sub>“paint a self-portrait”. Krita, the panel and every stroke are real. What she says is shortened from an answer that Claude gave earlier, and Gemini had made the reference picture beforehand.</sub></p>
+<p align="center"><sub>Every stroke, every zoom and every word is from the recording of one painting in Krita. Only her pauses are cut short, and the sketch runs slower than the rest.</sub></p>
 
 Nyalette is a drawing partner that lives in [Krita](https://krita.org). Type what you would like to have painted or changed, in your own words, and go on drawing. She works on a hidden copy, with your layers and Krita's own brushes, and lays the exact result over your canvas. You keep it, say what should be different, or throw it away.
+
+## She paints like a person
+
+Gemini or another image model makes a picture first, and Nyalette paints after it, the way a painter works from a reference. But what she paints is her own idea of that picture, and it is always a bit wrong. Her hand isn't exact either. So she has to do what everybody does:
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/she-guides-still.webp"><img src="docs/assets/she-guides.webp" alt="A curved line for the whole body of a cat, then crossing lines for its head, and around them, in thin pencil, the cat." width="100%"></picture><br>
+      <sub><b>She begins with guidelines.</b> What has one is placed with less than half the error of what has none.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/she-undoes-still.webp"><img src="docs/assets/she-undoes.webp" alt="A pencil drawing of a street. She draws four shop signs, takes all of them back, draws them again with a lighter hand, and rubs out what is left." width="100%"></picture><br>
+      <sub><b>She takes it back.</b> Often only after some more strokes, when it strikes her, and then those have to go as well.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/she-mirrors-still.webp"><img src="docs/assets/she-mirrors.webp" alt="The painted cat flips to its mirror image. She darkens one cheek, and flips it back." width="100%"></picture><br>
+      <sub><b>She mirrors it.</b> After a while nobody sees any more that a face is crooked. In the mirror it shows.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/she-nears-still.webp"><img src="docs/assets/she-nears.webp" alt="From the whole cat the view jumps close to one eye. She paints the rim and the pupil." width="100%"></picture><br>
+      <sub><b>She goes near,</b> because nobody can paint an eye from across the room.</sub>
+    </td>
+  </tr>
+</table>
+
+Your canvas goes along while she does all that, until your pen comes near. Then it is yours again and lies as you had left it.
+
+AI judges saw clips of her and of real painters. They took her for a person in 11 of 15 cases while she drew, and in 5 of 15 while she painted. About the real painters they were never wrong and mostly surer. Your eye counts for more than theirs. [How a painting comes about](docs/speedpaint.md) tells what she learned from people, what gives her away, and how to get a painting in three minutes if you don't care about any of this.
+
+## In your own Krita
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/in-krita-still.webp">
+    <img src="docs/assets/in-krita.webp" alt="Somebody types “paint a manul in a really bad mood” into a panel in Krita. Nyalette draws guidelines and then the cat on the empty page, lays in big shapes, and the canvas moves near for the fur and the tail and back again. At the end the whole cat is there, and somebody presses Keep." width="100%">
+  </picture>
+</p>
+<p align="center"><sub>“paint a manul in a really bad mood”. Krita, the panel, every stroke and every look of hers are real. The answer to the request, the reference picture and her study of it had been prepared.</sub></p>
 
 ## Five ways to paint
 
@@ -37,11 +78,11 @@ Nyalette is a drawing partner that lives in [Krita](https://krita.org). Type wha
 Each style has its own order of work and its own brushes: washes from light to dark, thick paint on top of thin, lines before colour. [Five ways to paint](docs/styles.md) shows how they come about, and how they did against each other.
 
 <p align="center">
-  <a href="https://ellentane.github.io/nyalette/"><img src="docs/assets/wall.webp" alt="Ten paintings on a wall: a red dragon above a snowy valley, a sunken galleon with a diver and a turtle, a yellow train at a seaside station, three horses in the surf, a snowy volcano behind cherry blossoms, an old fisherman with a pipe, a noodle stall in the rain, a lobster with a glass of wine, an ink dragon in storm clouds, and a whale below northern lights." width="100%"></a>
+  <a href="https://ellentane.github.io/nyalette/"><img src="docs/assets/wall.webp" alt="Ten paintings on a wall: a red dragon above a snowy valley, a small boat in front of a large wave, a yellow train at a seaside station, three horses in the surf, a snowy volcano behind cherry blossoms, an old fisherman with a pipe, a noodle stall in the rain, a lobster with a glass of wine, an ink dragon in storm clouds, and a volcano that erupts at night above a sailing ship." width="100%"></a>
 </p>
-<p align="center"><sub>Ten of the more than 50 paintings on <a href="https://ellentane.github.io/nyalette/">the website</a>, where you can play each of them back from the blank canvas and hold a magnifying glass over the brushwork. The picture to paint after came from Gemini for the red dragon, from Anima for the train and the noodle stall, and from Z-Image Turbo for the others.</sub></p>
+<p align="center"><sub>Ten of the more than 50 paintings on <a href="https://ellentane.github.io/nyalette/">the website</a>, where you can play each of them back from the blank canvas and hold a magnifying glass over the brushwork. The picture to paint after came from Gemini for the red dragon and the boat, from Anima for the train and the noodle stall, and from Z-Image Turbo for the others.</sub></p>
 
-Gemini or another image model makes a picture first, and Nyalette paints after it, the way a painter works from a reference. Nothing of it is ever pasted in. [How a painting comes about](docs/speedpaint.md) tells what she learned from watching people.
+Nothing of the picture that she paints after is ever pasted in. All that arrives in your drawing are strokes of Krita's own brushes.
 
 ## She paints your doodles
 
@@ -111,7 +152,7 @@ No image model makes your drawing again. If you ask for a blue balloon, the pain
 | | |
 |---:|:---|
 | **0** | pixels change outside of what you asked for. She checks that before she shows you anything |
-| **1&nbsp;×&nbsp;Ctrl+Z** | takes back all of an edit, even a painting with 47,469 strokes |
+| **1&nbsp;×&nbsp;Ctrl+Z** | takes back all of an edit, even a whole painting |
 | **600** | random edits in a row, with somebody painting in between, left no wrong pixel |
 
 You see every change over your canvas before it is in your drawing, and a safety copy is made first. Where you have gone on painting in the meantime, your strokes stay. If you mark a drawing as private, nothing of it leaves your computer. [How your drawing stays safe](docs/safety.md) goes through crashes, undo and what is sent where, and [Testing](docs/testing.md) tells how each number was measured.
@@ -122,7 +163,7 @@ You need:
 
 - Arch Linux or CachyOS, with Krita 6.0.5 from their packages
 - `sudo pacman -S --needed cmake gcc git uv`
-- [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Nyalette thinks with it. With Claude Opus 5.6 a request costs about 6 to 8 cents at API prices; if you have a plan, it counts towards your quota there.
+- [Codex](https://github.com/openai/codex) or [Claude Code](https://code.claude.com/docs/en/quickstart), installed and signed in. Nyalette thinks with it. With Claude Opus 5.6 a request costs about 6 to 8 cents at API prices, and a painting like a person's about 80; if you have a plan, it counts towards your quota there.
 - for paintings also Google's [Antigravity CLI](https://antigravity.google/docs/getting-started?tab=cli), signed in. Gemini makes the reference pictures through it.
 - about 1 GB of disk. No graphics card is needed.
 
@@ -158,7 +199,7 @@ flowchart LR
     worker <-->|"for a painting:<br/>what it should show"| gemini["Gemini, through<br/>Antigravity"]
 ```
 
-The model behind Codex or Claude Code sees your words, a list of your layers and one picture. It answers with a short plan, like *remove the boat in this box, with the reflection below it*. It never touches a pixel. The worker, a program of its own outside Krita, works out which pixels are meant and changes them on the hidden copy. The helper is a small C++ library in Krita. It draws the preview into the canvas and hands the finished edit over in one step.
+The model behind Codex or Claude Code sees your words, a list of your layers and one picture. It answers with a short plan, like *remove the boat in this box, with the reflection below it*. It never touches a pixel. Only while Nyalette paints like a person is it asked again: about seven times it gets the picture that she follows and what she has so far, and says what bothers it. The worker, a program of its own outside Krita, works out which pixels are meant and changes them on the hidden copy. The helper is a small C++ library in Krita. It draws the preview into the canvas and hands the finished edit over in one step.
 
 [Architecture](docs/architecture.md) follows a request through all of this.
 
@@ -166,7 +207,8 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 
 - **Arch Linux and CachyOS only.** The helper is built for exactly your Krita. The AppImage and the Flatpak don't work yet, and other systems haven't been tried.
 - **8-bit RGB and paint layers only.** Nyalette says so when a drawing has other colours. It leaves vector and file layers alone.
-- **She plans without a second look.** The model sees your drawing once, before the change. Nyalette measures the result, but nobody judges whether it is pretty. That is up to you.
+- **She plans without a second look,** except in realistic paintings. The model sees your drawing once, before the change. Nyalette measures the result, but nobody judges whether it is pretty. That is up to you.
+- **Only realistic pictures are painted like a person.** The other four styles know from the first stroke where everything belongs.
 - **Large holes are filled softly.** What was behind a big thing in a painting comes back without brushwork.
 - **Shadows stay behind when a thing is moved.** They only go along when it is removed. If a shadow or a beam of light from somewhere else falls on a part of the thing, it gets a gap there.
 - **Fur, single hairs and busy patterns** like brick walls can leave a few pixels behind.
@@ -177,11 +219,11 @@ The model behind Codex or Claude Code sees your words, a list of your layers and
 | | |
 |---|---|
 | [Using Nyalette](docs/using.md) | what you can ask for, every button, settings, updates, and what the messages mean |
-| [How a painting comes about](docs/speedpaint.md) | the stages of a speedpaint, and what was learned from people who paint them |
+| [How a painting comes about](docs/speedpaint.md) | how she paints like a person, why, and how often she is taken for one |
 | [Five ways to paint](docs/styles.md) | realistic, anime, oil, watercolour and ink: how each is painted, and how good it is |
 | [How your drawing stays safe](docs/safety.md) | copies, undo, crashes, and exactly what leaves your computer |
 | [Architecture](docs/architecture.md) | panel, helper, worker and models, and the way of a request through them |
-| [Testing](docs/testing.md) | throwaway Kritas, a thousand tests, and 600 edits while somebody paints |
+| [Testing](docs/testing.md) | throwaway Kritas, over 1,400 tests, and 600 edits while somebody paints |
 | [How it got here](docs/story.md) | what was tried, what was measured, and what went wrong |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) tells how to work on Nyalette without risking your own Krita, and [CHANGELOG.md](CHANGELOG.md) what is in each version.
