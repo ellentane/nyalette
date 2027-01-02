@@ -79,7 +79,7 @@ class View:
         at = self.on_page((0, 0)) - (x0, y0)
         way = np.column_stack([back, at]) / step
         near = self.zoom * k >= 2
-        how = Image.Resampling.NEAREST if near else Image.Resampling.BICUBIC
+        how = Image.Resampling.NEAREST if near else Image.Resampling.BILINEAR
         flat = Image.fromarray(page.flat(part, step))
         picture = flat.transform(out, Image.Transform.AFFINE, tuple(way.ravel()), how, fillcolor=DESK)
         if pen is not None:

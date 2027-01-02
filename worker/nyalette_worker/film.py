@@ -33,10 +33,8 @@ GOOD = 82  # and in a moving picture
 
 # the film over her shoulder
 WIDE = 960  # pixels
-SKETCHED, PAINTED = (
-    0.45,
-    6.0,
-)  # seconds of her time from one picture to the next, for the sketch and for the paint
+# seconds of her time from one picture to the next, for the sketch and for the paint
+SKETCHED, PAINTED = 0.45, 12.0
 IDLE = 0.5  # seconds that a pause of hers lasts at most
 LONGEST = 720  # pictures, that is a minute
 

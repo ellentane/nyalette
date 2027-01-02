@@ -67,6 +67,8 @@ class Page:
         self.below = np.asarray(Image.fromarray(below).resize((self.w, self.h), Image.Resampling.BOX))
         self.layers, self.pages, self.full = [], {}, {}  # pages: in her size, full: in the drawing's
         self.depth = {}  # which layer lies over which
+        self.sight = self.below.copy()  # the picture as it was when somebody last looked,
+        self.stale = []  # and where it has changed since
         self.steps = []
 
     # ---- layers
@@ -94,7 +96,17 @@ class Page:
         return [x.id for x in self.layers].index(layer.id)
 
     def flat(self, rect, step=1):
-        """the picture as it is now, put together from her own layers. Krita would need a while for that"""
+        """the picture as it is now"""
+        if sum(r.w * r.h for r in self.stale) > self.w * self.h:
+            self.stale = [self.all]
+        for r in self.stale:
+            self.sight[r.cut] = self.together(r)
+        self.stale = []
+        part = self.sight[rect.cut]
+        return part.copy() if step == 1 else fewer(part, step)
+
+    def together(self, rect):
+        """a part of it, put together from her own layers. Krita would need a while for that"""
         over, out = [], self.below[rect.cut]
         for layer in reversed(self.in_order()):
             page = self.pages[layer.id][rect.cut]
@@ -109,7 +121,7 @@ class Page:
             for colour, alpha in reversed(over):
                 out += (colour - out) * (alpha * np.float32(1 / 255))[..., None]
             out = (out + np.float32(0.5)).astype(np.uint8)
-        return fewer(out, step)
+        return out
 
     # ---- changes
     def stroke(self, layer, rect, brush, line, size, colour, opacity):
@@ -128,7 +140,7 @@ class Page:
         new[:] = (0, 0, 0, 0) if colour is None else (*colour, 255)
         self.d.put(layer, self.d.all, new)
         self.pages[layer.id][:] = self.full[layer.id][:] = new[0, 0]
-        self.steps = []
+        self.steps, self.stale = [], [self.all]
         return Patch(old, self.pages[layer.id])
 
     def take_back(self):
@@ -171,6 +183,7 @@ class Page:
         full, page = self.full[layer.id], self.pages[layer.id]
         before = full[real.cut].copy()
         full[real.cut] = new
+        self.stale.append(rect)
         if keep:
             self.steps = [*self.steps[1 - STEPS :], Step(layer, rect, real, before)]
         if self.k == 1:

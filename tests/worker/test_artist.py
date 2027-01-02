@@ -19,6 +19,7 @@ from fake_krita import FakeKrita
 from nyalette_worker import artist, tools
 from nyalette_worker import film as films
 from nyalette_worker.artist import judge, painter, study
+from nyalette_worker.artist.page import Page
 from nyalette_worker.artist.view import View
 from nyalette_worker.aside import Asking
 from nyalette_worker.drawing import Drawing
@@ -164,6 +165,25 @@ def test_her_own_picture_is_that_of_krita(painting):
     krita, who, _, _ = painting
     for layer in who.layers:
         assert (who.page.full[layer.id] == krita.layer(layer.id).rgba).all()
+
+
+def test_her_page_is_only_put_together_where_it_has_changed(known, monkeypatch):
+    """strokes, undone ones, things that were moved and new layers: what she remembers is what is there"""
+    off, put, whole, n = [], [], Page.together, itertools.count(1)
+
+    def together(page, rect):
+        put.append(rect.w * rect.h)
+        return whole(page, rect)
+
+    def each(_, she, event):
+        if she and event[0] in ("stroke", "undo", "fill", "lasso", "layer") and not next(n) % 12:
+            page = she.page
+            off.append(np.abs(page.flat(page.all).astype(int) - whole(page, page.all)).max())
+
+    monkeypatch.setattr(Page, "together", together)
+    page = paint(known, 250, each=each)[1].page
+    assert len(off) > 20 and max(off) == 0
+    assert sum(put) < 0.1 * next(n) * page.w * page.h
 
 
 def test_her_clock_only_goes_on(painting):
