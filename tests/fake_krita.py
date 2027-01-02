@@ -103,7 +103,7 @@ class FakeKrita:
         if x1 > x0 and y1 > y0:
             rgba[y0:y1, x0:x1] = new[y0 - y : y1 - y, x0 - x : x1 - x]
 
-    def do_strokes(self, id, brush, size, opacity, colour, counts, file):
+    def do_strokes(self, id, brush, size, opacity, colour, counts, file, then=None):
         """round dots along every line, which is roughly what the ink brush does"""
         file = self.folder / Path(file).name
         points = np.fromfile(file, np.float64).reshape(-1, 4)
@@ -140,6 +140,7 @@ class FakeKrita:
             else:
                 rgb = [colour >> 16, colour >> 8 & 255, colour & 255]
                 scene.lay(layer, mask * opacity, box, rgb)
+        return self.do_read(then, id) if then else None
 
     @staticmethod
     def blend(layer, mask, box, wide):
@@ -286,11 +287,11 @@ class Wider(FakeKrita):
     def do_write(self, id, rect, file):
         super().do_write(id, self.moved(rect), file)
 
-    def do_strokes(self, file, **how):
+    def do_strokes(self, file, then=None, **how):
         points = np.fromfile(self.folder / file, np.float64).reshape(-1, 4)
         points[:, :2] += self.edge
         points.tofile(self.folder / file)
-        super().do_strokes(file=file, **how)
+        return super().do_strokes(file=file, then=then and self.moved(then), **how)
 
     def do_changed(self):
         found = super().do_changed()["layers"]

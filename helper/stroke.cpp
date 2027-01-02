@@ -7,6 +7,7 @@
 // a painting has thousands.
 #include "nyalette.h"
 
+#include <QFile>
 #include <QThread>
 #include <QtConcurrent>
 
@@ -116,7 +117,12 @@ static void draw(QVector<Line> &lines, KisImageSP image, KisNodeSP layer, KisPai
 {
     KisPaintDeviceSP target = layer->paintDevice();
     KisPaintOpSettingsSP settings = brush->settings();
-    const auto sized = [brush](const Line &line) { // a brush of its own
+    const bool single = lines.size() == 1;
+    const auto sized = [brush, single](const Line &line) { // a brush of its own, if there are others beside it
+        if (single) {
+            brush->settings()->setPaintOpSize(line.size);
+            return brush;
+        }
         KisPaintOpPresetSP own = brush->clone().dynamicCast<KisPaintOpPreset>();
         own->settings()->setPaintOpSize(line.size);
         return own;
@@ -159,14 +165,16 @@ int ny_brush(const char *name)
 
 // Draws lines on a layer of a hidden copy, one over the other. rgb: the colour of each, 0xrrggbb, or -1 for one that
 // takes paint away. sizes: of the brush for each, in pixels, at full pressure. points: x, y, pressure from 0 to 1 and
-// milliseconds of every point of all lines; counts: how many points each of the `lines` has. Returns a job.
+// milliseconds of every point of all lines; counts: how many points each of the `lines` has. If there is a `file`, the
+// part x, y, w, h of the layer goes into it afterwards, as ny_read would do it: somebody who looks at each stroke
+// needn't ask a second time. Returns a job.
 int ny_strokes(void *copy, const char *id, const char *name, double opacity, const int *rgb, const double *sizes,
-               const double *points, const int *counts, int lines)
+               const double *points, const int *counts, int lines, int x, int y, int w, int h, const char *file)
 {
     KisImageSP i = image(copy);
     KisNodeSP layer = *id ? node(copy, id) : KisNodeSP();
     KisPaintOpPresetSP found = brush(name);
-    if (!i || !layer || !layer->inherits("KisPaintLayer") || !found) return 0;
+    if (!i || !layer || !layer->inherits("KisPaintLayer") || !found || (*file && (w < 1 || h < 1))) return 0;
     static auto *own = new KoCanvasResourceProvider; // for good, because brushes keep a pointer to it
     KisPaintOpPresetSP mine = found->cloneWithResourcesSnapshot(KisGlobalResourcesInterface::instance(),
                                                                 own->canvasResourcesInterface(), nullptr);
@@ -178,6 +186,7 @@ int ny_strokes(void *copy, const char *id, const char *name, double opacity, con
     const QVector<Point> way(p, p + all);
     const QVector<int> many(counts, counts + lines), colours(rgb, rgb + lines);
     const QVector<double> wide(sizes, sizes + lines);
+    const QString path = QFile::decodeName(file);
     return alone(i, [=](QJsonObject &) {
         const KoColorSpace *space = KoColorSpaceRegistry::instance()->rgb8();
         QVector<Line> all;
@@ -188,7 +197,7 @@ int ny_strokes(void *copy, const char *id, const char *name, double opacity, con
                             wide[line], nullptr,    colours[line] < 0};
         draw(all, i, layer, mine);
         layer->paintDevice()->purgeDefaultPixels(); // empty squares take no memory
-        return true;
+        return path.isEmpty() || toFile(layer->paintDevice(), QRect(x, y, w, h), 1, path);
     });
 }
 }

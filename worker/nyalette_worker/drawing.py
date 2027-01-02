@@ -42,7 +42,12 @@ KINDS = {
 
 def fetch(krita, rect, **what):
     """pixels from Krita, one after the other. They come in a file"""
-    file = Path(krita.do("read", rect=rect.wire, **what)["file"])
+    return taken(krita.do("read", rect=rect.wire, **what))
+
+
+def taken(answer):
+    """the pixels that came with an answer"""
+    file = Path(answer["file"])
     try:
         return np.fromfile(file, np.uint8)
     finally:
@@ -387,15 +392,20 @@ class Drawing:
         if not rect.empty:
             layer.bounds = layer.bounds.around(rect)
 
-    def draw(self, layer, brush, size, opacity, colour, lines):
+    def draw(self, layer, brush, size, opacity, colour, lines, then=None):
         """draws lines with one of Krita's brushes. lines: x, y and pressure of every point, in pixels.
-        colour: 0xrrggbb, or ERASE. size and colour: one for all lines or one for each"""
+        colour: 0xrrggbb, or ERASE. size and colour: one for all lines or one for each. then: a part of the
+        layer, in full size. What it looks like afterwards is what you get back"""
         points = np.vstack([np.column_stack([x, 5.0 * np.arange(len(x))]) for x in lines])  # 5 ms each
         colour, wide = np.asarray(colour).tolist(), np.asarray(size, float).tolist()
         how = {"brush": brush, "size": wide, "opacity": float(opacity), "colour": colour}
-        send(self.krita, "strokes", {"file": points}, id=layer.id, counts=[len(x) for x in lines], **how)
+        if then:
+            how["then"] = then.wire
+        counts = [len(x) for x in lines]
+        answer = send(self.krita, "strokes", {"file": points}, id=layer.id, counts=counts, **how)
         self.changed(layer)
         layer.bounds = layer.bounds.around(Rect.around_points(points, np.max(size)))
+        return taken(answer).reshape(then.h, then.w, 4) if then else None
 
     def brushes(self):
         """the names of those brushes that Krita really has"""

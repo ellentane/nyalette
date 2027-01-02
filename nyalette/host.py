@@ -113,10 +113,10 @@ class Host:
         """those of BRUSHES that this Krita has; you may have deleted some"""
         return {"there": [name for name, full in BRUSHES.items() if self.helper.call("ny_brush", full)]}
 
-    def strokes(self, id, brush, size, opacity, colour, counts, file):
+    def strokes(self, id, brush, size, opacity, colour, counts, file, then=None):
         """lines with pressure, drawn by one of Krita's brushes. The file has x, y, pressure and milliseconds
         of every point; counts says how many points each line has. size, colour: for all or for each one. A
-        line whose colour is -1 takes paint away"""
+        line whose colour is -1 takes paint away. then: a part of the layer, to be read when they are there"""
         file = self.folder / Path(file).name
         points = file.read_bytes()
         file.unlink()
@@ -127,6 +127,7 @@ class Host:
         colours = [colour] * len(counts) if isinstance(colour, int) else colour
         sizes = size if isinstance(size, list) else [size] * len(counts)
         done = drawn = 0
+        after = (0, 0, 0, 0, "")
         while counts:
             few = [counts.pop(0)]
             while counts and sum(few) + counts[0] <= AT_ONCE:
@@ -134,10 +135,14 @@ class Host:
             part = (ctypes.c_double * (4 * sum(few))).from_buffer_copy(points, done)
             paint = (ctypes.c_int * len(few))(*colours[drawn : drawn + len(few)])
             wide = (ctypes.c_double * len(few))(*sizes[drawn : drawn + len(few)])
-            how = opacity, paint, wide, part, (ctypes.c_int * len(few))(*few), len(few)
+            if then and not counts:
+                after = *map(int, then), self.folder / f"read-{next(NUMBERS)}"
+                self.files.append(after[-1])
+            how = opacity, paint, wide, part, (ctypes.c_int * len(few))(*few), len(few), *after
             yield from self._job("ny_strokes", self.copies.work, id, BRUSHES[brush], *how)
             done += len(part) * ctypes.sizeof(ctypes.c_double)
             drawn += len(few)
+        return {"file": str(after[-1])} if then else None
 
     def guides(self, points):
         """vanishing points, as x and y in pixels, instead of those that this edit has added before"""

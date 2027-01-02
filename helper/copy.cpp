@@ -31,6 +31,48 @@ static void swapRedAndBlue(quint8 *p, qint64 pixels)
     for (const quint8 *end = p + 4 * pixels; p < end; p += 4) std::swap(p[0], p[2]);
 }
 
+// Every step x step pixels become one: their average, in which see-through pixels count for less.
+static void shrink(const quint8 *in, int w, int lines, int step, quint8 *out)
+{
+    for (int x = 0; x < w; x += step, out += 4) {
+        const int columns = qMin(step, w - x);
+        quint32 sum[4] = {0, 0, 0, 0};
+        for (int row = 0; row < lines; row++) {
+            const quint8 *p = in + 4 * (qint64(row) * w + x);
+            for (int i = 0; i < columns; i++, p += 4) {
+                for (int c = 0; c < 3; c++) sum[c] += p[c] * p[3];
+                sum[3] += p[3];
+            }
+        }
+        const quint32 n = lines * columns, a = sum[3];
+        for (int c = 0; c < 3; c++) out[c] = a ? (sum[c] + a / 2) / a : 0;
+        out[3] = (a + n - 1) / n; // rounded up, so that even the faintest line stays visible
+    }
+}
+
+bool toFile(KisPaintDeviceSP from, QRect part, int step, const QString &path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) return false;
+    const int w = part.width(), h = part.height(), lines = step == 1 ? 128 : step, columns = (w + step - 1) / step;
+    QByteArray band(qint64(lines) * w * 4, Qt::Uninitialized), small(columns * 4, Qt::Uninitialized);
+    auto *in = reinterpret_cast<quint8 *>(band.data());
+    auto *out = reinterpret_cast<quint8 *>(small.data());
+    for (int row = 0; row < h; row += lines) {
+        const int n = qMin(lines, h - row);
+        from->readBytes(in, part.x(), part.y() + row, w, n);
+        if (step == 1)
+            swapRedAndBlue(in, qint64(n) * w);
+        else {
+            shrink(in, w, n, step, out);
+            swapRedAndBlue(out, columns);
+        }
+        const qint64 size = step == 1 ? qint64(n) * w * 4 : columns * 4;
+        if (f.write(step == 1 ? band.constData() : small.constData(), size) != size) return false;
+    }
+    return f.flush();
+}
+
 // Krita's commands do the work here without an undo history
 static void once(KUndo2Command *command)
 {
@@ -59,24 +101,6 @@ struct Place {
     }
 };
 
-// Every step x step pixels become one: their average, in which see-through pixels count for less.
-static void shrink(const quint8 *in, int w, int lines, int step, quint8 *out)
-{
-    for (int x = 0; x < w; x += step, out += 4) {
-        const int columns = qMin(step, w - x);
-        quint32 sum[4] = {0, 0, 0, 0};
-        for (int row = 0; row < lines; row++) {
-            const quint8 *p = in + 4 * (qint64(row) * w + x);
-            for (int i = 0; i < columns; i++, p += 4) {
-                for (int c = 0; c < 3; c++) sum[c] += p[c] * p[3];
-                sum[3] += p[3];
-            }
-        }
-        const quint32 n = lines * columns, a = sum[3];
-        for (int c = 0; c < 3; c++) out[c] = a ? (sum[c] + a / 2) / a : 0;
-        out[3] = (a + n - 1) / n; // rounded up, so that even the faintest line stays visible
-    }
-}
 }
 
 using namespace nyalette;
@@ -133,27 +157,7 @@ int ny_read(void *copy, const char *id, int x, int y, int w, int h, int step, co
     KisPaintDeviceSP d = device(copy, id);
     if (!plainColours(d) || w < 1 || h < 1 || step < 1) return 0;
     const QString path = QFile::decodeName(file);
-    return background([=](QJsonObject &) {
-        QFile f(path);
-        if (!f.open(QIODevice::WriteOnly)) return false;
-        const int lines = step == 1 ? 128 : step, columns = (w + step - 1) / step;
-        QByteArray band(qint64(lines) * w * 4, Qt::Uninitialized), small(columns * 4, Qt::Uninitialized);
-        auto *in = reinterpret_cast<quint8 *>(band.data());
-        auto *out = reinterpret_cast<quint8 *>(small.data());
-        for (int row = 0; row < h; row += lines) {
-            const int n = qMin(lines, h - row);
-            d->readBytes(in, x, y + row, w, n);
-            if (step == 1)
-                swapRedAndBlue(in, qint64(n) * w);
-            else {
-                shrink(in, w, n, step, out);
-                swapRedAndBlue(out, columns);
-            }
-            const qint64 size = step == 1 ? qint64(n) * w * 4 : columns * 4;
-            if (f.write(step == 1 ? band.constData() : small.constData(), size) != size) return false;
-        }
-        return f.flush();
-    });
+    return background([=](QJsonObject &) { return toFile(d, QRect(x, y, w, h), step, path); });
 }
 
 // Replaces a part of a layer by the pixels in a file. Returns a job.

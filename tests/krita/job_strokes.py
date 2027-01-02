@@ -184,6 +184,18 @@ def each_line_has_its_own(t):
 
 
 @case
+def it_brings_back_what_it_left(t):
+    """with the same answer, so that somebody who looks at every stroke needn't ask again"""
+    yield from t.begin()
+    new, _ = yield from sheet(t, "New", "ink")
+    for rect in ([100, 400, 700, 300], [-20, 380, 200, 130], [1500, 1100, 300, 200]):
+        seen = yield from t.draw(new, "ink", wave(150, 500), wave(150, 540), then=rect)
+        t.check((seen == (yield from t.read(new, rect))).all(), f"{rect} differs")
+        t.check(seen.any() or rect[0] > 1000, f"there is nothing in {rect}")
+    yield from t.over()
+
+
+@case
 def it_takes_paint_away(t):
     yield from t.begin()
     level = np.array([[x, 600.0, 1.0, x] for x in np.linspace(200, 1400, 25)])

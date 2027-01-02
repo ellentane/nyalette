@@ -61,6 +61,9 @@ int background(std::function<bool(QJsonObject &report)> work);
 // as a job of the image, while nothing else happens to it. For hidden copies: there is no way back.
 int alone(KisImageSP image, std::function<bool(QJsonObject &report)> work);
 
+// Writes a part of a layer into a file: 8 bit, red green blue alpha, row by row. step 3 makes one pixel of every 3 x 3.
+bool toFile(KisPaintDeviceSP from, QRect part, int step, const QString &path);
+
 // Puts a new layer into the picture without jumping to it. No `above` means the very bottom.
 KUndo2Command *addLayer(KisImageSP image, KisNodeSP layer, KisNodeSP parent, KisNodeSP above);
 

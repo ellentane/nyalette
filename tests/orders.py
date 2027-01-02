@@ -12,6 +12,15 @@ from nyalette.copies import Copies
 from nyalette.host import Host, Refused
 
 
+def pixels(said, rect, step=1):
+    """what came with an answer"""
+    file = Path(said["file"])
+    _, _, w, h = rect
+    found = np.fromfile(file, np.uint8).reshape(-(-h // step), -(-w // step), 4)
+    file.unlink()
+    return found
+
+
 class Orders(Case):
     copies = None
 
@@ -33,11 +42,7 @@ class Orders(Case):
         return self.layers[name]["id"]
 
     def read(self, id, rect, step=1, of="work"):
-        file = Path((yield from self.host.carry("read", id=id, rect=rect, step=step, of=of))["file"])
-        _, _, w, h = rect
-        pixels = np.fromfile(file, np.uint8).reshape(-(-h // step), -(-w // step), 4)
-        file.unlink()
-        return pixels
+        return pixels((yield from self.host.carry("read", id=id, rect=rect, step=step, of=of)), rect, step)
 
     def write(self, id, rect, pixels):
         pixels.tofile(self.folder / "w")
@@ -64,8 +69,14 @@ class Orders(Case):
             yield from self.over()
         yield from close(self.doc)
 
-    def draw(self, id, brush, *lines, size=14.0, opacity=1.0, colour=0x1F2430):
-        """lines: arrays of x, y, pressure and milliseconds"""
+    def draw(self, id, brush, *lines, size=14.0, opacity=1.0, colour=0x1F2430, then=None):
+        """lines: arrays of x, y, pressure and milliseconds. then: a part of the layer that comes back"""
         np.concatenate(lines).astype(ctypes.c_double).tofile(self.folder / "points")
         how = {"brush": brush, "size": size, "opacity": opacity, "colour": colour}
-        yield from self.host.carry("strokes", id=id, counts=[len(x) for x in lines], file="points", **how)
+        if then:
+            how["then"] = then
+        said = yield from self.host.carry(
+            "strokes", id=id, counts=[len(x) for x in lines], file="points", **how
+        )
+        if then:
+            return pixels(said, then)

@@ -241,7 +241,8 @@ class Request(QObject):
         what, turn = message["what"], self.turn
         if what == "do":
             self.host.answer(self.nyalette.link, message, self._failed)
-        elif what == "step":
+            return  # thousands of these in a painting, and nothing for the panel to show
+        if what == "step":
             n = message["n"]
             del turn.steps[n + 1 :]
             if n == len(turn.steps):

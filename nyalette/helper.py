@@ -56,7 +56,10 @@ FUNCTIONS = {
     "ny_put": [DOC, ID, ID, ID],
     "ny_set": [DOC, ID, NAME, c_int, c_int, c_int],
     "ny_brush": [NAME],
-    "ny_strokes": [DOC, ID, NAME, c_double, INTS, NUMBERS, NUMBERS, INTS, c_int],
+    "ny_strokes": [
+        *(DOC, ID, NAME, c_double, INTS, NUMBERS, NUMBERS, INTS, c_int),
+        *(c_int, c_int, c_int, c_int, NAME),
+    ],
     "ny_guides": [DOC, DOC, NUMBERS, c_int],
     "ny_guided": [DOC, NUMBERS, c_int],
     "ny_snap": [DOC, c_int],
@@ -83,14 +86,17 @@ def krita_library() -> Path | None:
 class Job:
     """something that runs in the background; done() says None, then whether it worked"""
 
-    every = 3
+    every = 1  # as long as it could be a short one, such as a stroke
     job = True  # it has to be waited for, because only then its name comes off the disk
 
     def __init__(self, helper, name, number, docs):
-        self.helper, self.name, self.number, self.docs, self.result = helper, name, number, docs, None
+        self.helper, self.name, self.number, self.docs = helper, name, number, docs
+        self.result, self.asked = None, 0
 
     def done(self):
         if self.result is None:
+            self.asked += 1
+            self.every = 1 if self.asked < 50 else 5
             state = self.helper.library.ny_job(self.number)
             if state:
                 self.result = state == 1
