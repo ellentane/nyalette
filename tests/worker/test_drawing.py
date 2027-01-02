@@ -55,6 +55,18 @@ def test_reading_back_gives_what_was_written():
         assert not list(krita.folder.iterdir()), "files are left behind"
 
 
+def test_a_stroke_brings_back_what_it_left():
+    krita = FakeKrita(small_scene())
+    d = Drawing(krita)
+    lines, part = d.named("Lines"), Rect(60, 60, 110, 90)
+    line = np.array([[70, 70, 1.0], [100, 80, 1.0]])
+    new = d.draw(lines, "ink", 6, 1.0, 0x204060, [line], then=part)
+    assert (new == krita.work["Lines"].rgba[part.cut]).all() and (new == (32, 64, 96, 255)).all(2).any()
+    assert krita.asked["strokes"] == 1 and krita.asked["read"] == 0, "it asks a second time"
+    assert d.draw(lines, "ink", 6, 1.0, 0x204060, [line]) is None
+    assert not list(krita.folder.iterdir()), "files are left behind"
+
+
 def test_stop_leaves_no_large_files_behind(monkeypatch):
     krita, new = FakeKrita(small_scene()), np.full((10, 10, 4), 99, np.uint8)
     d = Drawing(krita)
