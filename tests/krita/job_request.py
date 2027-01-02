@@ -183,7 +183,7 @@ def a_painting(t):
 def a_painting_like_a_person(t):
     """with a sketch first, mistakes, and whoever thinks looking at it with her"""
     yield from t.ready()
-    there = t.layers()
+    there, yours = t.layers(), lies()
     for stop in (True, False):
         t.type("paint it with care")
         much, most = 0, 0.0
@@ -195,6 +195,7 @@ def a_painting_like_a_person(t):
             yield 40
         yield from t.becomes("idle" if stop else "showing")
         if stop:
+            yield until(lambda: like(lies(), yours), 3)  # the canvas glides back
             t.like(look(), t.was, "nothing of it is left after Stop")
     t.check(much > 15, f"it can't be watched: {much}")
     want = [
