@@ -200,9 +200,14 @@ def film(record):
     pick = chosen(record["pictures"], [b[0] for b in record["batches"]])
     # without the first, which is an empty canvas
     at = np.linspace(0, len(pick) - 1, STAGES + 1).round().astype(int)[1:]
-    stages = [smaller(Image.fromarray(record["pictures"][pick[i]][1]), FILM) for i in at]
+    return beside([record["pictures"][pick[i]][1] for i in at])
+
+
+def beside(pictures):
+    """all of them in one, side by side"""
+    stages = [smaller(Image.fromarray(p), FILM) for p in pictures]
     w, h = stages[0].size
-    strip = Image.new("RGB", (w * STAGES, h))
+    strip = Image.new("RGB", (w * len(stages), h))
     for i, stage in enumerate(stages):
         strip.paste(stage, (i * w, 0))
     return strip

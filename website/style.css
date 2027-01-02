@@ -11,7 +11,8 @@
   --gap: clamp(64px, 9vw, 128px);
   --hung: 0 2px 3px rgb(20 10 40 / .4), 0 22px 30px -12px rgb(20 10 40 / .5); /* the lamps are above */
 }
-.entrance, .install { --wall: var(--shade); --ink: #fff; --mark: var(--eyes); }
+.entrance { --wall: var(--eyes); --mark: var(--shade); }
+.install { --wall: var(--shade); --ink: #fff; --mark: var(--eyes); }
 .krita, .safe, [data-style="realistic"] { --wall: var(--fur); --ink: var(--paper); --mark: var(--eyes); }
 [data-style="anime"] { --wall: var(--eyes); --mark: var(--fur); }
 [data-style="oil"] { --wall: var(--wine); --ink: var(--paper); --mark: var(--eyes); }
@@ -37,44 +38,73 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: 12px; top: 12px; z-index: 9; background: var(--paper); padding: 8px 12px; }
 
-header { background: var(--shade); color: #fff; display: flex; align-items: baseline; justify-content: space-between; gap: 8px 28px; flex-wrap: wrap; padding: 22px var(--side) 0; }
+header { background: var(--eyes); color: var(--fur); display: flex; align-items: baseline; justify-content: space-between; gap: 8px 28px; flex-wrap: wrap; padding: 22px var(--side) 0; }
 .name { font-size: 1.5rem; text-decoration: none; }
 nav { display: flex; gap: 4px 26px; flex-wrap: wrap; }
 nav a { text-decoration: none; font-weight: 700; font-size: 1.1875rem; padding: 6px 0; }
 nav a:hover { text-decoration: underline; }
-header :focus-visible { outline-color: var(--eyes); }
+header :focus-visible { outline-color: var(--shade); }
 
-/* the entrance: her name on the wall, and one painting on its easel */
-.entrance { --wide: min(60vw, 920px, (100svh - 424px) * var(--shape, 1.5)); padding-top: 24px; padding-bottom: clamp(40px, 5vw, 72px); display: grid; grid-template-columns: 1fr auto; gap: 48px clamp(28px, 4vw, 64px); align-items: end; }
-.entrance .words { display: grid; gap: 22px; padding-bottom: 8px; }
-.entrance .words p { font-weight: 700; font-size: 1.1875rem; line-height: 1.5; max-width: 34ch; }
-.entrance .easel { padding-top: calc(var(--wide) * .19); }
-.entrance .she { right: auto; left: 9%; } /* beside the navigation, so that she has all the room above */
+/* the entrance: her screen, as wide as the window, and she sits in front of it */
+.entrance { padding: 14px 0 0; }
+.entrance .words { padding: 0 var(--side) 24px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px clamp(32px, 5vw, 80px); align-items: end; }
+.entrance h1 { font-size: clamp(2.5rem, min(5.4vw, 8.6svh), 5.25rem); max-width: 8.5em; }
+.entrance .words p { font-weight: 700; font-size: 1.125rem; line-height: 1.5; max-width: 54ch; }
+.entrance .easel { --wide: 100%; }
+.entrance .frame { box-shadow: none; }
+.entrance .screen { height: clamp(300px, 100svh - 424px, 860px); object-fit: contain; background-size: auto 94%; background-position: center; background-repeat: no-repeat; }
+.entrance .time { padding-inline: var(--side); }
 
 .easel { --wet: var(--eyes); }
-.frame { position: relative; width: var(--wide); margin-inline: auto; background: #fff; box-shadow: var(--hung); }
-.frame canvas, .followed { width: 100%; height: auto; }
-.painting { background: #fff 0 0 / 100% 100%; } /* the small picture, until the strokes are there */
-.followed { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+.frame { position: relative; width: var(--wide); margin-inline: auto; background: #808080; box-shadow: var(--hung); }
+.screen { width: 100%; height: auto; background: #808080 0 0 / 100% 100%; } /* the small picture, until the strokes are there */
+.live .screen { aspect-ratio: var(--shape); }
+.entrance .live .screen, .entrance .screen { aspect-ratio: auto; }
+.overview { position: absolute; top: 14px; right: max(14px, var(--side) * .5); width: clamp(92px, 15vw, 210px); background: var(--fur); color: var(--paper); padding: 5px 5px 0; z-index: 3; }
+.overview canvas { width: 100%; height: auto; background: #fff; }
+.overview span { display: block; padding: 7px 4px 8px; font-size: .875rem; font-weight: 700; line-height: 1; text-align: center; }
+.overview:hover span { text-decoration: underline; }
+.followed { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #808080; z-index: 2; }
 .looking { cursor: crosshair; touch-action: none; }
-.frame .lens { position: absolute; height: auto; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 9px solid var(--eyes); box-shadow: 0 0 0 2px var(--fur), 0 14px 26px rgb(20 10 40 / .55); pointer-events: none; z-index: 3; background: #fff; }
-.sorry { padding: 20px; color: var(--fur); }
-/* she looks over the upper edge. Her fingers lie over it */
+.frame .lens { position: absolute; height: auto; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 9px solid var(--eyes); box-shadow: 0 0 0 2px var(--fur), 0 14px 26px rgb(20 10 40 / .55); pointer-events: none; z-index: 4; background: #fff; }
+.sorry { position: absolute; inset: auto 0 0; padding: 20px; background: var(--paper); color: var(--fur); }
+/* where she looks over an edge. Her fingers lie over it */
 .she { position: absolute; right: 5%; top: 0; width: clamp(150px, 34%, 380px); height: auto; transform: translateY(-90%); z-index: 2; pointer-events: none; }
 
-/* and her tail hangs down into the paint */
-.time { width: var(--wide); margin-inline: auto; display: grid; grid-template-columns: auto 1fr; gap: 0 20px; align-items: end; background: var(--fur); color: var(--paper); padding: 12px 18px 10px; }
-.paint { position: relative; height: 50px; margin-top: 52px; }
+/* she sits on the time line with her back to us, and her tail hangs down into the paint */
+.time { --her: clamp(66px, 7.4vw, 106px); position: relative; width: var(--wide); margin-inline: auto; display: grid; grid-template-columns: auto 1fr auto; gap: 0 20px; align-items: end; background: var(--fur); color: var(--paper); padding: calc(var(--her) * .36) 18px 14px; }
+.paint { position: relative; height: 52px; margin-inline: calc(var(--her) * .4); }
 .paint .strip { position: absolute; inset: 0; width: 100%; height: 100%; }
-.paint input { position: absolute; inset: -12px 0; width: 100%; height: calc(100% + 24px); margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.paint input { position: absolute; inset: -12px 0; width: 100%; height: calc(100% + 24px); margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; z-index: 3; }
 .paint:has(:focus-visible) { outline: 3px solid var(--eyes); outline-offset: 4px; }
-.tail { position: absolute; left: 0; top: -66px; width: 46px; margin-left: -27px; pointer-events: none; }
-.tail img { width: 100%; height: auto; }
-.tail i { position: absolute; inset: 0; background: var(--wet); -webkit-mask: url(pictures/tail-tip.webp) 0 0 / 100% 100%; mask: url(pictures/tail-tip.webp) 0 0 / 100% 100%; }
-.says { grid-column: 2; font-size: 1rem; font-variant-numeric: tabular-nums; margin-top: 6px; min-height: 1.6em; }
-.play, .tools button, .ways button, #copy { font-weight: 700; line-height: 1; color: var(--fur); background: var(--eyes); padding: 15px 20px; text-align: center; }
+.her { position: absolute; left: 0; top: calc(var(--her) * -2.18); width: var(--her); margin-left: calc(var(--her) * -.5); pointer-events: none; z-index: 2; }
+.her img { width: 100%; height: auto; max-width: none; }
+.back { transform-origin: 50% 100%; }
+.tail { position: absolute; left: 0; top: 84.2%; width: 100%; }
+.tail i { position: absolute; inset: 0; background: var(--wet); -webkit-mask: url(pictures/hang-tip.webp) 0 0 / 100% 100%; mask: url(pictures/hang-tip.webp) 0 0 / 100% 100%; }
+.her .turned { position: absolute; bottom: -7%; left: -22%; width: 150%; visibility: hidden; }
+/* what bothers her about it */
+.thinks { position: absolute; left: 92%; bottom: 93%; width: max-content; max-width: min(25ch, 58vw); background: var(--fur); color: var(--paper); font-weight: 700; font-size: 1.125rem; line-height: 1.35; padding: 13px 17px 15px; quotes: none; }
+.thinks::after { content: ""; position: absolute; left: 0; top: 100%; border: solid transparent; border-width: 0 20px 17px 0; border-top: 17px solid var(--fur); border-bottom: 0; }
+.thinks.left { left: auto; right: 92%; }
+.thinks.left::after { left: auto; right: 0; border-width: 0 0 0 20px; border-top: 17px solid var(--fur); }
+.thinks:empty, .caught .thinks { display: none; }
+.caught .back, .caught .tail { visibility: hidden; }
+.caught .turned { visibility: visible; }
+.says, .done { font-size: 1rem; margin-top: 12px; min-height: 1.6em; line-height: 1.5; }
+.says { grid-column: 2; grid-row: 2; margin-left: calc(var(--her) * .4); font-weight: 700; }
+.done { grid-column: 2 / -1; font-variant-numeric: tabular-nums; grid-row: 2; justify-self: end; text-align: right; }
+.play, .slow, .tools button, .ways button, #copy { font-weight: 700; line-height: 1; color: var(--fur); background: var(--eyes); padding: 15px 20px; text-align: center; }
 .play { min-width: 5.6em; }
+.play, .slow { align-self: center; }
+.slow { background: none; color: var(--paper); box-shadow: inset 0 0 0 2px var(--frost); }
+.slow[aria-pressed="true"] { background: var(--frost); color: var(--fur); }
 :is(.play, .tools button, .ways button, #copy):hover { background: #f2cb52; }
+
+/* what there is to see in this one. Each goes to its moment */
+.notes { list-style: none; margin: 0; padding: 30px var(--side) 34px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 22px clamp(18px, 2.4vw, 40px); background: var(--fur); color: var(--paper); }
+.notes button { line-height: 1.45; padding: 0; text-decoration: underline; text-decoration-color: var(--eyes); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.notes button:hover { text-decoration-thickness: 4px; }
 
 /* one sitter, five painters */
 .five { --wall: var(--fur); --ink: var(--paper); --mark: var(--eyes); padding-bottom: calc(var(--gap) * .6); }
@@ -90,13 +120,12 @@ header :focus-visible { outline-color: var(--eyes); }
 .ways-in a { text-decoration: underline; text-decoration-color: var(--mark); text-decoration-thickness: 3px; }
 
 /* the rooms. A row is as wide as the wall, and who is more important hangs larger */
-.room { padding-bottom: calc(var(--gap) * 1.1); }
-.room .words { display: grid; gap: 18px; }
-.room h2 { font-size: clamp(2.3rem, 12.4vw, 12rem); letter-spacing: -.035em; margin-left: -.04em; color: var(--mark); }
-.room .words p { font-size: 1.1875rem; max-width: 46ch; }
-.hang { display: grid; gap: clamp(44px, 5.5vw, 80px); margin-top: clamp(48px, 6vw, 84px); }
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: clamp(36px, 5vw, 64px) clamp(22px, 3.4vw, 52px); }
-.piece { --share: calc(var(--r) * var(--size)); position: relative; margin: 0; flex: var(--share) 1 calc(var(--share) * 170px); min-width: 145px; }
+.room .words { display: flex; flex-wrap: wrap; align-items: end; gap: 16px clamp(28px, 4vw, 64px); }
+.room h2 { font-size: clamp(2.3rem, 8.4vw, 7.5rem); letter-spacing: -.035em; margin-left: -.04em; color: var(--mark); }
+.room .words p { flex: 1 1 300px; font-size: 1.1875rem; max-width: 50ch; padding-bottom: .5em; }
+.hang { display: grid; gap: clamp(36px, 3.6vw, 56px); margin-top: clamp(40px, 4.4vw, 64px); }
+.row { display: flex; flex-wrap: wrap; align-items: start; gap: clamp(32px, 3.6vw, 48px) clamp(18px, 2.2vw, 34px); }
+.piece { --share: var(--r); position: relative; margin: 0; flex: var(--share) 1 calc(var(--share) * 130px); min-width: 145px; }
 .piece button { position: relative; display: block; width: 100%; box-shadow: var(--hung); transition: transform .25s; }
 .piece button:hover { transform: translateY(-4px); }
 .piece img:not(.she) { width: 100%; height: auto; }
@@ -113,8 +142,7 @@ header :focus-visible { outline-color: var(--eyes); }
 dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; padding: clamp(14px, 2.4vw, 36px); overflow: auto; }
 dialog[open] { display: grid; grid-template-columns: 1fr minmax(250px, 330px); gap: 24px clamp(24px, 3vw, 52px); align-items: center; }
 dialog::backdrop { background: var(--fur); }
-dialog .easel { --wide: min(100%, (82dvh - 190px) * var(--shape, 1.5)); padding-top: 12dvh; min-width: 0; }
-dialog .she { width: clamp(110px, 21dvh, 250px); }
+dialog .easel { --wide: min(100%, (100dvh - 240px) * var(--shape, 1.5)); min-width: 0; }
 .label { display: grid; gap: 14px; align-content: center; }
 .label h2 { font-size: clamp(1.7rem, 2.8vw, 2.5rem); }
 .remark { font-size: 1.25rem; line-height: 1.4; font-weight: 700; }
@@ -163,24 +191,21 @@ footer p { max-width: 82ch; }
 @media (max-width: 900px) {
   .install { padding-bottom: 190px; } /* room for her, below the words */
   #waiting { width: 210px; }
-  .entrance, .krita { grid-template-columns: 1fr; }
-  .entrance { --wide: 100%; gap: 28px; }
-  .entrance .easel { padding-top: 20vw; }
-  .entrance .words p { max-width: 46ch; }
+  .krita, .entrance .words { grid-template-columns: 1fr; }
+  .notes { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   dialog[open] { grid-template-columns: 1fr; align-items: start; align-content: start; }
   dialog .easel { --wide: min(100%, 52dvh * var(--shape, 1.5)); }
   #stages { min-height: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
   .ways { order: -1; }
 }
 @media (max-width: 560px) {
-  .time { grid-template-columns: 1fr; padding: 12px; gap: 10px; }
-  .paint { order: -1; height: 44px; margin-top: 44px; }
-  .tail { top: -58px; width: 40px; margin-left: -24px; }
-  .says { grid-column: 1; margin: 0; min-height: 3.2em; }
+  .time { grid-template-columns: auto 1fr; gap: 14px 10px; padding-inline: 20px !important; }
+  .paint { grid-column: 1 / -1; order: -1; height: 46px; }
+  .slow { justify-self: start; }
+  .says, .done { grid-column: 1 / -1; grid-row: auto; margin: 0; justify-self: start; text-align: left; }
+  .says { min-height: 3em; }
   .slices { aspect-ratio: 1.5; gap: 3px; }
   .slices span { writing-mode: vertical-rl; font-size: .7rem; padding: .7em .4em; }
-  .hang { margin-top: 108px; }
-  .piece .she { width: 132px; }
   nav a { font-size: 1.0625rem; }
 }
 @media (prefers-reduced-motion: reduce) {

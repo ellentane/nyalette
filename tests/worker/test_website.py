@@ -155,8 +155,8 @@ class Page(html.parser.HTMLParser):
 
 def test_the_page_needs_nothing_from_elsewhere():
     page = Page()
-    # her tail is decoration, and what she followed gets its picture and its words later
-    assert page.bare == [None, "pictures/tail.webp"]
+    # she is described by what the time line says, and what she followed gets its picture and its words later
+    assert page.bare == [None, *(f"pictures/{x}.webp" for x in ("back", "offended", "hang"))]
     for asks in page.asks:
         assert asks.startswith("#") or (SITE / asks).exists(), asks
         assert not asks.startswith("#") or asks[1:] in page.ids, asks
@@ -188,11 +188,12 @@ def test_every_painting_is_there():
     assert listed["first"] in paintings and len(listed["five"]) == 5
     for name, painting in paintings.items():
         about = json.loads((SITE / f"paintings/{name}.json").read_text())
-        last = about["pictures"][-1]
-        assert last[5] + last[6] == (SITE / f"paintings/{name}.bin").stat().st_size
+        at, long = about["pictures"][-1][-2:]
+        assert at + long == (SITE / f"paintings/{name}.bin").stat().st_size
         assert about["title"] == painting["alt"] and painting["name"] and painting["says"]
         assert {k: about[k] for k in ("w", "h", "strokes")} == {k: painting[k] for k in ("w", "h", "strokes")}
         assert ("after" in painting) != ("by" in painting), f"who drew what {name} follows?"
+        assert (about.get("undone", 0) > 0) == painting.get("live", False), f"is {name} over her shoulder?"
         for which, times in (("", 1), ("-large", 1), ("-guide", 1), ("-film", STAGES)):
             wide = shape(SITE / f"paintings/{name}{which}.webp") / times
             assert abs(wide - about["w"] / about["h"]) < 0.02, name + which
@@ -203,9 +204,15 @@ def test_every_pair_is_there():
     for pair in (*listed["doodles"], *listed["pairs"]):
         for which in ("before", "after"):
             assert Image.open(SITE / f"pictures/{pair['name']}-{which}.webp").size == (pair["w"], pair["h"])
-    for room in listed["rooms"]:
-        for name, mood in room["peeks"].items():
-            assert any(name in row for row in room["hang"]) and (SITE / f"pictures/{mood}.webp").exists()
+
+
+def test_what_it_says_about_the_first_painting_is_from_its_recording():
+    """the notes below it lead to moments of hers, in the order in which they happened"""
+    listed = json.loads((SITE / "paintings/list.json").read_text())
+    about = json.loads((SITE / f"paintings/{listed['first']}.json").read_text())
+    when = [seconds * about["ticks"] for seconds, _ in listed["notes"]]
+    assert listed["paintings"][listed["first"]]["live"] and about["undone"] > 0
+    assert when == sorted(when) and when[0] >= 0 and when[-1] < about["end"]
 
 
 def test_it_stays_light():

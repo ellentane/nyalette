@@ -1,5 +1,27 @@
 {
- "first": "dragon",
+ "first": "manul",
+ "notes": [
+  [
+   0,
+   "She begins with a line for the whole body, and a few more for the eyes, the ears and the shoulders."
+  ],
+  [
+   826,
+   "The snow on the rock won't come right. Four strokes go, she tries again, and nine more go."
+  ],
+  [
+   1006,
+   "For the eye she goes up close."
+  ],
+  [
+   1016,
+   "Then she steps back, looks at all of it and isn't happy with the back."
+  ],
+  [
+   2405,
+   "In the mirror a crooked face is easier to see."
+  ]
+ ],
  "five": [
   "manul",
   "manul-anime",
@@ -11,28 +33,21 @@
   {
    "style": "realistic",
    "name": "Realistic",
-   "about": "A toned canvas, a sketch, large shapes first and the small ones where you will look. Lamps and lightning come last.",
-   "peeks": {
-    "train": "curious"
-   },
+   "about": "These are the ones that she paints like a person. Open one and you sit behind her: guidelines, close-ups, second thoughts, and what she mutters about it.",
    "hang": [
     [
      "train",
-     "owl"
+     "owl",
+     "dragon"
     ],
     [
-     "dragon",
-     "storm"
-    ],
-    [
+     "storm",
      "greenhouse",
      "astronomer",
      "village"
     ],
     [
-     "whale"
-    ],
-    [
+     "whale",
      "forest",
      "wreck"
     ],
@@ -46,28 +61,21 @@
   {
    "style": "anime",
    "name": "Anime",
-   "about": "She sketches, inks every line in one go and then lays flat colours below. Lines, colours and light stay on layers of their own, so you can go on drawing.",
-   "peeks": {
-    "summer-train": "caught"
-   },
+   "about": "Here she knows from the first stroke where everything belongs. She sketches, inks every line in one go and lays flat colours below. Lines, colours and light stay on layers of their own, so you can go on drawing.",
    "hang": [
     [
-     "summer-train"
+     "summer-train",
+     "koi-sky"
     ],
     [
-     "koi-sky",
-     "robot"
-    ],
-    [
+     "robot",
      "bookshop",
      "night-train",
      "witch"
     ],
     [
      "her-wide",
-     "diner"
-    ],
-    [
+     "diner",
      "airship"
     ]
    ]
@@ -76,27 +84,18 @@
    "style": "oil",
    "name": "Oil",
    "about": "Thick paint with Krita's impasto brushes, dark below, light on top. Some of these follow masters who are in no position to object.",
-   "peeks": {
-    "renoir-river": "pleased"
-   },
    "hang": [
     [
      "renoir-river",
-     "renoir-julie"
+     "renoir-julie",
+     "horses",
+     "lobster"
     ],
     [
-     "horses"
-    ],
-    [
-     "lobster",
-     "aivazovsky-storm"
-    ],
-    [
+     "aivazovsky-storm",
      "fisherman",
      "sunflowers",
-     "cathedral"
-    ],
-    [
+     "cathedral",
      "peonies",
      "renoir-piazza"
     ]
@@ -106,27 +105,20 @@
    "style": "watercolour",
    "name": "Watercolour",
    "about": "From light to dark, on white paper, and nothing can be painted over. She finds that unfair.",
-   "peeks": {
-    "sargent-siesta": "calm"
-   },
    "hang": [
     [
      "sargent-siesta",
-     "tram"
-    ],
-    [
+     "tram",
      "homer-boat",
      "kingfisher"
     ],
     [
-     "fuji"
-    ],
-    [
+     "fuji",
      "harbour",
-     "sargent-mendicanti",
-     "homer-hurricane"
+     "sargent-mendicanti"
     ],
     [
+     "homer-hurricane",
      "market",
      "homer-falls"
     ]
@@ -136,20 +128,13 @@
    "style": "ink",
    "name": "Ink",
    "about": "Black ink, water and no second try. If there is a colour at all, it comes last.",
-   "peeks": {
-    "ink-dragon": "offended"
-   },
    "hang": [
     [
      "ink-dragon",
-     "crane"
-    ],
-    [
+     "crane",
      "monastery",
      "ink-tiger",
-     "octopus"
-    ],
-    [
+     "octopus",
      "carp"
     ]
    ]
@@ -162,12 +147,12 @@
    "says": "Not a relative. I asked.",
    "alt": "A very fluffy grey wild cat sits on a snowy rock in the last sun and glares.",
    "by": "Z-Image Turbo",
-   "size": 1.25,
-   "w": 1200,
-   "h": 800,
-   "strokes": 16236,
-   "seconds": 92,
-   "face": 56
+   "w": 1800,
+   "h": 1200,
+   "strokes": 5546,
+   "seconds": 435,
+   "face": 56,
+   "live": true
   },
   "dragon": {
    "name": "The visitor",
@@ -175,7 +160,6 @@
    "says": "Behind him: the person who wanted to pet it.",
    "alt": "A red dragon spreads its wings on a snowy ridge in front of the low sun, and somebody with a staff looks up at it.",
    "by": "Gemini",
-   "size": 1.15,
    "w": 1200,
    "h": 800,
    "strokes": 20054,
@@ -231,7 +215,6 @@
    "says": "On time. Nobody asked how I felt about that.",
    "alt": "A black steam train crosses a stone viaduct above a valley of fog at sunrise in autumn.",
    "by": "Z-Image Turbo",
-   "size": 1.2,
    "w": 1200,
    "h": 667,
    "strokes": 15208,
@@ -309,7 +292,6 @@
    "says": "Showing off. I know it when I see it.",
    "alt": "A humpback whale rises out of the sea next to a small red boat, below green northern lights.",
    "by": "Z-Image Turbo",
-   "size": 1.2,
    "w": 1200,
    "h": 667,
    "strokes": 12803,
@@ -321,7 +303,6 @@
    "says": "The stripe was there when I came.",
    "alt": "Nyalette in front of a landscape on an easel. Her tail is dripping with yellow paint, and a yellow streak runs across the picture. She looks at you as if nothing had happened.",
    "by": "Gemini",
-   "size": 1.1,
    "w": 1200,
    "h": 900,
    "strokes": 14516,
@@ -333,7 +314,6 @@
    "says": "He has been waiting there for eleven years. Not for the train.",
    "alt": "A yellow train at a small station by the sea, below a gigantic summer cloud. An orange cat sleeps on the bench.",
    "by": "Anima",
-   "size": 1.25,
    "w": 1200,
    "h": 667,
    "strokes": 21014,
@@ -345,7 +325,6 @@
    "says": "I only wanted to touch it.",
    "alt": "A woman on a roof holds out her hand to a gigantic koi that swims through the evening sky.",
    "by": "Anima",
-   "size": 1.15,
    "w": 1200,
    "h": 800,
    "strokes": 18141,
@@ -452,7 +431,6 @@
     "what": "Auguste Renoir, La Grenouillère",
     "where": "https://commons.wikimedia.org/wiki/File:Auguste_Renoir_-_La_Grenouill%C3%A8re_-_Google_Art_Project.jpg"
    },
-   "size": 1.15,
    "w": 1200,
    "h": 967,
    "strokes": 49478,
@@ -492,7 +470,6 @@
    "says": "The model did not survive the sitting.",
    "alt": "A red lobster, a half peeled lemon, grapes, an oyster and a glass of white wine on a dark table.",
    "by": "Z-Image Turbo",
-   "size": 1.15,
    "w": 1200,
    "h": 800,
    "strokes": 25715,
@@ -504,7 +481,6 @@
    "says": "Wet, and proud of it. I will never understand horses.",
    "alt": "Three wild horses gallop through the surf in the evening sun.",
    "by": "Z-Image Turbo",
-   "size": 1.15,
    "w": 1200,
    "h": 667,
    "strokes": 28539,
@@ -589,7 +565,6 @@
     "what": "John Singer Sargent, Gondoliers’ Siesta",
     "where": "https://commons.wikimedia.org/wiki/File:John_Singer_Sargent,_Gondoliers%E2%80%99_Siesta.jpg"
    },
-   "size": 1.15,
    "w": 1200,
    "h": 835,
    "strokes": 44588,
@@ -687,7 +662,6 @@
    "says": "The lower one is wet.",
    "alt": "A snowy volcano and its reflection in a calm lake at dawn, with a rowing boat and blossoming branches.",
    "by": "Z-Image Turbo",
-   "size": 1.15,
    "w": 1200,
    "h": 667,
    "strokes": 21509,
@@ -725,7 +699,6 @@
    "says": "He comes with the clouds. Or they come with him.",
    "alt": "A long dragon with a beard winds out of black storm clouds.",
    "by": "Z-Image Turbo",
-   "size": 1.2,
    "w": 1200,
    "h": 800,
    "strokes": 47414,

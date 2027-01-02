@@ -34,11 +34,11 @@
 <main id="top">
   <section class="entrance">
     <div class="words">
-      <h1>The collected works of Nyalette</h1>
-      <p class="count"><span id="count">Every painting</span> made in a real Krita. Drag her tail through the paint to see how this one came about.</p>
-      <p>She is a drawing partner for <a href="https://krita.org">Krita</a>. Type what you want, and she paints it on your layers, or changes only the thing that you mean.</p>
+      <h1>Look over her shoulder</h1>
+      <p>Nyalette paints in your own <a href="https://krita.org">Krita</a>, and she goes about it like a person: guidelines first, close up for the eyes, in the mirror to see what is crooked. What went wrong she takes back. <span id="count"></span></p>
     </div>
     <div class="easel" id="first"></div>
+    <ol class="notes" id="notes"></ol>
   </section>
 
   <section class="five" id="five">
@@ -120,8 +120,8 @@ python3 try.py</code></pre>
 
 <template id="easel">
   <div class="frame">
-    <img class="she" src="pictures/calm.webp" alt="Nyalette, a woman with the flat ears and the thick fur of a wild cat, looks over the edge of the painting and is sure that nobody can see her." width="420" height="296">
-    <canvas class="painting" width="1200" height="800" role="img" aria-label=""></canvas>
+    <canvas class="screen" width="1200" height="800" role="img" aria-label=""></canvas>
+    <button class="overview" type="button" aria-pressed="false" hidden><canvas width="480" height="320" aria-hidden="true"></canvas><span>All of the page</span></button>
     <img class="followed" alt="" hidden>
     <canvas class="lens" hidden aria-hidden="true"></canvas>
     <p class="sorry" role="alert" hidden></p>
@@ -130,10 +130,12 @@ python3 try.py</code></pre>
     <button class="play" type="button">Play</button>
     <div class="paint">
       <canvas class="strip" width="360" height="5" aria-hidden="true"></canvas>
-      <input class="when" type="range" min="0" max="1000" value="1000" step="1" aria-label="How far the painting is">
-      <span class="tail"><img src="pictures/tail.webp" alt="" width="168" height="400"><i></i></span>
+      <input class="when" type="range" min="0" max="2000" value="2000" step="1" aria-label="How far the painting is">
+      <span class="her"><img class="back" src="pictures/back.webp" alt="" width="330" height="601"><img class="turned" src="pictures/offended.webp" alt="" width="420" height="296"><span class="tail"><img src="pictures/hang.webp" alt="" width="330" height="420"><i></i></span><q class="thinks"></q></span>
     </div>
+    <button class="slow" type="button" aria-pressed="false">Slower</button>
     <p class="says"></p>
+    <p class="done"></p>
   </div>
 </template>
 </body>

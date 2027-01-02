@@ -4,12 +4,12 @@
 
 const NEAR = 8; // after so many pictures a whole one is kept, to get anywhere quickly
 
-async function unpacked(bytes) {
+export async function unpacked(bytes) {
   const plain = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(plain).arrayBuffer());
 }
 
-function canvas(w, h) {
+export function canvas(w, h) {
   const c = document.createElement("canvas");
   [c.width, c.height] = [w, h];
   return c;

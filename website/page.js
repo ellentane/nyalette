@@ -4,7 +4,7 @@ import { Easel } from "./easel.js";
 const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
-const { first, five, rooms, paintings, doodles, pairs } = await (await fetch("paintings/list.json")).json();
+const { first, notes, five, rooms, paintings, doodles, pairs } = await (await fetch("paintings/list.json")).json();
 const order = [first, ...five, ...rooms.flatMap((r) => r.hang.flat()).filter((n) => n !== first && !five.includes(n))];
 
 function make(tag, about = {}, ...inside) {
@@ -35,9 +35,9 @@ function open(name, begin = !calm.matches) {
   for (const b of [$("glass"), $("guide")]) b.setAttribute("aria-pressed", "false");
   if (!closer.open) closer.showModal();
   history.replaceState(null, "", `#/${name}`);
-  second.open(name, begin).then(() => {
+  second.open(name, { begin, live: about.live }).then(() => {
     if (shown !== name || !second.now) return;
-    $("stages").replaceChildren(...second.now.about.stages.map(([does, , at]) => {
+    $("stages").replaceChildren(...(second.now.about.stages ?? []).map(([does, , at]) => {
       const b = make("button", { type: "button", textContent: does });
       b.addEventListener("click", () => second.go(at));
       return make("li", {}, b);
@@ -100,17 +100,15 @@ function hover(button, name) {
   });
 }
 
-function piece(name, { peeks = {} }) {
-  const { name: title, says, alt, w, h, size = 1, after } = paintings[name];
+function piece(name) {
+  const { name: title, says, alt, w, h, after } = paintings[name];
   const button = make("button", { type: "button" }, Object.assign(new Image(w, h), { src: `paintings/${name}.webp`, alt, loading: "lazy" }));
   button.setAttribute("aria-label", `Watch how “${title}” was painted. ${alt}`);
   button.addEventListener("click", () => open(name));
   hover(button, name);
   const figure = make("figure", { className: "piece" }, button, make("figcaption", {}, make("b", { textContent: title }), make("span", { textContent: says })));
   if (after) figure.lastChild.append(make("small", {}, ...source({ after })));
-  if (peeks[name]) figure.prepend(Object.assign(new Image(420, 296), { className: "she", src: `pictures/${peeks[name]}.webp`, alt: "", loading: "lazy" }));
   figure.style.setProperty("--r", w / h);
-  figure.style.setProperty("--size", size);
   return figure;
 }
 
@@ -118,7 +116,7 @@ for (const room of rooms) {
   const section = make("section", { className: "room", id: room.style });
   section.dataset.style = room.style;
   const words = make("div", { className: "words" }, make("h2", { textContent: room.name }), make("p", { textContent: room.about }));
-  const rows = room.hang.map((row) => make("div", { className: "row" }, ...row.map((n) => piece(n, room))));
+  const rows = room.hang.map((row) => make("div", { className: "row" }, ...row.map((n) => piece(n))));
   section.append(words, make("div", { className: "hang" }, ...rows));
   $("rooms").append(section);
   $("ways-in").append(make("a", { href: `#${room.style}`, textContent: `${room.name} (${room.hang.flat().length})` }));
@@ -164,18 +162,32 @@ $("copy").addEventListener("click", async () => {
   }, 2000);
 });
 
-// ---- the first one. It begins to play by itself once, when somebody can see it
+// ---- the first one. As soon as somebody can see it, she takes the paint off again and begins
 
-const all = Object.values(paintings), strokes = all.reduce((n, p) => n + p.strokes, 0);
-$("count").textContent = `${all.length} paintings with ${strokes.toLocaleString("en")} brush strokes, all`;
-const entrance = new Easel($("first"));
-await entrance.open(first, false);
+const all = Object.values(paintings), strokes = all.reduce((n, p) => n + p.strokes, 0), entrance = new Easel($("first"), { wide: true });
+await entrance.open(first, { live: true });
+const { strokes: made, undone } = entrance.now?.about ?? {};
+$("count").textContent = made ? `In this one that was ${undone} of ${made.toLocaleString("en")} strokes.` : "";
+$("notes").replaceChildren(...notes.map(([seconds, text]) => {
+  const b = make("button", { type: "button", textContent: text });
+  b.addEventListener("click", () => {
+    entrance.all(false);
+    entrance.go(entrance.now.ours(seconds)).then(() => !calm.matches && entrance.start());
+    $("first").scrollIntoView({ block: "center" });
+  });
+  return make("li", {}, b);
+}));
 if (location.hash.startsWith("#/") && paintings[location.hash.slice(2)]) open(location.hash.slice(2));
-else if (!calm.matches) {
+else if (!calm.matches && entrance.now) {
   const seen = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
     seen.disconnect();
-    if (!entrance.playing && entrance.t === 1 && !closer.open) entrance.start();
+    if (entrance.playing || entrance.t < 1 || closer.open) return;
+    entrance.all(true);
+    entrance.start(-1.8, () => {
+      entrance.all(false);
+      entrance.start();
+    });
   }, { threshold: 0.4 });
-  seen.observe(entrance.painting);
+  seen.observe(entrance.screen);
 }
