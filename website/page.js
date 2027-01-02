@@ -177,7 +177,10 @@ $("notes").replaceChildren(...notes.map(([seconds, text]) => {
   });
   return make("li", {}, b);
 }));
-if (location.hash.startsWith("#/") && paintings[location.hash.slice(2)]) open(location.hash.slice(2));
+/** the painting that the address asks for */
+const wanted = () => location.hash.startsWith("#/") && paintings[location.hash.slice(2)] && location.hash.slice(2);
+addEventListener("hashchange", () => wanted() && open(wanted()));
+if (wanted()) open(wanted());
 else if (!calm.matches && entrance.now) {
   const seen = new IntersectionObserver(([e]) => {
     if (!e.isIntersecting) return;
