@@ -7,12 +7,14 @@ import itertools
 import math
 import re
 import time
+import traceback
 from dataclasses import dataclass, field
 
 import numpy as np
+from PIL import Image
 from scipy import ndimage as ndi
 
-from . import checks, find, pen, rims, things
+from . import artist, checks, find, pen, rims, things
 from .drawing import Drawing, Layer, Rect
 from .edges import Edge, exact
 from .fill import fill
@@ -35,7 +37,9 @@ from .pixels import colour as colour_of
 from .recolour import NewColour
 from .speedpaint import FINISH
 from .styles import EVERY, STYLES, USUAL, choices
-from .talk import Steps
+from .talk import Sorry, Steps, Stopped
+
+WORK = 7500  # after so many strokes an artist stops at the latest
 
 NUMBER, TEXT, YES_OR_NO = {"type": "number"}, {"type": "string"}, {"type": "boolean"}
 
@@ -205,9 +209,9 @@ SPEC = {
     ),
     "speedpaint": (
         "Paint a picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. It takes "
-        "about three minutes. Use it when they want a painting, a scene or an illustration, or their drawing "
-        "turned into one; not for small changes, flat shading or line drawings. An image model makes a guide "
-        "from your description first, and the strokes follow that guide.",
+        "three to six minutes. Use it when they want a painting, a scene or an illustration, or their "
+        "drawing turned into one; not for small changes, flat shading or line drawings. An image model "
+        "makes a guide from your description first, and the strokes follow that guide.",
         fields(
             ["picture", "layer", "alone"],
             picture={
@@ -338,7 +342,8 @@ ALONE = (
 )
 
 ENOUGH = 1_000_000  # pixels, to know what colour something large has
-PARTS = "lines", "light", "paper"  # what the further layers of a painting are called, after its own name
+# what the further layers of a painting are called, after its own name
+PARTS = "lines", "light", "sketch", "details", "paper"
 LOOKS_OUT = 0.02  # how far an old line may be from the painting that replaces it, of the picture's side
 
 GUIDE, GUIDE_COLOUR = "Perspective guide", (70, 130, 220)
@@ -397,10 +402,11 @@ class Found:
 class Tools:
     spec = SPEC  # those that the model may use
 
-    def __init__(self, drawing: Drawing, eye, pictures=None, steps=None, film=None):
-        """pictures, steps, film: only paintings need them"""
+    def __init__(self, drawing: Drawing, eye, pictures=None, steps=None, film=None, asking=None):
+        """pictures, steps, film, asking: only paintings need them. Without asking they are painted quickly"""
         self.d, self.eye, self.pictures = drawing, eye, pictures
         self.steps, self.film = steps or Steps(drawing.krita), film or Film()
+        self.asking = asking
         self.area = np.zeros(drawing.shape, bool)  # where the objects that the steps name are, or were
         self.holes = {}  # {layer: where something was taken away}, for repairs
         self.taken = []  # what was removed: (its name, the picture before, where it was)
@@ -1002,7 +1008,7 @@ class Tools:
     def of_its_painting(self, layer, found):
         """are the lines or the lights of a painting on this layer, and is the thing on the one below them?"""
         name, _, more = layer.name.rpartition(", ")
-        its = more in PARTS[:2] and any(x.name == name for x in found.masks)
+        its = more in PARTS[:-1] and any(x.name == name for x in found.masks)
         return its and layer.visible and not self.d.lock(layer)
 
     def clear_for(self, layer, found, hides, where):
@@ -1280,22 +1286,15 @@ class Tools:
             tokens=self.pictures.used,
             **({"by": whose} if whose else {}),
         )
-        with self.steps.on("Looking at what is where"):
-            scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
-            painter = STYLES[style].painter(self.d, target, guide, scene)
         self.film.title = self.film.title or layer
         self.film.look(self.d, now=True)
-        before, now, shown, more = 0, 0, 0.0, ""
-        for stage, batches in itertools.groupby(painter.paint(finish)):
-            with self.steps.on(stage) as line:
-                for _ in batches:
-                    now = painter.strokes
-                    line["more"] = f"{now - before} strokes"
-                    if time.monotonic() - shown > 0.25:
-                        shown = time.monotonic()
-                        self.steps.show(line)
-                    self.film.look(self.d)
-                before = now  # the painter has begun with the next stage already
+        patient = self.asking and STYLES[style].artist and finish == "detailed" and not alone
+        study = self.studied(guide) if patient and guide.shape[2] == 3 else None
+        if study:
+            painter = self.with_care(target, study, there)
+        else:
+            painter = self.quickly(target, guide, there, alone, style, finish)
+        more = ""
         if like_drawing and (old := self.replaced(*painter.layers)):
             names = ", ".join(x.name for x in old)
             with self.steps.on("Hiding what it replaces") as line:
@@ -1307,6 +1306,74 @@ class Tools:
         on = ", ".join(repr(x.label) for x in painter.layers if x not in painter.sheet)
         on += "".join(f"; {x.label!r} is the grain of the paper" for x in painter.sheet)
         return f"painted {painter.strokes} strokes on {on}{more}"
+
+    def quickly(self, target, guide, there, alone, style, finish):
+        """all strokes of a kind at once, and none of them misses"""
+        with self.steps.on("Looking at what is where"):
+            scene = things.look(guide, self.eye, self.d.krita.check, there, alone)
+            painter = STYLES[style].painter(self.d, target, guide, scene)
+        self.watch(painter, painter.paint(finish))
+        return painter
+
+    def studied(self, guide):
+        """what an artist wants to know about a picture before she begins. None if the assistant can't tell.
+        Then it has to go without"""
+        check = self.d.krita.check
+        guide = Image.fromarray(guide).resize(artist.fitting(self.d.w, self.d.h), Image.Resampling.LANCZOS)
+        try:
+            with self.steps.on("Looking at what is where") as line:
+                study = artist.named(guide, self.asking)
+                line["more"] = f"{len(study.parts)} things"
+            with self.steps.on("Thinking about how to draw it"):
+                artist.worked_out(study, self.eye, self.asking, check)
+            return study
+        except Stopped:
+            raise
+        except Exception as e:  # whatever it has answered, there will be a painting
+            self.asking.stop()
+            check()
+            self.d.krita.tell("log", without_study=repr(e))
+            if not isinstance(e, Sorry):
+                traceback.print_exc()
+            return None
+
+    def with_care(self, target, study, there):
+        """as people paint, one thing after the other, with a hand that misses and eyes that notice"""
+        seed, tell = int(time.time()), self.d.krita.tell
+        talk = self.asking.talk()
+        eyes = artist.Eyes(talk, study)
+
+        def advice(canvas, words):
+            nonlocal eyes
+            try:
+                return eyes and eyes.look(Image.fromarray(canvas), words)
+            except Sorry as e:  # then she has to rely on her own
+                tell("log", without_advice=repr(e))
+                eyes = None
+
+        tell("log", seed=seed)
+        painter = artist.Artist(self.d, target, study, seed, WORK, there, advice)
+        try:
+            self.watch(painter, painter.paint(), lambda: painter.saying)
+        finally:
+            talk.done()
+        return painter
+
+    def watch(self, painter, painting, doing=lambda: ""):
+        """lets somebody paint and tells how far they are. painting: gives the name of the stage again and
+        again. doing(): what they are at, in words"""
+        before, now, shown = 0, 0, 0.0
+        for stage, steps in itertools.groupby(painting):
+            with self.steps.on(stage) as line:
+                for _ in steps:
+                    now = painter.strokes
+                    line["more"] = doing() or f"{now - before} strokes"
+                    if time.monotonic() - shown > 0.25:
+                        shown = time.monotonic()
+                        self.steps.show(line)
+                    self.film.look(self.d)
+                line["more"] = f"{now - before} strokes"
+                before = now  # the painter has begun with the next stage already
 
     def replaced(self, *new):
         """a painting made after a drawing doesn't cover it to the pixel, and old lines may look out from

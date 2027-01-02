@@ -18,6 +18,7 @@ class Style(NamedTuple):
     painter: type
     look: str  # for the image model
     about: str  # for the assistant, which has to choose
+    artist: bool = False  # whether an artist can paint it with care, see artist/
 
 
 USUAL = "realistic"
@@ -27,6 +28,7 @@ STYLES = {
         "A realistic picture with one clear subject and one strong light, which makes clear lights and "
         "shadows. It is rich in detail and texture everywhere, and finest where people look first.",
         "light, depth and texture as in a photo",
+        True,
     ),
     "anime": Style(
         Illustrator,

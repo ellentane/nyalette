@@ -9,7 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
+import knows
 import scene
+from nyalette_worker import tools
 from nyalette_worker.ask import Partner
 from nyalette_worker.film import Shelf
 from nyalette_worker.find import Eye
@@ -28,9 +30,12 @@ def copy(*by):
 NOTHING_THERE = "copy", {**copy(0.1, 0)[1], "box": [0.02, 0.9, 0.08, 0.98]}
 ELSEWHERE = "layer", {"layer": "Lines", "opacity": 0.4}
 PAINTING = "speedpaint", {"picture": "a house on a hill", "layer": "House", "alone": False, "finish": "rough"}
+CARE = "speedpaint", {"picture": "a house on a hill", "layer": "House", "alone": False}
+tools.WORK = 300  # strokes, or it would take minutes
 ANSWERS = {
     "copy the bee": plan("I copied the bee.", copy(0.1, 0.5)),
     "paint a house": plan("I painted a house.", PAINTING),
+    "paint it with care": plan("I painted a house.", CARE),
     "one more": plan("There are two copies now.", copy(-0.62, 0.55)),
     "two more": plan("There are three copies now.", copy(-0.62, 0.55), copy(-0.3, 0.6)),
     "what is it?": plan("It is a flower with a bee."),
@@ -85,7 +90,7 @@ def ask(krita, message):
     partner.ask(krita, message)
 
 
-brain = Brain(answer, pause=0.01)
+brain = Brain(answer, pause=0.01, aside=knows.said)
 films = Shelf()
 partner = Partner(brain, Eye(), Imagined(), films)
 Krita().serve({"ask": ask}, beside=films.jobs)

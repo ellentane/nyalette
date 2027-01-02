@@ -29,6 +29,30 @@ BRUSHES = {
     "fringe": "j) Waterpaint Hard Edges",
     "sumi": "d) Ink-8 Sumi-e",
     "rough": "d) Ink-7 Brush Rough",
+    # many hairs in one stroke
+    "hair": "y) Texture Hair",
+    "strands": "f) Bristles-1 Details",
+    "wetrough": "i) Wet Bristles Rough",
+    "wet": "i) Wet Bristles",
+    "drybrush": "g) Dry Brushing",
+    "fibre": "y) Texture Wood Fiber",
+    # broad, and honest at both ends
+    "glaze": "f) Bristles-4 Glaze",
+    "flatrough": "f) Bristles-2 Flat Rough",
+    "creases": "g) Dry Textured Creases",
+    "knife": "i) Wet Knife",
+    "wetpaint": "i) Wet Paint",  # melts into what is below
+    # crumbs
+    "crumble": "f) Charcoal Rock Soft",
+    "eroded": "g) Dry Bristles Eroded",
+    "chalk": "h) Chalk Grainy",
+    "fuzz": "y) Texture Big",
+    "splat": "y) Texture Large Splat",
+    # things
+    "leaves": "z) Stamp Leaves",
+    "sprigs": "z) Stamp Stylised Tree",
+    "stars": "y) Texture Starfield",
+    "smudge": "k) Blender Textured Soft",  # has no paint of its own, and leaves marks of its bristles
 }
 POINT = 4 * ctypes.sizeof(ctypes.c_double)  # x, y, pressure, milliseconds
 AT_ONCE = 4000  # points that are handed over in one go, so that Krita never stands still for long

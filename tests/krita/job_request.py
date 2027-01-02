@@ -178,6 +178,45 @@ def a_painting(t):
 
 
 @case
+def a_painting_like_a_person(t):
+    """with a sketch first, mistakes, and whoever thinks looking at it with her"""
+    yield from t.ready()
+    there = t.layers()
+    for stop in (True, False):
+        t.type("paint it with care")
+        much, most = 0, 0.0
+        while t.request.state == "working":
+            more = seen(t.was)
+            much, most = much + (more != most), max(most, more)
+            if stop and "Painting" in " ".join(t.reads()) and more > 0.3:
+                t.click(t.panel.go)
+            yield 40
+        yield from t.becomes("idle" if stop else "showing")
+        if stop:
+            t.like(look(), t.was, "nothing of it is left after Stop")
+    t.check(much > 15, f"it can't be watched: {much}")
+    want = [
+        "+ Imagining the picture",
+        "+ Looking at what is where",
+        "+ Thinking about how to draw it",
+        "+ Sketching",
+        "+ Painting",
+        "I painted a house.",
+    ]
+    t.check(t.reads()[-len(want) :] == want, f"{t.reads()}")
+    t.same(t.before, state(t.doc), "the drawing changed before Keep")
+    t.panel.grab().save(str(OUT / "panel-like-a-person.png"))
+    t.click(t.panel.keep)
+    yield from t.becomes("idle")
+    yield t.idle()
+    new = set(t.layers()) - set(there)
+    t.check({"House", "House, sketch"} <= new <= {"House", "House, sketch", "House, details"}, f"{new}")
+    press("edit_undo")
+    yield t.idle()
+    t.same(t.before, state(t.doc), "after one Ctrl+Z")
+
+
+@case
 def an_illustration(t):
     """a painting with several layers is a single step as well, and Stop takes all of them away"""
     yield from t.ready()
@@ -1068,6 +1107,9 @@ def who_makes_the_pictures(t):
         t.panel.makes["address"].trigger()
         t.check(who(t, "makes")[1] == ["address"], f"{who(t, 'makes')}")
         assistants.choose_pictures("gemini")
+        t.check(who(t, "paints") == (["carefully", "quickly"], ["carefully"]), f"{who(t, 'paints')}")
+        t.panel.paints["quickly"].trigger()
+        t.check(who(t, "paints")[1] == [store.settings()["paints"]] == ["quickly"], f"{who(t, 'paints')}")
         t.check(who(t)[1] == ["codex"], f"it has changed who thinks: {who(t)}")
         shutil.rmtree(OUT / "assistants")
         t.check(who(t, "makes") == (["address"], ["gemini"]), f"it is gone: {who(t, 'makes')}")

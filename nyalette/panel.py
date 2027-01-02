@@ -50,6 +50,7 @@ INSTEAD = "Ask {} instead"
 FILM, SAVING = "Save the film", "Saving the film…"
 MOVING, VIDEO = "Moving picture (*.webp)", "Video (*.mp4)"
 FROM_NOW = "The same question. It also gets the next ones, until you change that in the menu"
+PAINTS = {"carefully": "Like a person, about six minutes", "quickly": "Quickly, about three minutes"}
 SAFE = " The menu below has safety copies of your drawings."
 
 
@@ -409,7 +410,7 @@ class Panel(DockWidget):
         b.setAutoRaise(True)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         b.setIcon(drawn(dots))
-        b.setToolTip("Private drawings, safety copies, the log, and who thinks and makes reference pictures")
+        b.setToolTip("Private drawings, safety copies, the log, who thinks, and how Nyalette paints")
         b.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         b.setStyleSheet("QToolButton::menu-indicator { image: none }")
         menu = QMenu(b)
@@ -422,6 +423,7 @@ class Panel(DockWidget):
         self.thinks = self.one_of(menu.addMenu("Think with"), assistants.NAMES, assistants.choose)
         pictures = menu.addMenu("Reference pictures from")
         self.makes = self.one_of(pictures, assistants.PICTURES, assistants.choose_pictures)
+        self.paints = self.one_of(menu.addMenu("Paint"), PAINTS, lambda x: store.change("paints", x))
         self.shows_her = menu.addAction("Show Nyalette")
         self.shows_her.setCheckable(True)
         self.shows_her.triggered.connect(self.show_her)
@@ -450,6 +452,7 @@ class Panel(DockWidget):
         for actions, there, who in (
             (self.thinks, assistants.installed(), assistants.chosen()),
             (self.makes, assistants.makers(), assistants.pictures_from()),
+            (self.paints, PAINTS, store.settings()["paints"]),
         ):
             for name, action in actions.items():
                 action.setEnabled(name in there)

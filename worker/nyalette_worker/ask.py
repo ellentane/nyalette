@@ -16,6 +16,7 @@ from contextlib import nullcontext
 from PIL import Image
 
 from . import checks, ontop
+from .aside import Asking
 from .drawing import KINDS, Drawing
 from .film import Film, Shelf
 from .pictures import codex_settings, source
@@ -184,8 +185,11 @@ class Partner:
         kind = ontop.OnTop if why else Tools
         before = self.films.get(message.get("film"))  # a change of a painting goes on with the same film
 
+        asking = None if message.get("paints") == "quickly" else Asking(self.brain, krita.tell)
+
         def begin():
-            return kind(drawing, self.eye, self.pictures, steps, before.copy() if before else Film())
+            film = before.copy() if before else Film()
+            return kind(drawing, self.eye, self.pictures, steps, film, asking)
 
         with steps.on("Looking at the drawing") as line:
             drawing = Drawing(ontop.Sheet(krita) if why else krita)

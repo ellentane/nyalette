@@ -15,7 +15,7 @@ from nyalette_worker.ask import LEFT_OUT, Partner, about, message_so_far, questi
 from nyalette_worker.drawing import Drawing
 from nyalette_worker.pictures import Pictures
 from nyalette_worker.talk import Sorry
-from nyalette_worker.tools import GUIDE
+from nyalette_worker.tools import GUIDE, Tools
 from script import Script, plan
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -153,6 +153,17 @@ def test_the_log_gets_every_answer(eye):
     logged = [x for x in krita.said if x["what"] == "log"]
     assert [x["answer"] for x in logged] == [wrong, right]
     assert all(x["model"] == "a script" and x["seconds"] >= 0 for x in logged)
+
+
+@pytest.mark.parametrize("paints", ["carefully", "quickly", None])
+def test_how_she_paints(eye, monkeypatch, paints):
+    """without the setting, as in an older Nyalette, she takes her time"""
+    had = []
+    monkeypatch.setattr(Tools, "speedpaint", lambda self, **_: had.append(self.asking) or "painted")
+    how = {} if paints is None else {"paints": paints}
+    house = {"picture": "a house", "layer": "House", "alone": False}
+    ask(eye, plan("Done.", ("speedpaint", house), scope="anywhere"), **how)
+    assert [x is None for x in had] == [paints == "quickly"]
 
 
 def test_a_line_that_was_promised_to_nobody(eye):

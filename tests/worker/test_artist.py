@@ -3,6 +3,7 @@
 and the assistant are stand-ins: see ../knows.py for what the assistant says."""
 
 import itertools
+import threading
 
 import numpy as np
 import pytest
@@ -11,13 +12,15 @@ from PIL import Image
 import knows
 import scene
 from fake_krita import FakeKrita
-from nyalette_worker import artist
-from nyalette_worker.artist import study
+from nyalette_worker import artist, tools
+from nyalette_worker.artist import painter, study
 from nyalette_worker.aside import Asking
 from nyalette_worker.drawing import Drawing
 from nyalette_worker.hand import seen
+from nyalette_worker.pictures import Pictures
 from nyalette_worker.pixels import on_white
-from nyalette_worker.talk import Sorry, Unable
+from nyalette_worker.talk import Sorry, Stopped, Unable
+from nyalette_worker.tools import Tools
 from script import Script
 
 W, H = 420, 300
@@ -221,3 +224,92 @@ def test_her_eyes_see_the_reference_once(known):
         assert eyes.look(known.guide, "")["seconds"] >= 0
     assert asked == ["begin", ["The reference:", "Your canvas now:"], ["Your canvas now:"]]
 
+
+# ---- as a tool
+ASKED = {"picture": "a house on a hill", "layer": "House", "alone": False}
+
+
+class House(Pictures):
+    def make(self, words, w, h, like=None, paper=(255, 255, 255)):
+        self.used = {}
+        return scene.house(w, h)[0]
+
+
+@pytest.fixture
+def request_(monkeypatch):
+    """asks for a painting. said: what the assistant says, see Script"""
+    monkeypatch.setattr(study, "outlined", outlined)
+    monkeypatch.setattr(tools, "WORK", 300)
+    quickly = []
+    monkeypatch.setattr(Tools, "quickly", lambda self, *_: quickly.append(1) or Nobody())
+
+    def ask(said=knows.said, asking=True, **args):
+        krita, d = canvas()
+        brain = Script([], aside=said)
+        does = Tools(d, None, House(), asking=Asking(brain, krita.tell) if asking else None)
+        answer = does.speedpaint(**ASKED, **args)
+        krita.brain = brain
+        return krita, answer, bool(quickly)
+
+    return ask
+
+
+class Nobody:
+    strokes, layers, sheet = 7, (), ()
+
+
+def test_the_steps_that_people_read(request_):
+    krita, answer, quickly = request_()
+    assert not quickly and answer.startswith("painted 3") and "'House, sketch'" in answer
+    steps = {x["n"]: x for x in krita.said if x["what"] == "step"}
+    assert [x["text"] for x in steps.values()] == [
+        "Imagining the picture",
+        "Looking at what is where",
+        "Thinking about how to draw it",
+        *artist.STAGES,
+    ]
+    assert all(x["done"] for x in steps.values()) and steps[1]["more"] == "4 things"
+    assert steps[4]["more"].endswith(" strokes")
+    assert all(x.over for x in krita.brain.beside), "a conversation is still open"
+
+
+@pytest.mark.parametrize("args", [{"style": "anime"}, {"asking": False}, {"finish": "rough"}])
+def test_others_paint_it_quickly(request_, args):
+    assert request_(**args)[2]
+
+
+def test_without_an_assistant_it_is_painted_quickly(request_):
+    krita, answer, quickly = request_(None)
+    assert quickly and answer.startswith("painted 7 strokes")
+    assert any("nothing more to say" in str(x.get("without_study")) for x in krita.said)
+
+
+def test_an_answer_that_nobody_expected(request_, capsys):
+    """also then there is a painting, and the log tells why it is another one"""
+    assert request_(lambda *_: {"no": "parts"})[2]
+    assert "KeyError" in capsys.readouterr().err
+
+
+def test_stop_is_no_reason_to_paint_quickly(request_):
+    def said(*_):
+        raise Stopped
+
+    with pytest.raises(Stopped):
+        request_(said)
+
+
+def test_her_eyes_fail_in_the_middle(request_, monkeypatch):
+    """then she has to rely on her own"""
+    monkeypatch.setattr(painter, "TIRED", 60)
+    monkeypatch.setattr(tools, "WORK", 700)
+    asked = []
+
+    def said(rules, text):
+        if rules == artist.eyes.RULES:
+            asked.append(threading.current_thread())
+            raise Unable("the quota is used up")
+        return knows.said(rules, text)
+
+    krita, _, quickly = request_(said)
+    assert not quickly and len(asked) == 1
+    assert [x for x in krita.said if "without_advice" in x]
