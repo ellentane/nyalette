@@ -13,6 +13,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 from ..hand import bytes_of
+from ..speedpaint import blur
 from .colours import rgb_of, seen
 from .page import sampled
 
@@ -29,6 +30,7 @@ AROUND = 0.24  # how much lighter a colour is mixed for every step that its surr
 
 
 SMALL = 500  # the longer side of the maps that she thinks on
+BLURRED = 0.24  # with finest edges weaker than this, as a share of its forms, something is out of focus
 
 
 def turned(a, k=1.0):
@@ -61,7 +63,11 @@ class Part:
     amiss: np.ndarray = None  # how far its colour is off, as she has just noticed
     toned: int = 0  # how often she has put a thin coat over it because of that
     helped: bool = False  # she has a guideline for it
-    calm: float = None  # how quiet its colours are, see painter.calm
+    calm: float = None  # how quiet its colours are, see judge.py
+    busy: float = 0.0  # how much there is to see in it that a broad brush can't show
+    lies: float = 0.0  # the direction that it is longest in, and whether it is much longer than it is wide
+    slender: bool = False
+    blurred: bool = False  # nothing in it is sharp: it is out of focus, or far away in the haze
     cut: bool = False  # its edges are drawn again in paint
     more: int = 0  # it is to be worked out further than others like it, or less
     call: float = 1.0  # how much it bothers her at the moment
@@ -115,6 +121,9 @@ class Idea:
             p.parts = [q for q in p.parts if q in self.parts]
             p.middle, p.size = self.at[p.whole].mean(0), math.sqrt(p.whole.sum()) * self.k
             p.wide = 2 * float(ndi.distance_transform_edt(np.pad(p.whole, 1)).max()) * self.k
+            if p.kind in ("plant", "object", "building", "limb"):
+                _, far, axes = np.linalg.svd(self.at[p.whole][::3] - p.middle, full_matrices=False)
+                p.lies, p.slender = math.atan2(axes[0][1], axes[0][0]), bool(far[0] > 2.5 * far[1])
         self.weight = []
         for p in self.parts:
             s = float(np.clip(0.1 * p.size / self.k, 1.5, 12))
@@ -123,7 +132,25 @@ class Idea:
         self.weight /= np.maximum(self.weight.sum(0), 1e-6)
         small = np.asarray(study.guide.resize(self.shape[::-1], Image.Resampling.BOX))
         self.true = seen(small)  # what the reference shows, for a glance
+        small = np.linalg.norm(blur(self.true, 0.0033 * SMALL) - blur(self.true, 0.011 * SMALL), axis=2)
+        sharp, forms = self.sharp(seen(self.picture[1]))
+        for p in self.parts:
+            inner = ndi.binary_erosion(p.mask, iterations=2)
+            on = inner if inner.sum() > 12 else p.mask
+            p.busy = float(np.sqrt((small[on] ** 2).mean())) if on.any() else 0.0
+            behind = p.matters < 0.62 and p.kind in ("ground", "texture", "light", "plant", "object")
+            if behind and p.size > 0.06 * self.side and inner.sum() > 60:
+                p.blurred = bool(sharp[inner].mean() < BLURRED**2 * forms[inner].mean())
         self.bend()
+
+    def sharp(self, lab):
+        """how strong the finest edges are and how strong the forms, both squared, on the small map"""
+        u, out = self.side / 1800, []
+        for fine, broad in ((1, 2.5), (6, 20)):
+            band = ((blur(lab, fine * u) - blur(lab, broad * u)) ** 2).sum(2)
+            small = Image.fromarray(band.astype(np.float32)).resize(self.shape[::-1], Image.Resampling.BOX)
+            out.append(np.asarray(small))
+        return out
 
     # ---- where things are
     def place(self, part):

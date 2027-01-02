@@ -20,7 +20,7 @@ from . import means
 from .colours import rgb_of, seen
 from .easel import EYE
 from .habits import length
-from .judge import Judge
+from .judge import BUSY, Judge
 from .means import LEVELS
 from .page import sampled
 from .view import SCREEN
@@ -90,6 +90,9 @@ class Artist(Judge):
             self.lines_left(done=True)
             if len(self.ink) == left:
                 break
+        if self.sketch is not None and self.ink:
+            self.say("the sketch isn't needed any more")
+            self.throw_away(self.sketch)
         self.see(self.view.fit())
 
     def ground(self):
@@ -102,6 +105,14 @@ class Artist(Judge):
         self.dirty.append(self.all)
         self.add("fill", 0.03, self.page.number(self.paint_on), colour, self.all, patch)
         self.clock += self.about(1.0)
+
+    def throw_away(self, layer):
+        """all that is on a layer of hers"""
+        patch = self.page.fill(layer, None)
+        self.dirty.append(self.all)
+        self.ink = []
+        self.add("fill", 0.03, self.page.number(layer), None, self.all, patch)
+        self.clock += self.about(1.2)
 
     def words(self, want):
         p, level = want.part, want.level
@@ -121,7 +132,7 @@ class Artist(Judge):
             1: f"{p.name}: one big shape",
             2: f"{p.name}: light and shadow",
             3: f"{p.name}: work out the form",
-            4: f"{p.name}: details",
+            4: f"{p.name}: {'details' if p.matters > 0.45 else 'hints of what is in it'}",
             5: f"{p.name}: the smallest things",
         }[level]
 
@@ -140,6 +151,8 @@ class Artist(Judge):
             return
         rgb, goal, mine, r, step, w, width, source = got
         _, _, _, k, fine = LEVELS[level]
+        if level < 5 and part.busy > BUSY:  # a large place with a lot in it has more colours than an ear
+            k = round(k * float(np.clip((part.size / (0.16 * self.side)) ** 0.7, 1, 2.2)))
         fine *= self.calm(part) if level in (2, 3) else 1.0
         layer = self.paint_on if level < 3 or self.over is None else self.over
         may = (mine > 0.5).astype(np.float32)
@@ -153,14 +166,16 @@ class Artist(Judge):
             wanted = goal + clear * (centres[near] - goal)
             rgb = rgb_of(wanted)
             goal = seen(bytes_of(rgb))
-        wet, flat = self.made[part] == "wet", part.kind in ("ground", "texture")
-        # lights in a wet street run down
-        angle = along(
-            goal,
-            w,
-            1.45 if wet else -0.66 if part.kind == "ground" and level < 2 else -0.5,
-            1.2 if wet else 2.5 if flat else 0.35,
-        )
+        flat = part.kind in ("ground", "texture")
+        lean, steady = means.LEAN.get(self.made[part], (-0.5, 2.5 if flat else 0.35))
+        if part.slender and self.made[part] in ("wood", "general", "metal"):  # a trunk, a beam: along it
+            lean, steady = part.lies + part.tilt, 1.2
+        # where there is a lot to see in a thing, that leads the hand
+        its = goal
+        if flat or part.blurred:  # a gap between trees isn't a ring: only what is in it leads the hand
+            nearest = ndi.distance_transform_edt(mine < 0.6, return_distances=False, return_indices=True)
+            its = goal[tuple(nearest)] if (mine >= 0.6).any() else goal
+        angle = along(its, w, lean, steady if level < 3 or part.busy < BUSY else min(steady, 0.35))
         ruled = (
             self.ruled(part, angle.shape, r, step)
             if part.kind in ("building", "object") and self.made[part] in ("general", "metal", "wood", "glow")
@@ -220,7 +235,7 @@ class Artist(Judge):
         first = level == 1 and not part.level
         if first:
             area.everywhere()
-        way, _ = means.way(self.made[part], level, width)
+        way, _ = means.way(self.by(part), level, width)
         if ruled is not None or flat:
             way = replace(way, turn=0.3 * way.turn)
         most = int(np.clip(1.3 * area.missing / 3.2 + 3, 3, {1: 46, 2: 60, 3: 80, 4: 120, 5: 110}[level]))
@@ -628,7 +643,7 @@ class Artist(Judge):
         u, v = at @ ahead, at @ across
         width = float(np.clip(0.4 * part.wide, 12, 110))
         have = self.small()[on].mean(0)
-        brush = means.BY.get(self.made[part], means.BY["general"])[0]
+        brush = means.BY.get(self.by(part), means.BY["general"])[0]
         self.go_to(at, width)
         self.colour = self.mix((have - 2.2 * off).clip((3, -60, -60), (99, 60, 60)), at[0], 1.5)
         for n, row in enumerate(np.arange(v.min() + 0.3 * width, v.max() + 0.3 * width, 0.75 * width)):
@@ -698,8 +713,8 @@ class Artist(Judge):
         while len(spots):  # from one to the next
             i = int(np.linalg.norm(spots * EYE - self.pen, axis=1).argmin())
             (x, y), spots = spots[i], np.delete(spots, i, 0)
-            # in a wet street lights run down, on snow they lie flat
-            a = {"wet": math.pi / 2, "snow": 0.0}.get(self.made[part], float(angle[y, x]))
+            # in a wet street lights run down, on water and snow they lie flat
+            a = {"wet": math.pi / 2, "water": 0.0, "snow": 0.0}.get(self.made[part], float(angle[y, x]))
             a, middle = a + self.chance.normal(0, 0.12), np.array([x, y]) * EYE
             ahead = np.array([math.cos(a), math.sin(a)])
             ahead = ahead if ahead @ (middle - root) >= 0 or brush not in means.GROWS else -ahead

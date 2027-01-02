@@ -18,6 +18,10 @@ from .sketch import Sketch
 
 BLURS = (26, 12, 6, 2.6)  # how finely she looks, in pixels of the drawing: a small thing needs a closer look
 
+BUSY = 2.7  # with more than this to see in it, a part isn't done with a few broad strokes, see Part.busy
+
+MOST = np.array([12, 7, 9])  # so far from the reference a colour of hers may be on purpose
+
 HOLE = 9.0  # something this far off, as she sees it, is not a nuance any more but a hole
 
 
@@ -155,10 +159,9 @@ class Judge(Sketch):
                 "greyer": (0, *-0.35 * lab[1:]),
             }.get(what)
             if lean is not None:
+                lean = self.beyond(p, much * np.array(lean))
                 for q in p.all():
-                    q.wish = self.within(
-                        q, (q.wish + much * np.array(lean)).clip((-16, -12, -18), (16, 12, 18))
-                    )
+                    q.wish = self.within(q, (q.wish + lean).clip(-MOST, MOST))
                     q.again = 0
                     q.error = q.error * 0.3
                 # behind the main thing she goes over all of it again, and not into the gaps
@@ -185,6 +188,15 @@ class Judge(Sketch):
             meant = {q: meant[q] for q in sorted(meant, key=lambda q: q is not first)}
         self.meant = [(q, what in ("paint it again", "more detail", "simpler")) for q, what in meant.items()]
         self.enough = bool(said["stop"]) and not said["bothers"]
+
+    def beyond(self, part, wish):
+        """what is left of a wish for a colour once it looks as it was meant to: whoever finds the snow too
+        dark while it is darker than in the reference only wants it to be right"""
+        on, far = self.idea.on_map(part), float(np.linalg.norm(wish))
+        if not on.any() or far < 1e-6:
+            return wish
+        off = (self.small()[on] - self.idea.on_map_colours()[on]).mean(0)
+        return wish * float(np.clip(1 + off @ wish / far**2, 0, 1))
 
     def within(self, part, wish):
         """a wish for a colour, but no stronger than the strongest that the reference has in this thing"""
@@ -243,12 +255,10 @@ class Judge(Sketch):
             return
         goal, number = self.goal()
         canvas, k = self.canvas(), 1 / EYE
-        beside = (
-            ndi.minimum_filter(canvas[..., 0], 3)
-            - np.repeat(np.repeat(ndi.median_filter(canvas[::2, ::2, 0], 7), 2, 0), 2, 1)[
-                : canvas.shape[0], : canvas.shape[1]
-            ]
-        )
+        around = np.repeat(np.repeat(ndi.median_filter(canvas[::2, ::2, 0], 7), 2, 0), 2, 1)
+        around = around[: canvas.shape[0], : canvas.shape[1]]
+        dark = ndi.minimum_filter(canvas[..., 0], 3) - around
+        light = ndi.maximum_filter(canvas[..., 0], 3) - around  # on a night sky a pencil is light
         found = {}
         for x in self.ink:
             p = x[1].clip((3, 3), (self.w - 4, self.h - 4))
@@ -261,7 +271,12 @@ class Judge(Sketch):
                 continue
             # in a sky a line shows even where the sky came out lighter than meant
             plain = on.kind in ("ground", "light")
-            if np.median(canvas[at][:, 0] - goal[at][:, 0]) < -3.5 or (plain and np.median(beside[at]) < -2):
+            off = np.median(canvas[at][:, 0] - goal[at][:, 0])
+            if (
+                off < -3.5
+                or (plain and np.median(dark[at]) < -2)
+                or (np.median(light[at]) > 2 and (plain or off > 2))
+            ):
                 found.setdefault(on, []).append(x)
         if not found:
             return
@@ -397,11 +412,13 @@ class Judge(Sketch):
                 if self.last is not None
                 else 1.0
             )
+            # from a few steps away a large place that is wrong is what one sees first
+            area = on.sum() / number.size
+            large = float(np.clip((0.04 / area) ** 0.25, 0.65, 1.0))
             for level in range(max(1, p.level), min(self.cap(p), p.level + 1) + 1):
                 again = level <= p.level
-                fine = (
-                    LEVELS[level][4] * (1.25 - 0.4 * p.matters) * (self.calm(p) if level in (2, 3) else 1.0)
-                )
+                fine = LEVELS[level][4] * (1.25 - 0.4 * p.matters) * large
+                fine *= self.calm(p) if level in (2, 3) else 1.0
                 d = fields[int(np.abs(np.log(np.array(BLURS) / (0.28 * self.width(p, level)))).argmin())][at][
                     on
                 ]
@@ -453,6 +470,8 @@ class Judge(Sketch):
                     continue
                 behind = math.exp(0.85 * (front + 1 - level))
                 weight = (0.12 + p.matters) ** (0.7 if level < 3 else 1.3)
+                if level < 5:
+                    weight *= float(np.clip((area / 0.05) ** 0.4, 0.8, 1.9))
                 same = (
                     0.5
                     if p is self.last
@@ -512,6 +531,7 @@ class Judge(Sketch):
                 (front > 2.6 or late)
                 and (self.stale > 30 or late)
                 and self.made[p] in means.TOUCHES
+                and not p.blurred
                 and not p.touched
                 and (p.level >= self.cap(p) or late)
             ):
@@ -537,7 +557,12 @@ class Judge(Sketch):
 
     def width(self, part, level):
         k, low, high, _, _ = LEVELS[level]
-        return means.way(self.made[part], level, float(np.clip(k * part.wide, low, high)))[1]
+        return means.way(self.by(part), level, float(np.clip(k * part.wide, low, high)))[1]
+
+    def by(self, part):
+        """what its brushes are chosen by"""
+        made = self.made[part]
+        return "blurred" if part.blurred and made not in means.CLEAR else made
 
     def calm(self, part):
         """how far off is fine, as a share of the usual: in a large shape with quiet colours one sees
@@ -554,8 +579,10 @@ class Judge(Sketch):
         return part.calm
 
     def cap(self, part):
+        """how far it is worth working out: for what it is, and for what there is to see in it"""
         m = part.matters
-        return int(np.clip((2 if m < 0.22 else 3 if m < 0.45 else 4 if m < 0.7 else 5) + part.more, 2, 5))
+        more = part.more + (m < 0.45 and part.busy > BUSY and part.size > 0.12 * self.side)
+        return int(np.clip((2 if m < 0.22 else 3 if m < 0.45 else 4 if m < 0.7 else 5) + more, 2, 5))
 
     def twins(self, a):
         """the other eye, the other ear"""

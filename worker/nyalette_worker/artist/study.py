@@ -54,9 +54,9 @@ Points are pixels of the picture that you see: x and y in turn, 2 points for a s
 curve. Lines may run past the thing, as they do when a hand draws them fast."""
 MADE = """\
 You are a painter who picks brushes for a picture. For each part you say what it looks like it is made of, \
-as far as its surface goes. fur-short: on faces and legs. woods: distant trees and hills. wet: reflecting \
-streets, water. glow: lamps, flames, shining windows. general: anything smooth or that fits nothing else, \
-such as eyes, walls, paper, glass."""
+as far as its surface goes. fur-short: on faces and legs. woods: distant trees and hills. wet: streets and \
+floors that shine after rain. water: sea, waves, rivers, lakes. glow: lamps, flames, shining windows. \
+general: anything smooth or that fits nothing else, such as eyes, walls, paper, glass."""
 
 SHOWN = "The reference:"
 TEXT, NUMBER = {"type": "string"}, {"type": "number"}

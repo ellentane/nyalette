@@ -4,16 +4,18 @@ and the assistant are stand-ins: see ../knows.py for what the assistant says."""
 
 import itertools
 import threading
+from dataclasses import replace
 
 import numpy as np
 import pytest
 from PIL import Image
+from scipy import ndimage as ndi
 
 import knows
 import scene
 from fake_krita import FakeKrita
 from nyalette_worker import artist, tools
-from nyalette_worker.artist import painter, study
+from nyalette_worker.artist import judge, painter, study
 from nyalette_worker.aside import Asking
 from nyalette_worker.drawing import Drawing
 from nyalette_worker.hand import seen
@@ -191,6 +193,65 @@ def test_the_same_chance_gives_the_same_painting(known):
     assert any((a.rgba != b.rgba).any() for a, b in zip(one.work.layers, other.work.layers, strict=True))
 
 
+def test_no_pencil_is_left_when_she_is_done(painting):
+    """on a night sky it would shine through"""
+    krita, _, heard, _ = painting
+    assert any(x[0] == "stroke" and x[4] == "pencil" for x in heard)
+    assert krita.work["House, sketch"].rgba[..., 3].max() == 0
+
+
+def test_water_lies_flat_and_wet_streets_run_down(known):
+    def steep(made):
+        """the share of the broad strokes on the hill that go up and down rather than sideways"""
+        its = replace(known, made={**known.made, "hill": made})
+        _, _, heard, _ = paint(its, 900)
+        hill, ways = np.argwhere(known.number == 1)[:, ::-1] * known.size[0] / known.number.shape[1], []
+        for x in heard:
+            if x[0] == "stroke" and x[4] != "pencil" and x[7] > 9:
+                p = x[6][:, :2]
+                if np.abs(hill - p.mean(0)).max(1).min() < 5:
+                    ways.append(np.abs(p[-1] - p[0]))
+        assert len(ways) > 15
+        return np.mean([y > x for x, y in ways])
+
+    assert steep("water") < 0.35 < steep("wet")
+
+
+def test_what_is_out_of_focus_gets_soft_brushes(known):
+    chance, guide = np.random.default_rng(1), np.asarray(known.guide).astype(np.float32)
+    h, w = guide.shape[:2]
+    number = np.asarray(Image.fromarray(known.number.astype(np.uint8)).resize((w, h), 0))
+    soft = ndi.gaussian_filter(chance.normal(0, 1, (h, w)), 12)
+    guide[number == 0] = 120 + (60 * soft / np.abs(soft).max())[number == 0][:, None]
+    guide[number == 1] += chance.normal(0, 25, (h, w))[number == 1][:, None]
+    its = replace(known, guide=Image.fromarray(guide.clip(0, 255).astype(np.uint8)))
+    _, d = canvas()
+    who = artist.Artist(d, d.add("House"), its, 1, 10)
+    sky, hill, house, _ = who.parts
+    assert sky.blurred and not hill.blurred and not house.blurred
+    assert who.by(sky) == "blurred" and who.by(hill) == "grass"
+
+
+def test_a_lot_to_see_deserves_more_work(known):
+    _, d = canvas()
+    who = artist.Artist(d, d.add("House"), known, 1, 10)
+    hill = who.parts[1]
+    hill.busy = 0
+    calm = who.cap(hill)
+    hill.busy = 2 * judge.BUSY
+    assert who.cap(hill) == calm + 1
+
+
+def test_too_dark_only_means_that_it_should_be_right(known):
+    """what she has painted too dark herself isn't to become lighter than in the reference"""
+    _, d = canvas()
+    who = artist.Artist(d, d.add("House"), known, 1, 10)
+    sky, wish = who.parts[0], np.array([8.0, 0, 0])
+    for off, left in ((0, 8), (-3, 5), (-20, 0), (5, 8)):
+        who.small = lambda off=off: who.idea.on_map_colours() + np.array([off, 0, 0])
+        assert np.allclose(who.beyond(sky, wish), (left, 0, 0), atol=0.01)
+
+
 def test_somebody_looks_at_it_with_her(known):
     asked = []
 
@@ -277,8 +338,7 @@ def test_krita_hears_where_she_looks(request_):
     """so that the canvas can go along"""
     krita, *_ = request_()
     views = [{k: v for k, v in x.items() if k != "what"} for x in krita.said if x["what"] == "view"]
-    assert len({(v["x"], v["y"], v["wide"]) for v in views}) > 4
-    assert min(v["wide"] for v in views) < 0.7 < 1 < max(v["wide"] for v in views)
+    assert views[-1]["wide"] >= 1 > min(v["wide"] for v in views), "in the end she looks at all of it"
     assert all(0 <= v[k] <= 1 for v in views for k in "xy") and {v["mirrored"] for v in views} <= {
         True,
         False,

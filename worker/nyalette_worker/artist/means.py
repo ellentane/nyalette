@@ -92,7 +92,19 @@ BY = {  # a brush for each level: one big shape, light and shadow, its form, det
     "stars": ("glaze", "wetpaint", "fuzz", "fuzz", "round"),
     "glow": ("wetpaint", "wetpaint", "wetpaint", "round", "round"),
     "wet": ("glaze", "glaze", "wetrough", "drybrush", "splat"),
+    "water": ("glaze", "glaze", "flatrough", "drybrush", "round"),
     "foliage": ("crumble", "leaves", "leaves", "sprigs", "round"),
+    "blurred": ("glaze", "wetpaint", "wetpaint", "fuzz", "wetpaint"),  # whatever it is, out of focus
+}
+CLEAR = {"sky", "glow", "stars"}  # these have soft brushes of their own
+# which way her strokes go where nothing in the picture says it, and how much she keeps to that: lights in a
+# wet street run down, water and ground lie flat
+LEAN = {
+    "wet": (1.45, 1.2),
+    "water": (-0.04, 1.0),
+    "snow": (-0.14, 1.0),
+    "foliage": (-0.2, 0.6),
+    "rock": (-0.4, 0.5),
 }
 BUILT = {"general", "metal", "wood", "glow"}  # what has edges that can get lost
 HAIRY = {"fur", "fur-short", "hair"}  # here strokes go the way the hairs lie, and not along the outline
@@ -126,6 +138,7 @@ TOUCHES = {
     "snow": Touch("glitter on the snow", "splat", 17, 2.4, 7, 0.75, 2),
     "stars": Touch("the stars", "stars", 130, 1.6, 6, 1.0, 60),
     "wet": Touch("glitter on the wet ground", "round", 9, 5.0, 9, 0.85, 4),
+    "water": Touch("light on the water", "round", 7, 3.5, 12, 0.85, 3),
 }
 
 

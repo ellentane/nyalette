@@ -123,12 +123,13 @@ class Page:
         )
 
     def fill(self, layer, colour):
-        new = np.empty((self.d.h, self.d.w, 4), np.uint8)
-        new[:] = (*colour, 255)
+        """all of a layer in one colour. None: with nothing on it"""
+        new, old = np.zeros((self.d.h, self.d.w, 4), np.uint8), self.pages[layer.id].copy()
+        new[:] = (0, 0, 0, 0) if colour is None else (*colour, 255)
         self.d.put(layer, self.d.all, new)
         self.pages[layer.id][:] = self.full[layer.id][:] = new[0, 0]
         self.steps = []
-        return Patch(np.zeros((self.h, self.w, 4), np.uint8), self.pages[layer.id])
+        return Patch(old, self.pages[layer.id])
 
     def take_back(self):
         """the last stroke: its layer, where it was, and what has changed there. None if there is none"""
