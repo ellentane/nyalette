@@ -8,6 +8,7 @@
 - **What that costs.** A realistic painting takes about eight minutes instead of two to three, and about as much of your quota as twelve other requests. **Paint → Quickly** in the menu brings back the way of 2.0. Anime, oil, watercolour and ink are still painted that way.
 - **20 more of Krita's brushes,** for fur, snow, rock, foliage and water.
 - **The website** lets you watch her at work, on her own screen.
+- **Repaired:** after many requests Nyalette could hold on to more than 3 GB of memory that she no longer needed. Now she gives it back after each one.
 
 ## 2.0.0 (2027-01-01)
 

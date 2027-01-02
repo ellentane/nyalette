@@ -5,6 +5,7 @@ Krita asks for something, and while the worker is on it, the worker sends orders
 for each answer. A person can stop it at any time.
 """
 
+import ctypes
 import functools
 import json
 import os
@@ -39,6 +40,14 @@ def from_threads(tell):
     return tell if number is None else functools.partial(tell, job=number)
 
 
+def give_back():
+    """What a job has worked with is free when it is over, but the C library keeps it for the next one. After
+    112 edits that were 1.8 GB, of which 133 MB were in use"""
+    trim = getattr(ctypes.CDLL(None), "malloc_trim", None)  # not every C library has it
+    if trim:
+        trim(0)
+
+
 class Job(threading.Thread):
     """one thing that Krita has asked for"""
 
@@ -63,6 +72,8 @@ class Job(threading.Thread):
             traceback.print_exc()
             why = "Something in Nyalette went wrong. Your drawing is as it was."
             tell("sorry", why=why, error=repr(e))
+        finally:
+            give_back()
 
 
 class Krita:

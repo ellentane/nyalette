@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The worker and its parent. What it does together with a real Krita is in tests/krita/job_link.py."""
 
+import io
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+from nyalette_worker import talk
 
 TESTS = Path(__file__).parents[1]
 PARENT = """
@@ -38,6 +41,25 @@ print(sum("hg" in line.split() for line in open("/proc/self/smaps") if line.star
         for more in ({}, {"NUMPY_MADVISE_HUGEPAGE": "1"})
     ]
     assert said[0] == "0\n" and said[1] != "0\n"  # and it would be noticed
+
+
+def test_memory_is_given_back_after_every_job():
+    def in_use():
+        return int(Path("/proc/self/statm").read_text().split()[1]) // 256
+
+    most, kept = [], []
+
+    def work(krita, message):
+        many = [bytearray(b"x" * 100_000) for _ in range(3000)]
+        kept.append(bytearray(b"x" * 100_000))  # it lies behind them, so they can't just be cut off
+        most.append(in_use())
+        del many
+
+    before = in_use()
+    job = talk.Job(talk.Krita([], io.StringIO()), work, {})
+    job.start()
+    job.join()
+    assert most[0] - before > 250 and in_use() - before < 50
 
 
 def test_it_ends_when_krita_is_gone(tmp_path):
