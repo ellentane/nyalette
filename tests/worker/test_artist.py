@@ -1,0 +1,223 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The artist who paints as people do, after a small made-up picture in which it is known what is where. Krita
+and the assistant are stand-ins: see ../knows.py for what the assistant says."""
+
+import itertools
+
+import numpy as np
+import pytest
+from PIL import Image
+
+import knows
+import scene
+from fake_krita import FakeKrita
+from nyalette_worker import artist
+from nyalette_worker.artist import study
+from nyalette_worker.aside import Asking
+from nyalette_worker.drawing import Drawing
+from nyalette_worker.hand import seen
+from nyalette_worker.pixels import on_white
+from nyalette_worker.talk import Sorry, Unable
+from script import Script
+
+W, H = 420, 300
+
+
+def outlined(its, im, eye, check):
+    """where the parts are, without SAM"""
+    number = np.asarray(Image.fromarray(scene.house(W, H)[1].astype(np.uint8)).resize(im.size, 0))
+    return [number == 0, number == 1, number >= 2, number == 3]
+
+
+def studied(said=knows.said, tell=lambda *_, **__: None):
+    guide = Image.fromarray(scene.house(W, H)[0]).resize(artist.fitting(W, H))
+    asking = Asking(Script([], aside=said), tell)
+    its = study.named(guide, asking)
+    study.worked_out(its, None, asking)
+    return its
+
+
+@pytest.fixture(scope="module")
+def known():
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(study, "outlined", outlined)
+        return studied()
+
+
+def canvas():
+    krita = FakeKrita(scene.Drawing(W, H, [scene.Layer("Paper", np.full((H, W, 4), 255, np.uint8))]))
+    return krita, Drawing(krita)
+
+
+def paint(known, most, seed=3, advice=None, each=lambda *_: None):
+    """a painting: Krita, the artist, everything that happened, and the stages"""
+    (krita, d), heard = canvas(), []
+
+    def tell(*event):
+        heard.append(event)
+        each(krita, who, event)
+
+    who = None
+    who = artist.Artist(d, d.add("House"), known, seed, most, advice=advice, tell=tell)
+    return krita, who, heard, list(who.paint())
+
+
+@pytest.fixture(scope="module")
+def painting(known):
+    return paint(known, 900)
+
+
+# ---- what she knows before she begins
+def test_what_is_where(known):
+    assert [p["name"] for p in known.parts] == ["sky", "hill", "house", "window"]
+    assert known.within == [[], [], [], [2]] and known.made["hill"] == "grass"
+    truth = np.asarray(
+        Image.fromarray(scene.house(W, H)[1].astype(np.uint8)).resize(known.number.shape[::-1], 0)
+    )
+    assert (known.number == truth).mean() > 0.99
+    k = known.size[0] / W
+    assert np.allclose(known.parts[2]["box"], np.multiply([200, 90, 320, 230], k), atol=3)
+    assert [g["helps"] for g in known.guides] == [["house"]]
+
+
+def test_lines_lie_on_what_they_mean(known):
+    """the assistant is off by some pixels, as it always is"""
+
+    def off(rules, text):
+        said = knows.said(rules, text)
+        for part in said.get("strokes", []):
+            for s in part["line"]:
+                s["p"] = [v + 5 for v in s["p"]]
+        return said
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(study, "outlined", outlined)
+        its = studied(off)
+    k = its.size[0] / W
+    [wall] = [s for s in its.lines["house"]["line"] if s["what"] == "left wall"]
+    assert np.abs(wall["points"][:, 0] / k - 200).max() < 1.2
+
+
+def test_every_answer_is_in_the_log(monkeypatch):
+    monkeypatch.setattr(study, "outlined", outlined)
+    logged = []
+    studied(tell=lambda what, **about: logged.append((what, about["aside"], about["model"])))
+    asked = [x for _, x, _ in logged]
+    assert asked[0] == "naming its parts" and {"finding guidelines", "drawing its parts"} < set(asked)
+    assert {(what, model) for what, _, model in logged} == {("log", "a script")}
+
+
+@pytest.mark.parametrize("nothing", [[], [{**knows.PARTS[0], "box": [1, 2]}]])
+def test_a_picture_in_which_nothing_was_found(nothing):
+    with pytest.raises(Sorry, match="found nothing"):
+        studied(lambda *_: {"about": "", "parts": nothing})
+
+
+def test_one_wrong_answer_ends_the_others(monkeypatch):
+    monkeypatch.setattr(study, "outlined", outlined)
+
+    def said(rules, text):
+        if rules == study.MADE:
+            raise Unable("no")
+        return knows.said(rules, text)
+
+    with pytest.raises(Unable, match="no"):
+        studied(said)
+
+
+# ---- how she paints
+def test_a_sketch_first_and_then_paint(painting):
+    krita, who, heard, stages = painting
+    assert [x for x, _ in itertools.groupby(stages)] == list(artist.STAGES)
+    assert [x.name for x in krita.work.layers] == ["Paper", "House", "House, details", "House, sketch"] or [
+        x.name for x in krita.work.layers
+    ] == ["Paper", "House", "House, sketch", "House, details"]
+    assert [x.label for x in who.layers] == [x.name for x in krita.work.layers[1:]]
+    assert (krita.work["Paper"].rgba == 255).all(), "nothing but her own layers has changed"
+    drawn = sum(len(x["lines"]) for x in krita.drawn)
+    assert who.strokes <= drawn and 900 <= who.strokes < 1100
+    kinds = {x[0] for x in heard}
+    assert {"stroke", "undo", "view", "brush", "look", "say", "layer"} <= kinds
+
+
+def test_it_shows_what_the_picture_shows(painting):
+    guide, number = scene.house(W, H)
+    now = np.full((H, W, 3), 255, np.uint8)
+    for layer in painting[0].work.layers:
+        now = on_white(layer.rgba, now)
+    wrong = np.linalg.norm(seen(now) - seen(guide), axis=2)
+    plain = np.linalg.norm(seen(guide) - seen(guide).mean((0, 1)), axis=2)
+    assert wrong.mean() < plain.mean() / 2
+    assert all(np.median(wrong[number == i]) < 12 for i in range(4))
+
+
+def test_her_own_picture_is_that_of_krita(painting):
+    krita, who, _, _ = painting
+    for layer in who.layers:
+        assert (who.page.full[layer.id] == krita.layer(layer.id).rgba).all()
+
+
+def test_her_clock_only_goes_on(painting):
+    at = [x[1] for x in painting[2]]
+    assert at == sorted(at) and 600 < at[-1] < 4 * 3600
+
+
+def test_what_she_takes_back_is_gone(known):
+    """every pixel is as it was before the stroke"""
+    before, undone = [], 0
+
+    def each(krita, who, event):
+        nonlocal undone
+        what, now = event[0], {x.id: x.rgba.copy() for x in krita.work.layers}
+        if what == "undo":
+            undone += 1
+            before.pop()
+            want = before[-1]
+            assert all((now[i] == x).all() for i, x in want.items())
+        elif what in ("stroke", "fill", "lasso"):
+            before.append(now)
+            del before[:-60]
+
+    paint(known, 250, each=each)
+    assert undone > 5
+
+
+def test_the_same_chance_gives_the_same_painting(known):
+    (one, *_), (two, *_), (other, *_) = (paint(known, 120, seed) for seed in (5, 5, 6))
+    assert all((a.rgba == b.rgba).all() for a, b in zip(one.work.layers, two.work.layers, strict=True))
+    assert any((a.rgba != b.rgba).any() for a, b in zip(one.work.layers, other.work.layers, strict=True))
+
+
+def test_somebody_looks_at_it_with_her(known):
+    asked = []
+
+    def advice(picture, words):
+        asked.append(words)
+        assert picture.ndim == 3
+        said = {"part": "window", "what": "lighter", "much": 1, "words": "the window is dead"}
+        return {
+            "bothers": [said, {**said, "part": "what isn't there"}],
+            "next": "no such thing",
+            "stop": False,
+        }
+
+    _, _, heard, _ = paint(known, 900, advice=advice)
+    assert asked and any("the window is dead" in str(x) for x in heard if x[0] == "say")
+
+
+def test_her_eyes_see_the_reference_once(known):
+    asked = []
+
+    class Talk:
+        def begin(self, rules, shape):
+            asked.append("begin")
+
+        def ask(self, what, pictures, words):
+            asked.append([shows for shows, _ in pictures])
+            return {"bothers": [], "next": "sky", "stop": False}
+
+    eyes = artist.Eyes(Talk(), known)
+    for _ in range(2):
+        assert eyes.look(known.guide, "")["seconds"] >= 0
+    assert asked == ["begin", ["The reference:", "Your canvas now:"], ["Your canvas now:"]]
+

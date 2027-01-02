@@ -211,6 +211,8 @@ def in_order(planned, at):
 
 
 class Hand:
+    seen = staticmethod(seen)  # how it tells colours apart
+
     def __init__(self, chance):
         self.chance = chance
         self.at = None  # where it is, in pixels of the drawing
@@ -330,14 +332,14 @@ class Hand:
         else:  # nothing of the paper gets into it
             mix = np.where(area.bare[iy, ix], 1e-6, weight)[..., None]
             colour = (area.paint[iy, ix] * mix).sum((0, 1)) / mix.sum()
-        lab = seen(bytes_of(colour))
+        lab = self.seen(bytes_of(colour))
         if bare:
             pass
         elif self.colour is not None and np.linalg.norm(self.colour[1] - lab) < way.keep:
             colour, lab = self.colour
         else:
             colour = colour + self.chance.normal(0, way.rough) + self.chance.normal(0, way.rough / 2, 3)
-            lab = seen(bytes_of(colour))
+            lab = self.seen(bytes_of(colour))
         if not area.anyway:
             better = area.wrong[iy, ix] - np.linalg.norm(area.goal[iy, ix] - lab, axis=2)
             if (better * weight).sum() / weight.sum() < 0.5:
