@@ -211,6 +211,18 @@ def a_painting_like_a_person(t):
     t.click(t.panel.keep)
     yield from t.becomes("idle")
     yield t.idle()
+    t.click(t.panel.film)
+    yield 300
+    t.check(t.panel.which.isVisible(), "nobody can choose between the two films")
+    t.panel.which.close()
+    t.panel.ask_where(True)
+    yield 300
+    t.check(t.panel.where.selectedFiles()[0].endswith("/House, over her shoulder.webp"), "another name")
+    t.panel.where.accept()
+    yield until(lambda: not t.nyalette.saving, 40)
+    film = QImageReader(str(OUT / "House, over her shoulder.webp"))
+    t.check(film.size().width() == 960 and film.imageCount() > 10, f"{film.size()}, {film.imageCount()}")
+    (OUT / "House, over her shoulder.webp").unlink(missing_ok=True)
     new = set(t.layers()) - set(there)
     t.check({"House", "House, sketch"} <= new <= {"House", "House, sketch", "House, details"}, f"{new}")
     press("edit_undo")

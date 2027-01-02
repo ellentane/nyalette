@@ -18,7 +18,7 @@ from . import artist, checks, find, pen, rims, things
 from .drawing import Drawing, Layer, Rect
 from .edges import Edge, exact
 from .fill import fill
-from .film import Film
+from .film import WIDE, Film, OverHer, packed
 from .pixels import (
     LEAST,
     Placing,
@@ -1340,7 +1340,7 @@ class Tools:
     def with_care(self, target, study, there):
         """as people paint, one thing after the other, with a hand that misses and eyes that notice"""
         seed, tell = int(time.time()), self.d.krita.tell
-        talk = self.asking.talk()
+        talk, film = self.asking.talk(), OverHer(self.film.title)
         eyes = artist.Eyes(talk, study)
 
         def advice(canvas, words):
@@ -1351,9 +1351,12 @@ class Tools:
                 tell("log", without_advice=repr(e))
                 eyes = None
 
-        def sees(what, _clock, _seconds, *more):
+        def sees(what, clock, seconds, *more):
+            if what == "start":
+                return
             if what == "view":  # the canvas in Krita can go along
                 tell("view", **painter.view.shown())
+            film.happened(painter, clock, seconds)
 
         tell("log", seed=seed)
         painter = artist.Artist(self.d, target, study, seed, WORK, there, advice, sees)
@@ -1361,6 +1364,9 @@ class Tools:
             self.watch(painter, painter.paint(), lambda: painter.saying)
         finally:
             talk.done()
+        if film.pictures:
+            film.keep(packed(painter.view.picture(painter.page, WIDE)))
+            self.film.over_her = film
         return painter
 
     def watch(self, painter, painting, doing=lambda: ""):

@@ -88,6 +88,7 @@ class Film:
 
     title: str  # what the painting is called
     key: str  # what the worker knows it by
+    over_her: bool = False  # there is a second one: what she saw on her own screen
     step: str = ""  # the undo step that brought the painting into the drawing,
     layer: object = None  # or its layer, without the helper
     where: int = BELOW  # that step was when somebody last could tell

@@ -31,6 +31,15 @@ PACE, REST = 12, 2.5  # pictures in a second, and for how many seconds the finis
 FINE = 92  # how good they are in the memory, from 0 to 100,
 GOOD = 82  # and in a moving picture
 
+# the film over her shoulder
+WIDE = 960  # pixels
+SKETCHED, PAINTED = (
+    0.45,
+    6.0,
+)  # seconds of her time from one picture to the next, for the sketch and for the paint
+IDLE = 0.5  # seconds that a pause of hers lasts at most
+LONGEST = 720  # pictures, that is a minute
+
 VIDEO = ["-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-f", "mp4"]
 EVEN = ["-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"]  # no video has an odd number of pixels on a side
 KINDS = ".webp", ".mp4"
@@ -38,16 +47,25 @@ GONE = "There is no film of this painting any more. Nyalette only keeps the one 
 NO_VIDEO = "ffmpeg couldn't make a video of it. As a moving picture (.webp) it works without ffmpeg."
 
 
+def packed(picture):
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=FINE, subsampling=0)
+    return out.getvalue()
+
+
 class Film:
     def __init__(self, pictures=(), pause=None, title=""):
         """title: what the painting is called"""
         self.pictures, self.pause = list(pictures), PAUSE if pause is None else pause  # as JPEG
         self.title, self.next, self.free = title, 0.0, FREE
+        self.over_her = None  # the other film of the same painting, if an artist has made it
         self.lost = False  # something went wrong, and it isn't the film of a whole painting any more
 
     def copy(self):
         """for a change of the painting: if it doesn't come to an end, there is still the one from before"""
-        return Film(self.pictures, self.pause, self.title)
+        film = Film(self.pictures, self.pause, self.title)
+        film.over_her = self.over_her
+        return film
 
     def look(self, drawing, now=False):
         """takes a picture of the whole drawing if it is time for one. now: in any case. If that doesn't
@@ -71,10 +89,9 @@ class Film:
         step = max(1, round(max(drawing.w, drawing.h) / LONG))  # Krita makes it smaller faster than Pillow
         rows, columns = -(-drawing.h // step), -(-drawing.w // step)
         pixels = fetch(drawing.krita, drawing.all, step=step).reshape(rows, columns, 4)
-        picture, out = Image.fromarray(on_white(pixels)), io.BytesIO()
+        picture = Image.fromarray(on_white(pixels))
         picture.thumbnail((LONG, LONG), Image.Resampling.LANCZOS)
-        picture.save(out, "JPEG", quality=FINE, subsampling=0)
-        self.keep(out.getvalue())
+        self.keep(packed(picture))
 
     def keep(self, picture):
         if self.pictures[-1:] != [picture]:
@@ -131,6 +148,40 @@ class Film:
             file.unlink(missing_ok=True)
 
 
+class OverHer(Film):
+    """the same painting, but what she saw on her own screen, with every zoom, every turn and every stroke
+    that she took back. It goes by her time: her pauses are cut short, and the sketch runs slower than the
+    paint"""
+
+    def __init__(self, title=""):
+        super().__init__(title=title)
+        self.each, self.sketched = PAINTED, 0  # the first pictures show the sketch, and all of them stay
+        self.busy = self.until = 0.0
+
+    def happened(self, painter, start, seconds):
+        """something has happened on her screen. start, seconds: of her time"""
+        self.busy += min(max(0.0, start - self.until), IDLE) + seconds
+        self.until = start + seconds
+        sketching = painter.paint_on is None
+        if self.lost or self.busy < (SKETCHED if sketching else self.each):
+            return
+        self.busy = 0.0
+        try:
+            picture = painter.view.picture(painter.page, WIDE, painter.pen, painter.did[1])
+            self.keep(packed(picture))
+        except Exception:
+            traceback.print_exc()
+            self.pictures, self.lost = [], True
+        self.sketched = len(self.pictures) if sketching else self.sketched
+
+    def keep(self, picture):
+        if self.pictures[-1:] != [picture]:
+            self.pictures.append(picture)
+        if len(self.pictures) > LONGEST:
+            del self.pictures[self.sketched + 1 :: 2]
+            self.each *= 2
+
+
 class Reel:
     """many pictures, of which only one is unpacked at a time. Pillow takes it for a picture that moves"""
 
@@ -162,6 +213,7 @@ class Shelf:
     # ---- what Krita asks for
     def save(self, krita, message):
         film = self.get(message["film"])
+        film = film and film.over_her if message.get("over_her") else film
         if not film:
             raise Sorry(GONE)
         film.save(message["file"], krita.folder)

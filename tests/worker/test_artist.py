@@ -2,9 +2,11 @@
 """The artist who paints as people do, after a small made-up picture in which it is known what is where. Krita
 and the assistant are stand-ins: see ../knows.py for what the assistant says."""
 
+import io
 import itertools
 import threading
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -15,7 +17,9 @@ import knows
 import scene
 from fake_krita import FakeKrita
 from nyalette_worker import artist, tools
+from nyalette_worker import film as films
 from nyalette_worker.artist import judge, painter, study
+from nyalette_worker.artist.view import View
 from nyalette_worker.aside import Asking
 from nyalette_worker.drawing import Drawing
 from nyalette_worker.hand import seen
@@ -200,6 +204,51 @@ def test_no_pencil_is_left_when_she_is_done(painting):
     assert krita.work["House, sketch"].rgba[..., 3].max() == 0
 
 
+def test_her_screen_as_a_picture(painting):
+    """turned, in the mirror and close up: what lies somewhere on the page is where she sees it"""
+    page = painting[1].page
+    view = View(page.w, page.h, None)
+    colours = page.flat(page.all)
+    for x, y, zoom, turned, mirrored in (
+        (900, 600, view.fits, 0, False),
+        (500, 700, 1.33, -30, False),
+        (1200, 400, 2.67, 15, True),
+        (300, 300, 0.33, 60, True),
+    ):
+        view.x, view.y, view.zoom, view.turned, view.mirrored = x, y, zoom, turned, mirrored
+        picture = np.asarray(view.picture(page, 960)).astype(float)
+        assert picture.shape == (600, 960, 3)
+        ys, xs = np.mgrid[20:580:20, 20:940:20]
+        on = np.rint(view.on_page(np.column_stack([xs.ravel(), ys.ravel()]) / 0.75)).astype(int)
+        inside = ((on > 8) & (on < (page.w - 8, page.h - 8))).all(1)
+        outside = ((on < -8) | (on > (page.w + 8, page.h + 8))).any(1)
+        there = picture[ys.ravel(), xs.ravel()]
+        assert inside.sum() > 200
+        smooth = ndi.uniform_filter(colours.astype(float), (5, 5, 0))[on[inside, 1], on[inside, 0]]
+        assert np.median(np.abs(there[inside] - smooth).max(1)) < 4
+        assert (there[outside] == 128).all()
+
+
+def test_the_film_over_her_shoulder(known, monkeypatch):
+    monkeypatch.setattr(films, "PAINTED", 1.0)
+    film, when = films.OverHer("House"), []
+
+    def each(_, who, event):
+        if event[0] != "start":
+            film.happened(who, *event[1:3])
+            when.append((len(film.pictures), who.paint_on is None))
+
+    paint(known, 500, each=each)
+    sketch = max(itertools.compress(*zip(*when, strict=True)))
+    assert film.sketched == sketch > 20 and len(film.pictures) > 1.5 * sketch
+    assert {Image.open(io.BytesIO(p)).size for p in film.pictures} == {(960, 600)}
+    first = film.pictures[:sketch]
+    monkeypatch.setattr(films, "LONGEST", len(film.pictures))
+    for i in range(3 * len(film.pictures)):
+        film.keep(bytes([i % 251]))
+    assert len(film.pictures) <= films.LONGEST and film.pictures[:sketch] == first, "the sketch has to stay"
+
+
 def test_water_lies_flat_and_wet_streets_run_down(known):
     def steep(made):
         """the share of the broad strokes on the hill that go up and down rather than sideways"""
@@ -309,7 +358,7 @@ def request_(monkeypatch):
         brain = Script([], aside=said)
         does = Tools(d, None, House(), asking=Asking(brain, krita.tell) if asking else None)
         answer = does.speedpaint(**ASKED, **args)
-        krita.brain = brain
+        krita.brain, krita.tools = brain, does
         return krita, answer, bool(quickly)
 
     return ask
@@ -344,6 +393,19 @@ def test_krita_hears_where_she_looks(request_):
         False,
     }
     assert set(views[0]) == {"x", "y", "wide", "high", "turned", "mirrored"}
+
+
+def test_there_is_a_film_of_what_she_saw(request_, tmp_path):
+    its = request_()[0].tools
+    assert not its.film.over_her.lost
+    shelf = films.Shelf()
+    key = shelf.put(its.film)
+    heard = []
+    krita = SimpleNamespace(folder=tmp_path, tell=lambda *x, **_: heard.append(x))
+    shelf.save(krita, {"film": key, "file": str(tmp_path / "hers.webp"), "over_her": True})
+    shelf.save(krita, {"film": key, "file": str(tmp_path / "all.webp")})
+    assert Image.open(tmp_path / "hers.webp").size == (960, 600) != Image.open(tmp_path / "all.webp").size
+    assert its.film.copy().over_her is its.film.over_her and heard == [("done",)] * 2
 
 
 @pytest.mark.parametrize("args", [{"style": "anime"}, {"asking": False}, {"finish": "rough"}])

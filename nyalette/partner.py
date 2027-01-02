@@ -95,13 +95,13 @@ class Nyalette(QObject):
         who = {"thinks_with": request.thinks, "pictures_from": assistants.pictures_from()}
         self.link.send("ask", job=self.jobs, **store.settings() | who, **message)
 
-    def save_film(self, request, film, file):
-        """how a painting came about. That goes on beside everything else"""
+    def save_film(self, request, film, file, over_her=False):
+        """how a painting came about. That goes on beside everything else. over_her: what she saw"""
         self.jobs += 1
         self.about_film.clear()
         self.saving = self.jobs, request, file
         if self.link.open:
-            self.link.send("film", job=self.jobs, film=film.key, file=file)
+            self.link.send("film", job=self.jobs, film=film.key, file=file, over_her=over_her)
         else:
             self._saved(NO_FILM)
 

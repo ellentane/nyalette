@@ -6,10 +6,13 @@ turn it by 15 degrees."""
 import math
 
 import numpy as np
+from PIL import Image, ImageDraw
 from scipy.special import betainc
 
-SCREEN = np.array([1280.0, 800.0])
+from ..drawing import Rect
 
+SCREEN = np.array([1280.0, 800.0])
+DESK = 128, 128, 128  # what is around the page
 
 STEPS = (0.25, 0.33, 0.5, 0.67, 1.0, 1.33, 2.0, 2.67, 4.0)
 
@@ -61,6 +64,30 @@ class View:
         """the part of the page that she sees: left, top, right, bottom"""
         c = self.on_page([(0, 0), (SCREEN[0], 0), (0, SCREEN[1]), tuple(SCREEN)])
         return *c.min(0), *c.max(0)
+
+    def picture(self, page, wide, pen=None, size=0.0):
+        """her screen, that many pixels wide. page: her Page. pen: where that is, with a brush of this size"""
+        k = wide / SCREEN[0]
+        x0, y0, x1, y1 = self.rect()
+        step = max(1, int(1 / (self.zoom * k)))  # a page that is much larger is made smaller before
+        x0, y0 = (max(0, int(v // step) * step - 2 * step) for v in (x0, y0))
+        part = Rect(x0, y0, min(self.w, math.ceil(x1) + 2 * step), min(self.h, math.ceil(y1) + 2 * step))
+        out = (wide, round(SCREEN[1] * k))
+        if part.empty:
+            return Image.new("RGB", out, DESK)
+        back = np.linalg.inv(self.matrix()) / k
+        at = self.on_page((0, 0)) - (x0, y0)
+        way = np.column_stack([back, at]) / step
+        near = self.zoom * k >= 2
+        how = Image.Resampling.NEAREST if near else Image.Resampling.BICUBIC
+        flat = Image.fromarray(page.flat(part, step))
+        picture = flat.transform(out, Image.Transform.AFFINE, tuple(way.ravel()), how, fillcolor=DESK)
+        if pen is not None:
+            (x, y), r = self.on_screen(pen) * k, max(2.5, size * self.zoom * k / 2)
+            draw = ImageDraw.Draw(picture)
+            draw.ellipse((x - r - 1, y - r - 1, x + r + 1, y + r + 1), outline=(40, 40, 40))
+            draw.ellipse((x - r, y - r, x + r, y + r), outline=(235, 235, 235))
+        return picture
 
     # ---- each of these changes the view and gives back how, and its states with their times
     def wheel(self, at, want, most=8):

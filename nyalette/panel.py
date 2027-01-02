@@ -6,7 +6,7 @@ import shutil
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, QStandardPaths, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QActionGroup, QColor, QIcon, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PyQt6.QtWidgets import (
     QFileDialog,
@@ -48,6 +48,7 @@ HUSH = "This drawing is private"
 AGAIN, BUILDING = "Build it again", "Building it…"
 INSTEAD = "Ask {} instead"
 FILM, SAVING = "Save the film", "Saving the film…"
+ALL_OF_IT, OVER_HER = "All of the painting", "Over her shoulder"
 MOVING, VIDEO = "Moving picture (*.webp)", "Video (*.mp4)"
 FROM_NOW = "The same question. It also gets the next ones, until you change that in the menu"
 PAINTS = {"carefully": "Like a person, about six minutes", "quickly": "Quickly, about three minutes"}
@@ -337,7 +338,7 @@ class Panel(DockWidget):
         row = QHBoxLayout(self.after)
         row.setContentsMargins(0, 0, 0, 0)
         self.back = self.button("Take it back", "The same as Ctrl+Z", lambda: self.request.undo())
-        self.film = self.button(FILM, "How it was painted, to show somebody", self.ask_where)
+        self.film = self.button(FILM, "How it was painted, to show somebody", self.ask_which)
         for x in (self.back, self.film):
             row.addWidget(x)
         row.addStretch(1)
@@ -596,8 +597,17 @@ class Panel(DockWidget):
         if other := self.other():
             self.hint.say(assistants.choose(other) or self.request.ask(self.request.turn.you))
 
-    def ask_where(self):
-        """the film becomes a file where you want to have it"""
+    def ask_which(self):
+        """an artist has made two films of it"""
+        if not (film := self.request.film) or not film.over_her:
+            return self.ask_where()
+        self.which = menu = QMenu(self)
+        menu.addAction(ALL_OF_IT, self.ask_where)
+        menu.addAction(OVER_HER, lambda: self.ask_where(True))
+        menu.popup(self.film.mapToGlobal(QPoint(0, self.film.height())))
+
+    def ask_where(self, over_her=False):
+        """the film becomes a file where you want to have it. over_her: the one of what she saw"""
         request, film = self.request, self.request.film
         if not film:  # you have taken the painting back at this moment
             return
@@ -609,12 +619,13 @@ class Panel(DockWidget):
         file = request.doc.fileName()
         films = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.MoviesLocation)
         d.setDirectory(str(Path(file).parent) if file else films)
-        d.selectFile(re.sub(r'[/\\:*?"<>|]', " ", film.title).strip() + ".webp")
-        d.fileSelected.connect(lambda file: self.save_film(request, film, file))
+        title = f"{film.title}, over her shoulder" if over_her else film.title
+        d.selectFile(re.sub(r'[/\\:*?"<>|]', " ", title).strip() + ".webp")
+        d.fileSelected.connect(lambda file: self.save_film(request, film, file, over_her))
         d.open()
 
-    def save_film(self, request, film, file):
-        self.nyalette.save_film(request, film, file)
+    def save_film(self, request, film, file, over_her=False):
+        self.nyalette.save_film(request, film, file, over_her)
         self.look()
 
     def show_her(self, yes):

@@ -231,7 +231,7 @@ class Partner:
         if film.pictures:
             film.look(drawing, now=True)
         if film.pictures:
-            said["film"] = {"title": film.title, "key": self.films.put(film)}
+            said["film"] = {"title": film.title, "key": self.films.put(film), "over_her": bool(film.over_her)}
         krita.tell("done", **said)
 
     def think(self, krita, steps, said, picture):
