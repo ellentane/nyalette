@@ -424,12 +424,18 @@ class Panel(DockWidget):
         pictures = menu.addMenu("Reference pictures from")
         self.makes = self.one_of(pictures, assistants.PICTURES, assistants.choose_pictures)
         self.paints = self.one_of(menu.addMenu("Paint"), PAINTS, lambda x: store.change("paints", x))
+        self.follows = menu.addAction("Canvas follows Nyalette")
+        self.follows.setCheckable(True)
+        self.follows.triggered.connect(self.follow_her)
         self.shows_her = menu.addAction("Show Nyalette")
         self.shows_her.setCheckable(True)
         self.shows_her.triggered.connect(self.show_her)
         menu.aboutToShow.connect(self.fill_menu)
         b.setMenu(menu)
         return b
+
+    def follow_her(self, on):
+        self.hint.say(store.change("follows", "yes" if on else "no"))
 
     def one_of(self, menu, names, choose):
         """one of these is the one"""
@@ -448,6 +454,7 @@ class Panel(DockWidget):
             self.saved.addAction(f.stem).triggered.connect(lambda _, f=f: store.open_copy(f))
         self.saved.setEnabled(not self.saved.isEmpty())
         self.unlog.setEnabled(not self.nyalette.log.empty)
+        self.follows.setChecked(store.settings()["follows"] == "yes")
         self.shows_her.setChecked(self.nyalette.wants_her)
         for actions, there, who in (
             (self.thinks, assistants.installed(), assistants.chosen()),

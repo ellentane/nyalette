@@ -208,6 +208,29 @@ def edit(t, pen, name, step):
     yield t.idle()
 
 
+def watched(t, pen):
+    """she paints like a person and the canvas goes with her, until you begin to draw"""
+    r, w = t.request, Watch(pen)
+    (OUT / "steps.json").write_text(json.dumps([EDITS["speedpaint"]]))
+    t.type("carry it out")
+    yield until(lambda: r.follow is not None, 120, every=1)
+    w.begin()
+    yield until(lambda: r.state != "working", 8, every=1)
+    w.mark("the canvas follows")
+    still = r.follow is not None and not r.follow.theirs
+    pen.draw()
+    yield 2000
+    yield pen.rest()
+    w.mark("your pen comes")
+    log("watching her", phases=w.rows, lines=pen.lines, **({} if still else {"wrong": "it didn't follow"}))
+    if r.state == "working":
+        QTest.mouseClick(t.panel.go, LEFT)
+    elif r.state == "showing":
+        QTest.mouseClick(t.panel.discard, LEFT)
+    yield until(lambda: r.state == "idle", 60)
+    yield t.idle()
+
+
 def itself(t, pen):
     """to compare with: Krita alone, when you hide a layer as large as the page and show it again"""
     lowest, yours, w = t.doc.rootNode().childNodes()[0], t.doc.nodeByName("Notes"), Watch(pen)
@@ -249,6 +272,7 @@ def run():
     w.mark("only the pen")
     log("without Nyalette", phases=w.rows)
     yield from itself(t, pen)
+    yield from watched(t, pen)
     for name in os.environ.get("ONLY", "").split() or EDITS:
         yield from edit(t, pen, name, EDITS[name])
     log("done", squares=t.helper.call("ny_squares"))

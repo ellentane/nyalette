@@ -88,18 +88,8 @@ class Person(Case):
     def pen(self, points, idle=True):
         """draws on the canvas. points: in pixels of the drawing. idle: some tools keep something open"""
         c, kind = canvas(), QEvent.Type
-        shapes = self.view.flakeToCanvasTransform()
-        pixels = self.view.flakeToImageTransform().inverted()[0]
         left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
-
-        def send(what, point, pressure, button, buttons):
-            at = shapes.map(pixels.map(QPointF(*point)))
-            far = QPointF(c.mapToGlobal(at.toPoint()))
-            keys = Qt.KeyboardModifier.NoModifier
-            e = QTabletEvent(what, PEN, at, far, pressure, 0, 0, 0, 0, 0, keys, button, buttons)
-            QApplication.sendEvent(c, e)
-
-        at = shapes.map(pixels.map(QPointF(*points[0])))  # Krita ignores a pen that hasn't come in
+        send, at = self.pen_event, self.on_canvas(points[0])  # Krita ignores a pen that hasn't come in
         QApplication.sendEvent(c, QEnterEvent(at, at, QPointF(c.mapToGlobal(at.toPoint()))))
         send(kind.TabletMove, points[0], 0, none, none)
         yield 30
@@ -112,6 +102,17 @@ class Person(Case):
         yield 200
         if idle:
             yield self.idle()
+
+    def on_canvas(self, point):
+        """where a pixel of the drawing is at the moment"""
+        pixel = self.view.flakeToImageTransform().inverted()[0].map(QPointF(*point))
+        return self.view.flakeToCanvasTransform().map(pixel)
+
+    def pen_event(self, what, point, pressure, button, buttons):
+        c, at, keys = canvas(), self.on_canvas(point), Qt.KeyboardModifier.NoModifier
+        far = QPointF(c.mapToGlobal(at.toPoint()))
+        e = QTabletEvent(what, PEN, at, far, pressure, 0, 0, 0, 0, 0, keys, button, buttons)
+        QApplication.sendEvent(c, e)
 
     def click(self, button):
         self.check(button.isVisible() and button.isEnabled(), f"{button.text()!r} can't be pressed")

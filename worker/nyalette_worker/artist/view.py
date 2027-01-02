@@ -23,6 +23,18 @@ class View:
     def state(self, t=0.0):
         return t, self.x, self.y, self.zoom, self.turned, self.mirrored
 
+    def shown(self):
+        """the same for somebody else's screen: what is in the middle and how much of the page fits on it, as
+        parts of the page"""
+        return {
+            "x": self.x / self.w,
+            "y": self.y / self.h,
+            "wide": SCREEN[0] / self.zoom / self.w,
+            "high": SCREEN[1] / self.zoom / self.h,
+            "turned": self.turned,
+            "mirrored": self.mirrored,
+        }
+
     def matrix(self):
         a = math.radians(self.turned)
         m = self.zoom * np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])

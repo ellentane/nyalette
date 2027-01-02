@@ -207,6 +207,7 @@ TESTED = {
     "pictures": "",  # the address of an image model; without one it is the provider that codex uses
     "pictures_key": "",
     "paints": "carefully",  # like a person, where she can do that, or "quickly"
+    "follows": "yes",  # or "no": the canvas goes where she looks while she paints like a person
     "her": "shown",  # or "hidden": Nyalette in the panel
 }
 NOT_CHANGED = "Nyalette can't change her settings in {file}. {why}"

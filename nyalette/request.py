@@ -17,6 +17,7 @@ from krita import Krita
 from . import assistants, store
 from .copies import BELOW, LOST, TAKEN_BACK, TOPMOST, UNKNOWN, Changed, Copies, idle
 from .flow import Flow, Until, otherwise
+from .follow import Follow
 from .host import Host
 from .preview import Preview
 
@@ -105,6 +106,7 @@ class Request(QObject):
         self.turns = []
         self.flow = self.copies = self.shown = self.host = self.end = None
         self.job, self.thinks = 0, ""  # and who that is, see assistants.py
+        self.follow = self.followed = None  # the canvas on her way through a painting, and the last one
         self.edit = []  # the turns that this edit is about: the first words, then the changes
         # the last edit you kept: its undo step, or the id of its layer without the helper, and the turn of it
         self.kept, self.layer, self.kept_in = "", None, None
@@ -151,6 +153,7 @@ class Request(QObject):
         """what you saw before comes back"""
         if self.state != "working":
             return
+        self._stop_following()
         self.nyalette.free(self, stop=True)
         self.turn.hints = ["Stopped."]
         self._came_to(self.turn, "they stopped you")
@@ -242,6 +245,9 @@ class Request(QObject):
         if what == "do":
             self.host.answer(self.nyalette.link, message, self._failed)
             return  # thousands of these in a painting, and nothing for the panel to show
+        if what == "view":
+            self._follow(**{k: v for k, v in message.items() if k not in ("what", "job")})
+            return
         if what == "step":
             n = message["n"]
             del turn.steps[n + 1 :]
@@ -257,7 +263,20 @@ class Request(QObject):
             self._log("answered", **{k: v for k, v in message.items() if k not in ("what", "job")})
         elif what in ("done", "sorry", "stopped"):
             self.end = message
+            self._stop_following()
         self.changed.emit()
+
+    def _follow(self, **where):
+        """the canvas goes where she looks, if you like that"""
+        if self.state == "working" and store.settings()["follows"] == "yes":
+            self.follow = self.follow or Follow(self.doc)
+            self.follow.look(**where)
+
+    def _stop_following(self):
+        """the next painting begins anew"""
+        if self.follow:
+            self.follow.end()
+            self.followed, self.follow = self.follow, None  # it still glides back
 
     def look(self):
         """several times a second: have you taken the edit back yourself, or put it back again? And are you
@@ -476,6 +495,7 @@ class Request(QObject):
         """back to the beginning, with nothing hidden left"""
         if self.flow:
             self.flow.stop()
+        self._stop_following()
         self.preview.close()
         self._tidy(self.host, self.shown, self.copies)
         self.host = self.shown = self.copies = None

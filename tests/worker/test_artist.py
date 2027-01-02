@@ -273,6 +273,19 @@ def test_the_steps_that_people_read(request_):
     assert all(x.over for x in krita.brain.beside), "a conversation is still open"
 
 
+def test_krita_hears_where_she_looks(request_):
+    """so that the canvas can go along"""
+    krita, *_ = request_()
+    views = [{k: v for k, v in x.items() if k != "what"} for x in krita.said if x["what"] == "view"]
+    assert len({(v["x"], v["y"], v["wide"]) for v in views}) > 4
+    assert min(v["wide"] for v in views) < 0.7 < 1 < max(v["wide"] for v in views)
+    assert all(0 <= v[k] <= 1 for v in views for k in "xy") and {v["mirrored"] for v in views} <= {
+        True,
+        False,
+    }
+    assert set(views[0]) == {"x", "y", "wide", "high", "turned", "mirrored"}
+
+
 @pytest.mark.parametrize("args", [{"style": "anime"}, {"asking": False}, {"finish": "rough"}])
 def test_others_paint_it_quickly(request_, args):
     assert request_(**args)[2]

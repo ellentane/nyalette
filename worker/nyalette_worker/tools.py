@@ -1351,8 +1351,12 @@ class Tools:
                 tell("log", without_advice=repr(e))
                 eyes = None
 
+        def sees(what, _clock, _seconds, *more):
+            if what == "view":  # the canvas in Krita can go along
+                tell("view", **painter.view.shown())
+
         tell("log", seed=seed)
-        painter = artist.Artist(self.d, target, study, seed, WORK, there, advice)
+        painter = artist.Artist(self.d, target, study, seed, WORK, there, advice, sees)
         try:
             self.watch(painter, painter.paint(), lambda: painter.saying)
         finally:

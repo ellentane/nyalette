@@ -4,6 +4,7 @@ Only the model's answers are prepared, see worker_script.py."""
 
 import errno
 import json
+import math
 import os
 import random
 import shutil
@@ -14,10 +15,10 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QImage, QImageReader
+from PyQt6.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt6.QtGui import QImage, QImageReader, QWheelEvent
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QWidget
 
 from cases import case, run_cases, seen
 from inside import (
@@ -37,6 +38,7 @@ from inside import (
 from nyalette import assistants, her, panel, partner, store
 from nyalette import request as r
 from nyalette.copies import top_step
+from nyalette.follow import Follow
 from person import LEFT, Person
 
 BEE = [0.672, 0.165, 0.79, 0.325]
@@ -214,6 +216,151 @@ def a_painting_like_a_person(t):
     press("edit_undo")
     yield t.idle()
     t.same(t.before, state(t.doc), "after one Ctrl+Z")
+
+
+def lies():
+    """how the canvas lies"""
+    c = app.activeWindow().activeView().canvas()
+    middle = c.preferredCenter()
+    return middle.x(), middle.y(), c.zoomLevel(), c.rotation(), c.mirror()
+
+
+def talks():
+    """does Krita say something over the canvas?"""
+    inside = canvas().findChildren(QWidget)
+    there = [w for w in inside if w.metaObject().className() == "KisFloatingMessage" and w.isVisible()]
+    return any(w.width() > 1 and w.height() > 1 for w in there)
+
+
+def like(a, b):
+    near = math.hypot(a[0] - b[0], a[1] - b[1]) * b[2] < 1.01  # Krita scrolls by whole pixels of the screen
+    return near and abs(a[2] / b[2] - 1) < 1e-6 and abs(a[3] - b[3]) < 1e-6 and a[4] == b[4]
+
+
+def changed(t, before):
+    """left, top, right, bottom of all that is different in the drawing"""
+    now = np.frombuffer(t.doc.pixelData(0, 0, t.doc.width(), t.doc.height()), np.uint8)
+    off = (now != before).reshape(t.doc.height(), t.doc.width(), -1).any(2)
+    y, x = np.nonzero(off)
+    return (x.min(), y.min(), x.max(), y.max()) if len(x) else None
+
+
+@case
+def it_shows_what_she_sees(t):
+    """turned, mirrored and near: every corner of her screen is where it is on hers"""
+    yield from t.ready("Colour")
+    w, h, c, yours = t.doc.width(), t.doc.height(), canvas(), lies()
+    for where in (
+        {"x": 0.5, "y": 0.5, "wide": 1.1, "high": 1.2, "turned": 0, "mirrored": False},
+        {"x": 0.3, "y": 0.6, "wide": 0.4, "high": 0.3, "turned": 30, "mirrored": False},
+        {"x": 0.3, "y": 0.6, "wide": 0.4, "high": 0.3, "turned": 30, "mirrored": True},
+        {"x": 0.7, "y": 0.4, "wide": 0.2, "high": 0.3, "turned": -105, "mirrored": True},
+    ):
+        follow = Follow(t.doc)
+        follow.look(**where)
+        yield until(lambda f=follow: not f.timer.isActive())
+        size = min(c.width() / (where["wide"] * w), c.height() / (where["high"] * h))
+        a, side = math.radians(where["turned"]), -1 if where["mirrored"] else 1
+        for x, y in ((-0.1, -0.1), (0.1, -0.1), (0.1, 0.1), (-0.1, 0.1)):  # from what is in the middle
+            at = t.on_canvas(((where["x"] + x) * w, (where["y"] + y) * h))
+            right, down = x * w * size, y * h * size
+            want_x = c.width() / 2 + side * (right * math.cos(a) - down * math.sin(a))
+            want_y = c.height() / 2 + right * math.sin(a) + down * math.cos(a)
+            off = math.hypot(at.x() - want_x, at.y() - want_y)
+            t.check(off < 2.5, f"{where}: {off:.1f} pixels off at {x}, {y}")
+        follow.end()
+        yield until(lambda f=follow: not f.timer.isActive())
+        t.check(like(lies(), yours), f"{where}: {lies()} instead of {yours}")
+
+
+@case
+def the_canvas_follows_her(t):
+    """and is yours again at once, as you had left it, whatever you do"""
+    yield from t.ready("Colour")
+    view = t.view.canvas()
+    view.setZoomLevel(0.45)
+    view.setRotation(15)
+    yield until(lambda: not talks())
+    yours, kind = lies(), QEvent.Type
+    plain = np.frombuffer(t.doc.pixelData(0, 0, t.doc.width(), t.doc.height()), np.uint8)
+    line = [(500, 500), (560, 520), (640, 560)]
+    left, none = Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton
+
+    for way in ("a pen comes", "a press without warning", "the wheel", "nothing", "switched off"):
+        store.change("follows", "no" if way == "switched off" else "yes")
+        t.type("paint it with care")
+        seen_, messages = set(), 0
+        while t.request.state == "working":
+            now = lies()
+            seen_.add(tuple(round(float(x), 2) for x in now))
+            messages += talks()
+            if way not in ("nothing", "switched off") and len(seen_) > 25 and not like(now, yours):
+                break
+            yield 20
+        t.check(not messages, f"{way}: Krita talks about the zoom, {messages} times")
+        if way == "switched off":
+            t.check(len(seen_) == 1, f"switched off, and it lay in {len(seen_)} ways")
+            break
+        t.notes[f"{way}: ways in which it lay"] = len(seen_)
+        t.check(len(seen_) > 20, f"{way}: the canvas lay only in {len(seen_)} ways")
+        if way == "a pen comes":
+            yield from t.pen(line)
+            t.check(like(lies(), yours), f"{way}: {lies()} instead of {yours}")
+            where = changed(t, plain)
+            fits = where and where[0] > 440 and where[1] > 440 and where[2] < 700 and where[3] < 620
+            t.check(fits, f"{way}: the stroke is at {where}")
+            press("edit_undo")
+            yield t.idle()
+        elif way == "a press without warning":
+            t.pen_event(kind.TabletPress, line[0], 0.7, left, left)
+            t.check(like(lies(), yours), f"{way}: {lies()} instead of {yours}")
+            for p in line:
+                t.pen_event(kind.TabletMove, p, 0.7, none, left)
+                yield 10
+            t.pen_event(kind.TabletRelease, line[-1], 0, left, none)
+            yield 200
+            yield t.idle()
+            t.check(changed(t, plain) is None, f"{way}: it has drawn at {changed(t, plain)}")
+        elif way == "the wheel":
+            at = QPointF(canvas().rect().center())
+            e = QWheelEvent(
+                at,
+                canvas().mapToGlobal(at),
+                QPoint(),
+                QPoint(0, 120),
+                none,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase,
+                False,
+            )
+            QApplication.sendEvent(canvas(), e)
+            yield 100
+            t.check(not like(lies(), yours), f"{way}: you wanted to look around, and it went back")
+        mine = lies()
+        yield 700
+        if way != "nothing":
+            t.check(like(lies(), mine), f"{way}: she has taken the canvas back")
+            t.click(t.panel.go)
+        yield from t.becomes("idle" if way != "nothing" else "showing")
+        yield 1500
+        if way == "nothing":
+            t.check(like(lies(), yours), f"{way}: in the end it is {lies()} instead of {yours}")
+            t.click(t.panel.discard)
+            yield from t.becomes("idle")
+        elif way == "the wheel":
+            view.setMirror(yours[4])
+            view.setRotation(yours[3])
+            view.setZoomLevel(yours[2])
+            view.setPreferredCenter(QPointF(*yours[:2]))
+            yield until(lambda: not talks())
+            yours = lies()
+    yield from t.becomes("showing")
+    t.click(t.panel.discard)
+    yield from t.becomes("idle")
+    store.change("follows", "yes")
+    yield t.idle()
+    t.same(t.before, state(t.doc), "after all of it")
+    view.setRotation(0)
 
 
 @case
