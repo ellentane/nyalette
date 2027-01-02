@@ -209,7 +209,7 @@ SPEC = {
     ),
     "speedpaint": (
         "Paint a picture with Krita's brushes, stroke by stroke, while they watch: a speedpaint. It takes "
-        "three to six minutes. Use it when they want a painting, a scene or an illustration, or their "
+        "three to eight minutes. Use it when they want a painting, a scene or an illustration, or their "
         "drawing turned into one; not for small changes, flat shading or line drawings. An image model "
         "makes a guide from your description first, and the strokes follow that guide.",
         fields(

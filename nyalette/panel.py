@@ -51,7 +51,7 @@ FILM, SAVING = "Save the film", "Saving the film…"
 ALL_OF_IT, OVER_HER = "All of the painting", "Over her shoulder"
 MOVING, VIDEO = "Moving picture (*.webp)", "Video (*.mp4)"
 FROM_NOW = "The same question. It also gets the next ones, until you change that in the menu"
-PAINTS = {"carefully": "Like a person, about six minutes", "quickly": "Quickly, about three minutes"}
+PAINTS = {"carefully": "Like a person, about eight minutes", "quickly": "Quickly, about three minutes"}
 SAFE = " The menu below has safety copies of your drawings."
 
 
