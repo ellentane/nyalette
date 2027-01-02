@@ -55,12 +55,20 @@ def helper_from_here():
         assert build.fits(sandbox.HELPER), "build the helper again first, see README.md"
 
 
-@pytest.fixture
-def home():
+@contextmanager
+def new_home():
     """a home that stays between two starts of Krita, where a copy of its brushes takes no space"""
     folder = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
-    yield folder
-    shutil.rmtree(folder)
+    try:
+        yield folder
+    finally:  # also if somebody stops the tests
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture
+def home():
+    with new_home() as folder:
+        yield folder
 
 
 def test_the_panel_loads(tmp_path):
@@ -112,12 +120,11 @@ def shared(job):
 @contextmanager
 def after_a_crash():
     """the home of somebody whose Krita ended while the helper was at work"""
-    home = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
-    state = home / ".local/share/nyalette/state"
-    state.mkdir(parents=True)
-    (state / "busy-9999999").write_text("ny_keep")
-    yield home
-    shutil.rmtree(home)
+    with new_home() as home:
+        state = home / ".local/share/nyalette/state"
+        state.mkdir(parents=True)
+        (state / "busy-9999999").write_text("ny_keep")
+        yield home
 
 
 BUILD = """
@@ -135,29 +142,30 @@ shutil.copy(out / "right.json", out / "nyalette-helper.json")
 @contextmanager
 def after_an_update():
     """the home of somebody whose Krita was updated, with a stand-in for what builds the helper"""
-    home, was = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE)), sandbox.HELPER
-    data = home / ".local/share/nyalette"
-    (data / "source/helper").mkdir(parents=True)
-    (data / "source/helper/build.py").write_text(BUILD)
-    (data / "env").symlink_to(sandbox.REPO / ".venv")
-    sandbox.HELPER = home / "older"
-    shutil.copytree(was, sandbox.HELPER)
-    about = sandbox.HELPER / "nyalette-helper.json"
-    shutil.copy(about, sandbox.HELPER / "right.json")
-    about.write_text(json.dumps(json.loads(about.read_text()) | {"krita_build": "another"}))
-    yield home
-    sandbox.HELPER = was
-    shutil.rmtree(home)
+    was = sandbox.HELPER
+    with new_home() as home:
+        data = home / ".local/share/nyalette"
+        (data / "source/helper").mkdir(parents=True)
+        (data / "source/helper/build.py").write_text(BUILD)
+        (data / "env").symlink_to(sandbox.REPO / ".venv")
+        sandbox.HELPER = home / "older"
+        shutil.copytree(was, sandbox.HELPER)
+        about = sandbox.HELPER / "nyalette-helper.json"
+        shutil.copy(about, sandbox.HELPER / "right.json")
+        about.write_text(json.dumps(json.loads(about.read_text()) | {"krita_build": "another"}))
+        try:
+            yield home
+        finally:
+            sandbox.HELPER = was
 
 
 @contextmanager
 def without_opengl():
     """the home of somebody whose graphics card can't draw the canvas"""
-    home = Path(tempfile.mkdtemp(prefix="home-", dir=sandbox.CACHE))
-    (home / ".config").mkdir()
-    (home / ".config/kritadisplayrc").write_text("[General]\nOpenGLRenderer=none\n")
-    yield home
-    shutil.rmtree(home)
+    with new_home() as home:
+        (home / ".config").mkdir()
+        (home / ".config/kritadisplayrc").write_text("[General]\nOpenGLRenderer=none\n")
+        yield home
 
 
 HOMES = {"ontop": after_a_crash, "again": after_an_update, "preview-plain": without_opengl}
