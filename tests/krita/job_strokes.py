@@ -20,22 +20,45 @@ def wave(x, y, points=30, step=20.0):
     return np.stack([x + step * i, y + 15.0 * (i % 7), 0.2 + 0.75 * i / points, 12.0 * i], 1)
 
 
-SHAKY = "pencil", "blender", "thick", "wash", "fringe", "sumi", "rough"  # Krita draws no line with them twice
+# Krita draws no line with them twice
+SHAKY = (
+    "pencil",
+    "blender",
+    "thick",
+    "wash",
+    "fringe",
+    "sumi",
+    "rough",
+    "wetrough",
+    "wet",
+    "knife",
+    "wetpaint",
+    "crumble",
+    "eroded",
+    "chalk",
+    "fuzz",
+    "splat",
+    "leaves",
+    "stars",
+    "smudge",
+)
+EMPTY = "blender", "smudge"  # they have no paint of their own
+FAINT = *EMPTY, "drybrush", "stars"
 
 
 def sheet(t, name, brush):
-    """a new layer. The blender has no paint of its own, so it gets some to blend"""
+    """a new layer. Where a brush has no paint of its own, there is some to blend"""
     new = (yield from t.host.carry("add", name=name, above=t.id("Bee")))["id"]
-    if brush == "blender":
+    if brush in EMPTY:
         lines = [wave(60, y, 70) for y in range(40, 1100, 60)]
         yield from t.draw(new, "marker", *lines, size=26, colour=0xC02040)
     return new, (yield from t.read(new, [0, 0, 1600, 1200]))
 
 
 def marks(t, id, before, brush):
-    """what has been drawn there. Of the blender, that is how much it has changed"""
+    """what has been drawn there. Of a brush without paint, that is how much it has changed"""
     now = yield from t.read(id, [0, 0, 1600, 1200])
-    if brush == "blender":
+    if brush in EMPTY:
         now[..., 3] = np.abs(now.astype(int) - before).max(-1)
     return now
 
@@ -53,23 +76,29 @@ def drawn(t, **how):
 
 def outline(pixels):
     """how much ink there is, where its middle is, how far it spreads, and its colour"""
+    rows, columns = (np.flatnonzero(pixels[..., 3].any(axis)) for axis in (1, 0))
+    if not len(rows):
+        return 0.0, np.zeros(4), np.zeros(3)
+    y, x = rows[0], columns[0]
+    pixels = pixels[y : rows[-1] + 1, x : columns[-1] + 1]
     ink = pixels[..., 3].astype(float)
     much, out = ink.sum(), []
-    for axis in (0, 1):
-        along, at = ink.sum(axis), np.arange(ink.shape[1 - axis])
+    for axis, start in ((0, x), (1, y)):
+        along, at = ink.sum(axis), start + np.arange(ink.shape[1 - axis])
         middle = (along * at).sum() / max(much, 1)
         out += [middle, np.sqrt((along * (at - middle) ** 2).sum() / max(much, 1))]
     return much, np.array(out), (pixels[..., :3] * ink[..., None]).sum((0, 1)) / max(much, 1)
 
 
 def like(brush, a, b):
-    """Among 60 equal lines of a shaky brush the ink differed by up to 3%, the middle and the spread by 4.1
-    pixels and the colour by 2.3. Sumi falls apart into hairs and the blender only changes what is there, so
-    those of theirs by up to 4.5%, 7.3 pixels and 6.4"""
+    """Among 40 to 60 equal lines of a shaky brush the ink differed by up to 3%, the middle and the spread by
+    4.1 pixels and the colour by 2.3. Sumi falls apart into hairs, and the blender and the smudge only change
+    what is there, so those of theirs by up to 4.5%, 7.3 pixels and 6.4. The stars lie far apart: 6.5%, 15.6
+    and 10.5"""
     if brush not in SHAKY:
         return (a == b).all()
     (much, where, colour), (now, there, other) = outline(a), outline(b)
-    k = 2 if brush in ("blender", "sumi") else 1
+    k = {"blender": 2, "smudge": 2, "sumi": 2, "stars": 4}.get(brush, 1)
     near = np.abs(where - there).max() < 5 * k and np.abs(colour - other).max() < 4 * k
     return near and abs(now / much - 1) < 0.06 * k
 
@@ -126,7 +155,7 @@ def your_brush_has_no_say(t):
     yield from t.begin()
     first = yield from drawn(t)
     for brush, pixels in first.items():
-        seen = 10 if brush == "blender" else 100
+        seen = 10 if brush in FAINT else 100
         t.check((pixels[..., 3] > seen).sum() > 2000, f"{brush} draws almost nothing")
     thinner = yield from drawn(t, size=9.0)
     for brush in SHAKY:
@@ -138,8 +167,9 @@ def your_brush_has_no_say(t):
         mine = yours()
         yield from t.begin()
         for brush, pixels in (yield from drawn(t)).items():
-            same = like(brush, first[brush], pixels)
-            t.check(same, f"{brush} is different with {name}: {clue(first[brush], pixels)}")
+            if not like(brush, first[brush], pixels):
+                t.check(False, f"{brush} is different with {name}: {clue(first[brush], pixels)}")
+            yield 1  # there are many of them, and Krita has to go on
         t.check(yours() == mine, f"your brush changed: {mine} {yours()}")
         yield from t.over()
         if off:

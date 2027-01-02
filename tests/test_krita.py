@@ -97,7 +97,7 @@ def test_a_flow_waits_without_blocking(tmp_path):
 
 
 # in how many Kritas the cases of a job run
-PARTS = {"keep": 2, "host": 2, "strokes": 2, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
+PARTS = {"keep": 2, "host": 2, "strokes": 3, "preview": 2, "request": 4, "tools": 2, "guides": 1, "store": 2}
 PARTS |= {"ontop": 1, "again": 1, "preview-plain": 2}
 
 

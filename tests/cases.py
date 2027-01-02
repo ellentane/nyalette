@@ -87,15 +87,16 @@ def run_cases(kind):
     """all of them, or those that ONLY names. kind: a Case"""
     log("helper", on=nyalette().helper.on, why=nyalette().helper.why)
     before = helper().call("ny_squares")
-    first, view = open_drawing(
-        OUT / "drawing.ora"
-    )  # with the first drawing Krita fills some caches of its own
+    # with the first drawing Krita fills some caches of its own
+    first, view = open_drawing(OUT / "drawing.ora")
     yield 500
+    yours = view.currentBrushPreset()
     paper, presets = first.createNode("Marks", "paintlayer"), app.resources("preset")
     first.rootNode().addChildNode(paper, None)
     for name in filter(presets.get, BRUSHES.values()):  # and with the first stroke it keeps a brush's grain
         view.setCurrentBrushPreset(presets[name])
         paper.paintLine(QPoint(40, 40), QPoint(90, 60))
+    view.setCurrentBrushPreset(yours)
     first.waitForDone()
     yield from close(first)
     yield 1000
