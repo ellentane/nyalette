@@ -35,6 +35,8 @@ uv run python tests/pauses.py               # how long Krita and the pen have to
 
 While the canvas goes along with her, it stands still for at most 0.11 s at a time. When the pen comes near, it takes as long until everything is back where you had left it.
 
+Before 3.0 the computer was never quiet enough for the whole test, so 2.0 and 3.0 took turns beside eight other busy programs. Right after Keep, the pen then had to wait for up to 0.62 s in 2.0, and in 3.0, which had many more tries, for up to 0.67 s. In 48 tries with 3.0, Ctrl+Z after an anime painting held Krita up for 0.18 s at most.
+
 ## Does it do what was asked?
 
 Tests with known answers can't tell. For this there are 22 requests on 18 drawings, worded the way people type, like *hes turning 5!! copy my candle so theres 5 on the cake*. Six of them are about private drawings, and the other sixteen are in [docs/examples](examples). For each, a script knows from the layers of the drawing what has to change and what must not: the right shape in the right place, every other pixel as it was, and the identical drawing after one Ctrl+Z. No model has a say in the verdict.
