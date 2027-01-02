@@ -160,10 +160,11 @@
    "says": "Behind him: the person who wanted to pet it.",
    "alt": "A red dragon spreads its wings on a snowy ridge in front of the low sun, and somebody with a staff looks up at it.",
    "by": "Gemini",
-   "w": 1200,
-   "h": 800,
-   "strokes": 20054,
-   "seconds": 119
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7500,
+   "seconds": 441,
+   "live": true
   },
   "storm": {
    "name": "Small boat, large wave",
@@ -171,10 +172,11 @@
    "says": "I don't do water. I made one exception, and look at it.",
    "alt": "A small fishing boat with a lantern climbs towards a huge green wave under a dark sky, with lightning at the horizon.",
    "by": "Gemini",
-   "w": 1200,
-   "h": 800,
-   "strokes": 16434,
-   "seconds": 101
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7500,
+   "seconds": 393,
+   "live": true
   },
   "lighthouse": {
    "name": "Lighthouse",
@@ -182,10 +184,11 @@
    "says": "A very big lamp, and not one moth.",
    "alt": "A white lighthouse on a dark cliff in the evening. Its lamp throws a beam over a rough sea.",
    "by": "Gemini",
-   "w": 1200,
-   "h": 800,
-   "strokes": 15875,
-   "seconds": 116
+   "w": 1800,
+   "h": 1200,
+   "strokes": 6144,
+   "seconds": 366,
+   "live": true
   },
   "rain-city": {
    "name": "Somebody else's umbrella",
@@ -193,10 +196,11 @@
    "says": "The cat is dry. That is the whole story.",
    "alt": "Somebody with an umbrella walks down a wet street at night, next to a ginger cat, between food stalls and neon signs.",
    "by": "Gemini",
-   "w": 1200,
-   "h": 800,
-   "strokes": 19962,
-   "seconds": 116
+   "w": 1800,
+   "h": 1200,
+   "strokes": 4454,
+   "seconds": 414,
+   "live": true
   },
   "forest": {
    "name": "House with one tree",
@@ -204,10 +208,11 @@
    "says": "I knocked. A deer answered.",
    "alt": "A tiny house with a lit window between the roots of a gigantic oak, and a deer that drinks from a brook.",
    "by": "Gemini",
-   "w": 1200,
-   "h": 800,
-   "strokes": 20554,
-   "seconds": 113
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7500,
+   "seconds": 414,
+   "live": true
   },
   "train": {
    "name": "The 6:40",
@@ -215,10 +220,11 @@
    "says": "On time. Nobody asked how I felt about that.",
    "alt": "A black steam train crosses a stone viaduct above a valley of fog at sunrise in autumn.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 667,
-   "strokes": 15208,
-   "seconds": 97
+   "w": 1800,
+   "h": 1000,
+   "strokes": 7501,
+   "seconds": 401,
+   "live": true
   },
   "wreck": {
    "name": "Somebody left this here",
@@ -226,10 +232,11 @@
    "says": "Finders keepers.",
    "alt": "A diver with a small lamp floats in front of the overgrown wreck of a wooden galleon, with a swarm of fish and a turtle.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 800,
-   "strokes": 19296,
-   "seconds": 111
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7504,
+   "seconds": 418,
+   "live": true
   },
   "greenhouse": {
    "name": "Nobody waters them",
@@ -237,10 +244,11 @@
    "says": "And look how well they do without advice.",
    "alt": "Ferns, palms and roses have taken over an old greenhouse of rusty iron, and a grey cat sleeps on the bench.",
    "by": "Z-Image Turbo",
-   "w": 800,
-   "h": 1200,
-   "strokes": 24836,
-   "seconds": 137
+   "w": 1200,
+   "h": 1800,
+   "strokes": 7500,
+   "seconds": 362,
+   "live": true
   },
   "volcano": {
    "name": "Night shift",
@@ -248,10 +256,11 @@
    "says": "The mountain started it.",
    "alt": "A volcano throws lava into a night sky full of lightning, and a small sailing ship leaves in time.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 800,
-   "strokes": 13127,
-   "seconds": 90
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7350,
+   "seconds": 413,
+   "live": true
   },
   "village": {
    "name": "Everybody is home",
@@ -259,10 +268,11 @@
    "says": "Every stove is on. I would take the one on the left, and the chair in front of it.",
    "alt": "Lit windows in a snowy alpine village at the blue hour, below a mountain that still has the last sun.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 800,
-   "strokes": 19587,
-   "seconds": 117
+   "w": 1800,
+   "h": 1200,
+   "strokes": 6756,
+   "seconds": 382,
+   "live": true
   },
   "owl": {
    "name": "Owl, arriving",
@@ -270,10 +280,11 @@
    "says": "It was looking at me. I was looking at my pencil.",
    "alt": "A great grey owl flies straight towards us out of a dark winter forest.",
    "by": "Z-Image Turbo",
-   "w": 800,
-   "h": 1200,
-   "strokes": 19487,
-   "seconds": 111
+   "w": 1200,
+   "h": 1800,
+   "strokes": 5470,
+   "seconds": 342,
+   "live": true
   },
   "astronomer": {
    "name": "She found another one",
@@ -281,10 +292,11 @@
    "says": "Four thousand so far. None of them is edible.",
    "alt": "An old woman makes notes by lamplight below a large brass telescope and the Milky Way.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 800,
-   "strokes": 14804,
-   "seconds": 100
+   "w": 1800,
+   "h": 1200,
+   "strokes": 7501,
+   "seconds": 491,
+   "live": true
   },
   "whale": {
    "name": "He does that every night",
@@ -292,10 +304,11 @@
    "says": "Showing off. I know it when I see it.",
    "alt": "A humpback whale rises out of the sea next to a small red boat, below green northern lights.",
    "by": "Z-Image Turbo",
-   "w": 1200,
-   "h": 667,
-   "strokes": 12803,
-   "seconds": 77
+   "w": 1800,
+   "h": 1000,
+   "strokes": 6172,
+   "seconds": 293,
+   "live": true
   },
   "her-wide": {
    "name": "Self-portrait with evidence",
