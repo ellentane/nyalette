@@ -82,7 +82,7 @@ def test_only_the_question_leaves(start, tmp_path):
     picture = png(np.random.default_rng(1).integers(0, 255, (1176, 1568, 3), np.uint8))
     schema = {"type": "object", "additionalProperties": False, "properties": {}, "required": []}
     c.begin("You are Nyalette.", schema)
-    assert c.ask("They ask: what is it?", picture) == ANSWER
+    assert c.ask("They ask: what is it?", [("", picture)]) == ANSWER
     [request] = model.asked
     texts, pictures = words_of(request)
     assert texts[0] == ("developer", "You are Nyalette.")
@@ -171,6 +171,71 @@ def test_stop_cuts_the_model_off(start):
     model.pause = 0
     c.begin("rules")
     assert c.ask("again") == ANSWER
+
+
+def test_several_pictures_with_names(start):
+    c, model = start()
+    c.begin("rules")
+    small = [png(np.full((8, 8, 3), v, np.uint8)) for v in (20, 200)]
+    c.ask("question", [("before:", small[0]), ("after:", small[1])])
+    texts, pictures = words_of(model.asked[0])
+    texts = [t for role, t in texts if role == "user"]
+    assert texts[:3] == ["before:", "after:", "question"] or texts[-3:] == ["question", "before:", "after:"]
+    assert [x.rpartition(",")[2] for x in pictures] == [base64.b64encode(x).decode() for x in small]
+
+
+def test_conversations_beside_it(start):
+    """they know nothing of each other, and they can go on at the same time"""
+    c, model = start(pause=0.05)
+    c.begin("rules")
+    others = [c.aside() for _ in range(2)]
+    said = {}
+
+    def ask(who, what):
+        who.begin(f"rules for {what}")
+        said[what] = who.ask(what)
+        who.done()
+
+    threads = [threading.Thread(target=ask, args=x) for x in zip(others, ("one", "two"), strict=True)]
+    for t in threads:
+        t.start()
+    said["first"] = c.ask("first")
+    for t in threads:
+        t.join(20)
+    assert said == dict.fromkeys(("first", "one", "two"), ANSWER) and len(model.asked) == 3
+    for request in model.asked:
+        everything = json.dumps(request)
+        assert sum(x in everything for x in ('"first"', '"one"', '"two"')) == 1
+    assert all(x.line is None for x in others) and c.line, "only these are over"
+
+
+def test_stop_ends_what_is_beside_it_too(start):
+    c, model = start(pause=0.1)
+    c.begin("rules")
+    other, began, result = c.aside(), threading.Event(), []
+
+    def ask():
+        try:
+            other.begin("rules")
+            other.ask("question", words=lambda x: x and began.set())
+        except Stopped:
+            result.append("stopped")
+
+    t = threading.Thread(target=ask)
+    t.start()
+    assert began.wait(10)
+    processes = c.line.process, other.line.process
+    c.stop()
+    t.join(5)
+    assert result == ["stopped"] and all(p.poll() is not None for p in processes)
+    with pytest.raises(Stopped):
+        c.aside().begin("rules")
+    model.pause = 0
+    c.begin("rules")
+    c.ask("again")
+    late = c.aside()
+    late.begin("rules")
+    assert late.ask("question") == ANSWER
 
 
 # from a proxy that shares out several accounts. codex would try for a quarter of a minute
@@ -321,7 +386,7 @@ def test_a_codex_that_no_longer_listens(tmp_path, monkeypatch):
 
     def ask():
         try:
-            c.ask("question", bytes(1_000_000))
+            c.ask("question", [("", bytes(1_000_000))])
         except Stopped:
             said.append("stopped")
 

@@ -43,7 +43,7 @@ ANSWERS = {
 
 
 class Brain(Script):
-    def ask(self, text, picture=None, words=None):
+    def ask(self, text, pictures=(), words=None):
         with open(OUT / "asked.jsonl", "a") as f:
             f.write(json.dumps(text) + "\n")
         asked = text.rsplit("They ask: ", 1)[-1]
@@ -57,7 +57,7 @@ class Brain(Script):
             raise ValueError("on purpose")
         if asked == "what only claude knows" and self.name != "claude":
             raise Unable("Codex has no idea.")
-        return super().ask(text, picture, words)
+        return super().ask(text, pictures, words)
 
 
 class Imagined(Pictures):

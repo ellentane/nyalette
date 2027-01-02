@@ -120,7 +120,7 @@ class Codex(Assistant):
         return line
 
     def begin(self, rules, shape=None, model="", effort=""):
-        self.stopped.clear()
+        self._anew()
         line = self.open()
         self.model = model or (TESTED if TESTED in self.offered else "")
         self.effort, self.shape = effort or EFFORT, shape
@@ -141,12 +141,15 @@ class Codex(Assistant):
         name = conversation["modelProvider"]
         self.provider = ((self.settings.get("model_providers") or {}).get(name) or {}).get("name") or name
 
-    def ask(self, text, picture=None, words=None):
-        """the answer as text. picture: a PNG. words(so far) is called while the model writes"""
-        line = self.line
-        said = [{"type": "text", "text": text}]
-        if picture:
-            data = base64.b64encode(picture).decode()
+    def _another(self):
+        return Codex(self.folder)
+
+    def ask(self, text, pictures=(), words=None):
+        """the answer as text"""
+        line, said = self.line, [{"type": "text", "text": text}]
+        for shows, png in pictures:
+            data = base64.b64encode(png).decode()
+            said += [{"type": "text", "text": shows}] if shows else []
             said.append({"type": "image", "url": f"data:image/png;base64,{data}"})
         try:
             if not line:

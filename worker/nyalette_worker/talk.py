@@ -5,6 +5,7 @@ Krita asks for something, and while the worker is on it, the worker sends orders
 for each answer. A person can stop it at any time.
 """
 
+import functools
 import json
 import os
 import queue
@@ -30,6 +31,12 @@ class Unable(Sorry):
 
 class Refused(Exception):
     """an order that Krita couldn't carry out; the text says why"""
+
+
+def from_threads(tell):
+    """Krita.tell for the threads that a job starts, so that it still counts as the job's"""
+    number = getattr(threading.current_thread(), "number", None)
+    return tell if number is None else functools.partial(tell, job=number)
 
 
 class Job(threading.Thread):

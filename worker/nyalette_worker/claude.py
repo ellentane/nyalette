@@ -60,7 +60,7 @@ class Claude(Assistant):
         self.whose = None  # the thread that this conversation belongs to
 
     def begin(self, rules, shape=None, model="", effort=""):
-        self.stopped.clear()
+        self._anew()
         self._end(self.line)
         path = program()
         if not path:
@@ -72,13 +72,14 @@ class Claude(Assistant):
             self._end(self.line)
             raise Stopped
 
-    def ask(self, text, picture=None, words=None):
-        """the answer as text. picture: a PNG. words(so far) is called while the model writes"""
-        line = self.line
-        said = [{"type": "text", "text": text}]
-        if picture:
-            data = {"type": "base64", "media_type": "image/png", "data": base64.b64encode(picture).decode()}
-            said.insert(0, {"type": "image", "source": data})
+    def ask(self, text, pictures=(), words=None):
+        """the answer as text"""
+        line, said = self.line, []
+        for shows, png in pictures:
+            data = {"type": "base64", "media_type": "image/png", "data": base64.b64encode(png).decode()}
+            said += [{"type": "text", "text": shows}] if shows else []
+            said.append({"type": "image", "source": data})
+        said.append({"type": "text", "text": text})
         try:
             if not line:
                 raise Stopped

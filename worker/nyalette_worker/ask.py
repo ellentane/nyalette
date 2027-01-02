@@ -238,7 +238,7 @@ class Partner:
             krita.tell("words", text=message_so_far(so_far))
 
         with steps.on("Thinking" if picture else "Thinking again") as line:
-            reply = self.brain.ask(said, picture, words)
+            reply = self.brain.ask(said, [("", picture)] if picture else [], words)
             seconds = time.monotonic() - start
             line["more"] = f"{seconds:.0f} s"
         krita.tell("log", answer=reply, seconds=round(seconds, 1), **self.brain.used)

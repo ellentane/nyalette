@@ -86,23 +86,48 @@ class Pipe(Line):
 
 class Assistant:
     """begin(rules, shape, model, effort) starts a conversation in which nothing of an earlier one is known,
-    and ask(text, picture, words) goes on with it. shape: a JSON schema that every answer has to fit"""
+    and ask(text, pictures, words) goes on with it. shape: a JSON schema that every answer has to fit.
+    pictures: [(what it shows, a PNG)]. words(so far) is called while the model writes"""
 
     name = ""  # for people
     setting = ""  # where another model of it stands in Nyalette's settings
 
     def __init__(self):
-        self.line = None
+        self.line = self.first = None  # first: the one that this one is beside
         self.model = self.effort = ""
         self.settings = {}  # what stands in its own settings, as far as Nyalette can use it
         self.calls, self.tokens = 0, {}  # for the last answer
         self.stopped = threading.Event()
+        self.beside = []  # the conversations next to this one
 
     def open(self):
         """what takes a moment, while somebody is still typing"""
 
     def done(self):
         """this conversation is over"""
+        if self.first is not None:  # then no other one follows
+            self._end(self.line)
+
+    def aside(self):
+        """another one like this, for a conversation next to it. Whatever stops this one stops that, too"""
+        other = self._another()
+        other.stopped, other.first = self.stopped, self
+        self.beside.append(other)
+        return other
+
+    def close(self):
+        """ends this conversation at once, from any thread"""
+        self._end(self.line)
+
+    def _another(self):
+        return type(self)()
+
+    def _anew(self):
+        """before a conversation begins"""
+        if self.first is None:
+            self.stopped, self.beside = threading.Event(), []
+        elif self.stopped.is_set():
+            raise Stopped
 
     @property
     def used(self):
@@ -112,7 +137,8 @@ class Assistant:
     def stop(self):
         """ends whatever is going on, from any thread. The next conversation starts a new program"""
         self.stopped.set()
-        self._end(self.line)
+        for x in (self, *self.beside):
+            x._end(x.line)
 
     def _end(self, line):
         if line:

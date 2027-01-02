@@ -112,7 +112,7 @@ def test_only_the_question_leaves(start, tmp_path):
     c, model = start()
     picture = png(scene.flat(scene.read(scene.make("flower")))[..., :3])
     c.begin("You are Nyalette.", SHAPE)
-    assert json.loads(c.ask("They ask: what is it?", picture)) == json.loads(ANSWER)
+    assert json.loads(c.ask("They ask: what is it?", [("", picture)])) == json.loads(ANSWER)
     [request] = model.asked
     texts, pictures = words_of(request)
     assert texts[0] == ("user", "They ask: what is it?")
@@ -155,7 +155,7 @@ def test_a_picture_that_is_too_large_to_send(start):
     noise = np.random.default_rng(1).integers(0, 255, (1176, 1568, 3), np.uint8)
     noise[:, :784] //= 4
     c.begin("rules", SHAPE)
-    c.ask("question", png(noise))
+    c.ask("question", [("", png(noise))])
     [seen] = words_of(model.asked[0])[1]
     seen = Image.open(io.BytesIO(base64.b64decode(seen)))
     assert seen.size == (1568, 1176)
@@ -256,6 +256,71 @@ def test_stop_cuts_the_model_off(start):
     model.pause = 0
     c.begin("rules")
     assert c.ask("again") == ANSWER
+
+
+def test_several_pictures_with_names(start):
+    c, model = start()
+    c.begin("rules", SHAPE)
+    small = [png(np.full((8, 8, 3), v, np.uint8)) for v in (20, 200)]
+    c.ask("question", [("before:", small[0]), ("after:", small[1])])
+    texts, pictures = words_of(model.asked[0])
+    texts = [t for role, t in texts if role == "user"]
+    assert texts[:3] == ["before:", "after:", "question"] or texts[-3:] == ["question", "before:", "after:"]
+    assert [x.rpartition(",")[2] for x in pictures] == [base64.b64encode(x).decode() for x in small]
+
+
+def test_conversations_beside_it(start):
+    """they know nothing of each other, and they can go on at the same time"""
+    c, model = start(pause=0.05)
+    c.begin("rules", SHAPE)
+    others = [c.aside() for _ in range(2)]
+    said = {}
+
+    def ask(who, what):
+        who.begin(f"rules for {what}", SHAPE)
+        said[what] = who.ask(what)
+        who.done()
+
+    threads = [threading.Thread(target=ask, args=x) for x in zip(others, ("one", "two"), strict=True)]
+    for t in threads:
+        t.start()
+    said["first"] = c.ask("first")
+    for t in threads:
+        t.join(20)
+    assert said == dict.fromkeys(("first", "one", "two"), ANSWER) and len(model.asked) == 3
+    for request in model.asked:
+        everything = json.dumps(request)
+        assert sum(x in everything for x in ('"first"', '"one"', '"two"')) == 1
+    assert all(x.line is None for x in others) and c.line, "only these are over"
+
+
+def test_stop_ends_what_is_beside_it_too(start):
+    c, model = start(pause=0.1)
+    c.begin("rules", SHAPE)
+    other, began, result = c.aside(), threading.Event(), []
+
+    def ask():
+        try:
+            other.begin("rules", SHAPE)
+            other.ask("question", words=lambda x: x and began.set())
+        except Stopped:
+            result.append("stopped")
+
+    t = threading.Thread(target=ask)
+    t.start()
+    assert began.wait(10)
+    processes = c.line.process, other.line.process
+    c.stop()
+    t.join(5)
+    assert result == ["stopped"] and all(p.poll() is not None for p in processes)
+    with pytest.raises(Stopped):
+        c.aside().begin("rules", SHAPE)
+    model.pause = 0
+    c.begin("rules", SHAPE)
+    c.ask("again")
+    late = c.aside()
+    late.begin("rules", SHAPE)
+    assert late.ask("question") == ANSWER
 
 
 def problem(kind, text="no"):
